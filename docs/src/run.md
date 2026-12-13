@@ -4,7 +4,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 
 | 物 | 値 |
 |---|---|
-| image | `ghcr.io/uraitakahito/hexascope:v<version>`（release に digest がある。arm64） |
+| image | `ghcr.io/uraitakahito/hexascope:latest`（いちばん新しい版。版ごとの名 `ghcr.io/uraitakahito/hexascope:v<version>` も在り、release に digest がある。arm64） |
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8804/`（画面） |
 | data | 無い（DB も volume も持たない） |
@@ -41,10 +41,14 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 
 ## 起こす
 
+初めて作る時の 2 行。もう `hexascope` の container が在る時は打たない（名と口がぶつかり、`container with id hexascope already exists` で止まる）。止まっているだけなら下の「止める・起こし直す」の `container start`、版を替えるなら「版を上げる」。`container system start` の後に打つ。
+
 ```sh
-container image pull ghcr.io/uraitakahito/hexascope:v<version>
-container run -d --name hexascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 -e HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json ghcr.io/uraitakahito/hexascope:v<version>
+container image pull ghcr.io/uraitakahito/hexascope:latest
+container run -d --name hexascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 -e HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json ghcr.io/uraitakahito/hexascope:latest
 ```
+
+`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.32.0`）に替えて打つ。
 
 上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEXASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,ci-runs=http://ci-frames.box:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。初めに書いた名が、画面が初めに開く既定のデータソース（替えるなら `-e HEXASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEXASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前の道は 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
 
@@ -75,11 +79,11 @@ container start hexascope
 4. image を取り、digest を見る:
 
    ```sh
-   container image pull ghcr.io/uraitakahito/hexascope:v<version>
-   container image inspect ghcr.io/uraitakahito/hexascope:v<version> | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
+   container image pull ghcr.io/uraitakahito/hexascope:latest
+   container image inspect ghcr.io/uraitakahito/hexascope:latest | grep -o '"digest" *: *"sha256:[0-9a-f]*"'   # release の digest がこの中にあるか
    ```
 
-   release の digest は、`container image inspect` の `variants` の中の `digest` に出る（`container image list` に出る digest は、Apple Container が付ける別の値）。無ければ、起こさない。
+   `latest` は、いちばん新しい版を取る（2 で読んだ版より後に新しい版が出ていれば、その版になる。release の一覧のいちばん新しい版の digest と見比べる）。上げる版を決めて取るなら、`latest` を `v<version>` に替える（6 も同じ字にする）。release の digest は、`container image inspect` の `variants` の中の `digest` に出る（`container image list` に出る digest は、Apple Container が付ける別の値）。無ければ、起こさない。
 5. 止めて消す:
 
    ```sh
@@ -87,7 +91,7 @@ container start hexascope
    container delete hexascope
    ```
 
-6. 新しい版で、「起こす」の `container run` を打つ（版のほかは同じ）。
+6. 新しい版で、「起こす」の `container run` を打つ（4 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替える）。
 7. 「確かめる」の 1〜6 をする。2 の `version` が上げた版なら、上がっている。
 8. 開いたままのブラウザの画面を読み込み直す（画面の file は `ETag` で確かめるので、読み込み直せば新しい版になる）。
 
@@ -113,7 +117,7 @@ container start hexascope
 
 ## 戻す
 
-前の版で、「版を上げる」の 4〜8 をする（data を持たないので、戻す物は無い）。6 の「新しい版」と 7 の「上げた版」は、戻す先の版と読む。
+前の版で、「版を上げる」の 4〜8 をする（data を持たないので、戻す物は無い）。4 と 6 の `latest` は戻す先の版 `v<version>` に替え（`latest` はいちばん新しい版を指すので、前の版にならない）、6 の「新しい版」と 7 の「上げた版」は、戻す先の版と読む。
 
 0.5.0 から 0.4.0 以前へ戻す時は、前の名で起こす: image は `ghcr.io/uraitakahito/usagescope:v<version>`（package を消した後は、手元の image の倉にある物。`container image ls` で見る）、設定は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`。
 

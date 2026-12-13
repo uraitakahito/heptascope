@@ -31,6 +31,8 @@ jobs:
       - run: ci/test-check-wording.sh
       # tag と版の突き合わせ（ci/check-release-version.sh）の試験。
       - run: ci/test-check-release-version.sh
+      # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験。
+      - run: ci/test-is-newest-release.sh
   web:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest

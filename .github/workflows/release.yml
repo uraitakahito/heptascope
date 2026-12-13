@@ -8,6 +8,7 @@ name: release
 # hexascope に CLI は無いので、release に付ける file も無い。
 #
 # どの tag も Containerfile で作り、空の image の中で動くかを見る。tag に「-rc.」の付く物（v<版>-rc.<n>）は、GitHub の pre-release にする。
+# release を書いた後、job latest が、いちばん新しい版（rc でない）なら、置いた image に名 latest も付ける（docs の「動かす」の起こす命令が latest を取る）。
 on:
   push:
     tags: ["v*"]
@@ -79,6 +80,8 @@ jobs:
     permissions:
       contents: write # release を書く
       packages: write # image を置く
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -134,3 +137,39 @@ jobs:
           prerelease=()
           case "$GITHUB_REF_NAME" in *-rc.*) prerelease=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag "${prerelease[@]}"
+  # 置いた版の image に、名 latest も付ける。release を書いた後の別の job にしてある: ここで落ちても、版の image と release は
+  # もう出ていて、この job だけを流し直せる（push の job を流し直すと、版の tag が「もうある」で止まる）。
+  latest:
+    needs: push
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write # latest を置く
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # 置く直前に、その時の tag で判じる。rc と、新しい版の tag がもう在る時（前の版の直し・続けて打った tag・後から流し直した古い版）は付けない
+      # （latest を古い版へ戻さない）。
+      - name: いちばん新しい版か
+        id: newest
+        run: |
+          newest=$(ci/is-newest-release.sh "$GITHUB_REF_NAME")
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          echo "${GITHUB_REF_NAME}: いちばん新しい版か ${newest}"
+      # 置いた manifest を、作り直さずに名 latest でも指す（--prefer-index=false: 既定では単一の manifest を list で包み、digest が替わる）。
+      # その後、latest を取り直し、latest の digest が版の digest と同じかを見る。
+      - name: latest を置き、取り直して版と同じ digest かを見る
+        if: steps.newest.outputs.newest == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST: ${{ needs.push.outputs.digest }}
+        run: |
+          set -o pipefail
+          test -n "$DIGEST"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+          docker pull "$IMAGE:latest" | tee "$RUNNER_TEMP/latest.txt"
+          grep -qF "Digest: $DIGEST" "$RUNNER_TEMP/latest.txt" || { echo "latest が、置いた版（$DIGEST）と違う digest を指す" >&2; exit 1; }
+          docker logout ghcr.io
+          echo "latest: \`$IMAGE:latest\` は $GITHUB_REF_NAME（$DIGEST）を指す" >> "$GITHUB_STEP_SUMMARY"
