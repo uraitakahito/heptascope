@@ -157,7 +157,8 @@ jobs:
           newest=$(ci/is-newest-release.sh "$GITHUB_REF_NAME")
           echo "newest=$newest" >> "$GITHUB_OUTPUT"
           echo "${GITHUB_REF_NAME}: いちばん新しい版か ${newest}"
-      # 置いた manifest を、作り直さずに名 latest でも指す。その後、latest を取り直し、版と同じ digest かを見る。
+      # 置いた manifest を、作り直さずに名 latest でも指す（--prefer-index=false: 既定では単一の manifest を list で包み、digest が替わる）。
+      # その後、latest を取り直し、latest の digest が版の digest と同じかを見る。
       - name: latest を置き、取り直して版と同じ digest かを見る
         if: steps.newest.outputs.newest == 'true'
         env:
@@ -167,7 +168,7 @@ jobs:
           set -o pipefail
           test -n "$DIGEST"
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+          docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
           docker pull "$IMAGE:latest" | tee "$RUNNER_TEMP/latest.txt"
           grep -qF "Digest: $DIGEST" "$RUNNER_TEMP/latest.txt" || { echo "latest が、置いた版（$DIGEST）と違う digest を指す" >&2; exit 1; }
           docker logout ghcr.io
