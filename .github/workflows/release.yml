@@ -8,6 +8,7 @@ name: release
 # hexascope に CLI は無いので、release に付ける file も無い。
 #
 # どの tag も Containerfile で作り、空の image の中で動くかを見る。tag に「-rc.」の付く物（v<版>-rc.<n>）は、GitHub の pre-release にする。
+# いちばん新しい版（rc でない）の時は、同じ image に名 latest も付けて置く（docs の「動かす」の起こす命令が latest を取る）。
 on:
   push:
     tags: ["v*"]
@@ -28,6 +29,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.save.outputs.sha256 }}
+      latest: ${{ steps.latest.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,6 +38,10 @@ jobs:
         run: |
           ci/check-release-version.sh "$GITHUB_REF_NAME"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tag が main の上に無い" >&2; exit 1; }
+      # rc と、新しい版の後に出した前の版の直しには付けない（latest を古い版へ戻さない）。
+      - name: 名 latest も付けるか（いちばん新しい版か）
+        id: latest
+        run: echo "latest=$(ci/is-newest-release.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
       # 出どころの記録（provenance・SBOM）は付けない。付ける時は、中身を見てから。
       # label は、もう public な値の 3 つだけ（ci/check-image.sh が名を突き合わせる）。ARG・--build-arg・--secret は使わない。
       - name: image を作る
@@ -90,10 +96,11 @@ jobs:
         run: |
           echo "$WANT  out/image.tar.gz" | sha256sum -c -
           gunzip -c out/image.tar.gz | docker load
-      - name: ghcr.io に置く（同じ tag がもうあれば置かない）
+      - name: ghcr.io に置く（同じ tag がもうあれば置かない。いちばん新しい版なら latest も）
         id: push
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LATEST: ${{ needs.check.outputs.latest }}
         run: |
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           if docker manifest inspect "$IMAGE:$GITHUB_REF_NAME" >/dev/null 2>&1; then
@@ -105,21 +112,34 @@ jobs:
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_REF_NAME" | grep -m1 "^$IMAGE@" | cut -d@ -f2)
           test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: 置いた物を digest で取り直せるか
+          # latest は版の tag と同じ image を指す名で、版を出すたびに置き直す（版の tag と違い、置き直してよい）。
+          if [ "$LATEST" = true ]; then
+            docker tag hexascope:release "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi
+      - name: 置いた物を digest で取り直せるか（latest も置いたなら、latest が同じ digest か）
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
+          LATEST: ${{ needs.check.outputs.latest }}
         run: |
           docker rmi "$IMAGE:$GITHUB_REF_NAME" hexascope:release
           docker pull "$IMAGE@$DIGEST"
+          if [ "$LATEST" = true ]; then
+            docker rmi "$IMAGE:latest"
+            docker pull "$IMAGE:latest" | tee "$RUNNER_TEMP/latest.txt"
+            grep -qF "Digest: $DIGEST" "$RUNNER_TEMP/latest.txt" || { echo "latest が、置いた版と違う digest を指す" >&2; exit 1; }
+          fi
           docker logout ghcr.io
       - name: release を書く
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          LATEST: ${{ needs.check.outputs.latest }}
         run: |
           {
             echo "image: \`$IMAGE:$GITHUB_REF_NAME\`"
             echo
+            if [ "$LATEST" = true ]; then echo "latest: \`$IMAGE:latest\` もこの版を指す。"; echo; fi
             echo "digest: \`$DIGEST\`"
             echo
             case "$GITHUB_REF_NAME" in

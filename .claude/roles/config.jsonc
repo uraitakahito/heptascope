@@ -3,7 +3,7 @@
   // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
   // CI（ci.yml の test と docs.yml）の中で手元で速く流せる物。試験と、依存の弱点・license の検査は CI に任せる。
   // 長さ（2026-11-28 に、target を空にして測った）: fmt 1 秒未満・clippy 10 秒（target が空の時。target は worktree ごと）・1 秒未満（2 回目）・
-  // clippy-wasm 27 秒（wasm の側の target が空の時）・1 秒未満（2 回目）・字と release の版の検査 1 秒未満・mdbook 1 秒未満。
+  // clippy-wasm 27 秒（wasm の側の target が空の時）・1 秒未満（2 回目）・字と release の版の検査・latest の判じ 1 秒未満・mdbook 1 秒未満。
   // clippy-wasm は、wasm の時だけ build する code（ブラウザの入口）を見る。2 回目が 10 秒を超えないので、入れた。
   // 画面の build（ci/build-web.sh。30 秒ほど）と試験は、CI に任せる。
   "push": {
@@ -27,6 +27,10 @@
       {
         "name": "check-release-version",
         "run": ["ci/test-check-release-version.sh"],
+      },
+      {
+        "name": "is-newest-release",
+        "run": ["ci/test-is-newest-release.sh"],
       },
       {
         "name": "docs-build",
