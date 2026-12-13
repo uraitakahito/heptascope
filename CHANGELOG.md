@@ -2,6 +2,15 @@
 
 版ごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。
 
+## 0.32.1
+
+release の image に名 `latest` も置き、本の「動かす」の起こす命令を、写して打てる形にした版（t-nsyb）。server と画面の中身は 0.32.0 と同じ。呼ぶ先の castlist の要る版（5.1.0 から）・設定・口（8080）・URL・受け渡しの形（`hexascope/1`）も 0.32.0 と同じ。
+
+- **release が `latest` も置く**: いちばん新しい版（rc でなく、`v<数>.<数>.<数>` の tag で版がいちばん大きい物）を出すと、release の workflow の job `latest` が、置いた image に名 `ghcr.io/uraitakahito/hexascope:latest` も付け、取り直して版と同じ digest かを見る。rc と、新しい版の後に出した前の版の直しには付けない。判じは `ci/is-newest-release.sh`（試験は `ci/test-is-newest-release.sh`。CI の job `test` が流す）。
+- **本: 起こす命令を写して打てる形に**: 「動かす」の「起こす」と「版を上げる」の 4 は、image を `v<version>` の印で書いていたので、写して打つと shell が `<`・`>` を振り分けの記号と読み、構文の誤りで止まった。`:latest` で書いた。もう `hexascope` の container が在る時は打たない、の 1 文も足した。「戻す」は、`latest` を戻す先の版 `v<version>` に替えて打つ。
+- **本: 動かす所の言い方**: 「動かす」などの host を指す字を、「環境」の言い方にそろえた（t-gjp7）。
+- **動かし方**: 動いている 0.32.0 は、上げなくてよい（中身が同じ）。上げるなら、image の版を替えて起こし直す（`ghcr.io/uraitakahito/hexascope:v0.32.1` か `:latest`）。設定は 0.32.0 と同じ。
+
 ## 0.32.0
 
 組み込みの castlist の翻訳を外し、データをみなデータソース（受け渡しの形 `hexascope/1` の frame を返す口）から読むようにした版。hexascope は、初めから持つデータソースも、列の意味も持たない。castlist も、castlist 5.1.0 からの frame の口（`GET /api/frames/usage`。表は `usage`・`events`・`work`）を、ほかと同じデータソースとして設定に書く。**設定を替えないと起きない**（`HEXASCOPE_SOURCES` が要る。下の「動かし方」）。**castlist をデータソースにするなら、castlist は 5.1.0 から**要る。口（8080）・受け渡しの形（`hexascope/1`）は 0.31.0 と同じ。
