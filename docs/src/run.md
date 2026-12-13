@@ -48,7 +48,7 @@ container image pull ghcr.io/uraitakahito/hexascope:latest
 container run -d --name hexascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 -e HEXASCOPE_AGENT_DOCS_URL=https://uraitakahito.github.io/roster/agents.json ghcr.io/uraitakahito/hexascope:latest
 ```
 
-`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに替わる（この本も、版を出す時に出すので、本の設定はその版に合う）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.32.0`）に替えて打つ。
+`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.32.0`）に替えて打つ。
 
 上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEXASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,ci-runs=http://ci-frames.box:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。初めに書いた名が、画面が初めに開く既定のデータソース（替えるなら `-e HEXASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEXASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前の道は 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
 
