@@ -13,7 +13,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --target wasm32-unknown-unknown -p hexascope-app -- -D warnings   # wasm の時だけ build する code（ブラウザの入口）
 cargo test --locked                                                # 画面（wasm）は build せず、代わりの物を埋め込んだ server で流す
-ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の機械や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先が無いか
+ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」が無いか
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
 ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
@@ -69,8 +69,8 @@ HEXASCOPE_LISTEN=127.0.0.1:18814 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:880
 - `ci/build-web.sh` は、`cargo build --release --locked --target wasm32-unknown-unknown -p hexascope-app` の後、`wasm-bindgen --target web` で、JavaScript から読む形にする。`wasm-opt` は掛けない。release の profile は `strip = true` だが、それだと wasm-bindgen が読む節（`target_features`）まで落ちるので、この build だけ strip を `debuginfo` にし、名の節は wasm-bindgen に落とさせる。
 - server の `build.rs` は、`crates/server/web/` の 2 つが在れば埋め込み、無ければ代わりの物（「画面はまだ build されていません（ci/build-web.sh を流す）」と書いた小さな JavaScript と、中身の無い wasm）を埋め込む。だから `cargo test`・`cargo clippy` は、wasm の道具が無くても通る。どちらを埋め込んだかは `/healthz` の `web` の欄（`built`・`placeholder`）。`ci/build-web.sh` の後に `cargo build`・`cargo run` を打てば、build した物に替わる（`build.rs` が `web/` を見張る）。
 - **wasm-bindgen の CLI は、`Cargo.lock` の crate の `wasm-bindgen` と同じ版でなければ動かない。** `ci/build-web.sh` は、版を `Cargo.lock` から読み、その版の release の binary を、script の中の表（版 × target の SHA-256）と突き合わせて `~/.cache/hexascope-wasm-bindgen/` に取る。表に無い組は、取らずに止まる。
-  - 取る target は、動かす機械で決まる: macOS arm64 は `aarch64-apple-darwin`、Linux x86_64 は `x86_64-unknown-linux-musl`、Linux arm64 は `aarch64-unknown-linux-gnu`（alpine など libc が musl なら `aarch64-unknown-linux-musl`）。
-  - **image の build**（`Containerfile` の build の段。alpine で、libc は musl）が取るのは、CI と release の機械（arm64）では `aarch64-unknown-linux-musl`。x86_64 の機械で image を作る時は `x86_64-unknown-linux-musl`。どちらも表に在る。
+  - 取る target は、動かす環境の OS・CPU で決まる: macOS arm64 は `aarch64-apple-darwin`、Linux x86_64 は `x86_64-unknown-linux-musl`、Linux arm64 は `aarch64-unknown-linux-gnu`（alpine など libc が musl なら `aarch64-unknown-linux-musl`）。
+  - **image の build**（`Containerfile` の build の段。alpine で、libc は musl）が取るのは、CI と release の runner（arm64）では `aarch64-unknown-linux-musl`。x86_64 の環境で image を作る時は `x86_64-unknown-linux-musl`。どちらも表に在る。
   - 環境変数 `WASM_BINDGEN` に CLI の path を渡すと、取りに行かずにそれを使う（版が違えば止まる）。
 - **依存の版上げで crate の `wasm-bindgen` だけが上がった PR は、表を足すまで、CI の job `web`・`e2e`・`image` が赤くなる**（`Cargo.lock の wasm-bindgen が <版> に上がった。ci/build-web.sh の表に <版> × <target> の checksum を足す` と出る）。足し方: その版の release（`https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/<版>`）から、上の 4 つの target の `wasm-bindgen-<版>-<target>.tar.gz` を取り、`shasum -a 256` で量って（release に並ぶ `.sha256sum` と同じことを見て）、`sha_for` の表に足す。量った日も書き替える。
 - 画面の中身（部品・項目・`data-` の欄）は [画面](ui.md)。
@@ -117,7 +117,7 @@ pnpm test
 | 環境変数 | 中身 |
 |---|---|
 | `HEXASCOPE_E2E_SERVER` | 起こす hexascope-server の binary。無ければ、`cargo build --locked --bin hexascope-server` してから `target/debug/hexascope-server` を起こす |
-| `HEXASCOPE_E2E_CHANNEL` | Playwright の Chromium の代わりに、その機械に入っているブラウザを使う時の名（`chrome` など） |
+| `HEXASCOPE_E2E_CHANNEL` | Playwright の Chromium の代わりに、その環境に入っているブラウザを使う時の名（`chrome` など） |
 
 - **起こす物**（`e2e/playwright.config.ts`。port は、流すたびに空いた物を取る）: roster の docs の代わり（`e2e/docs-stub.mjs`。agent type の解説の JSON を `Access-Control-Allow-Origin: *` で返す）と、データソースの代わり（`e2e/frame-stub.mjs`）と、hexascope を 5 つ。試験が終われば、どれも止まる。動いているサービスには触らない。
 - **データソースの代わり**（`e2e/frame-stub.mjs`。待ち受ける所は環境変数 `FRAME_STUB_LISTEN`。既定は `127.0.0.1:0`）は、道ごとにデータソースを 3 つ返す。知らない道・知らない表・読めない `from` と `to` は 404。
@@ -149,7 +149,7 @@ ci/scan-binary.sh <binary>           # binary の中の字だけを見る（imag
 - `Containerfile` の build の段は、`ci/build-web.sh` で画面を WebAssembly にしてから、それを埋め込んだ server を build する（`cargo build --release --locked -p hexascope`）。build の段の image（`rust:<版>-alpine`）の Rust は rustup で入れた物で、wasm の target（`wasm32-unknown-unknown`）は `rustup target add` で足す。足す道具は `musl-dev`・`bash`・`curl`（`ci/build-web.sh` が使う `tar`・`gzip`・`sha256sum`・`awk` は、alpine に初めから在る）。build の段の image の版は `rust-toolchain.toml` と合わせ、digest で固める。
 - **build には memory が要る**: 画面（egui・wgpu）の wasm と、server の release の build（LTO）を、cache 無しで初めから流す。memory の小さい builder（2 GiB ほど）では、compile の途中で空回りして進まなくなった（1 時間を超えて、出力が止まったまま）。手元で作るなら、memory の大きい builder で流す。CI の runner では通る。
 - build の中に入るのは、`.dockerignore` が名指した物だけ。`crates/server/web/`（手元で build した画面）は入れず、image の中で作り直す。
-- script は `docker` の命令を呼ぶ（CI の機械に在る物）。`ci/check-image.sh` は、GNU の `find`・`tar` と bash 4（`mapfile`）と `jq`・`strings`・`gitleaks` が要るので、Linux で流す。`ci/smoke-image.sh` は `jq`・`curl`・Node（データソースの代わりを起こす）が要る。
+- script は `docker` の命令を呼ぶ（CI の runner に在る物）。`ci/check-image.sh` は、GNU の `find`・`tar` と bash 4（`mapfile`）と `jq`・`strings`・`gitleaks` が要るので、Linux で流す。`ci/smoke-image.sh` は `jq`・`curl`・Node（データソースの代わりを起こす）が要る。
 - `ci/smoke-image.sh` は、データソースの代わり（`e2e/frame-stub.mjs`）を container の外に起こし（port は `SMOKE_SOURCE_PORT`。既定 `18815`）、image を `HEXASCOPE_SOURCES=records=http://host.docker.internal:<port>/records` で起こす。container の名は `smoke-hexascope`、port は `127.0.0.1:18814`（`SMOKE_NAME`・`SMOKE_PORT` で替えられる）。終われば、どれも止めて消す。動いている hexascope の container には触らない。
 - `ci/scan-binary.sh` を手元の build に掛けると、home の path が当たって落ちる（build した人の home の下の path が binary に入るため。だから、出す image は workflow だけが作る）。
 

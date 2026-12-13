@@ -13,7 +13,7 @@
 # 表に無い「版 × target」は、取らずに止まる。依存の版上げで crate の wasm-bindgen が上がったら、表に足す（下の sha_for）。
 # 環境変数 WASM_BINDGEN に CLI の path を渡すと、取りに行かずにそれを使う（版が合わなければ止まる）。
 #
-# 取る target は、動かす機械で選ぶ: macOS arm64 → aarch64-apple-darwin、Linux x86_64 → x86_64-unknown-linux-musl、
+# 取る target は、動かす環境の OS・CPU で選ぶ: macOS arm64 → aarch64-apple-darwin、Linux x86_64 → x86_64-unknown-linux-musl、
 # Linux arm64 → aarch64-unknown-linux-gnu（libc が musl なら aarch64-unknown-linux-musl）。
 # 要る物: cargo（rustup。wasm32-unknown-unknown の target は rust-toolchain.toml が入れる）・curl・tar・gzip・shasum か sha256sum。
 # macOS の bash（3.2）でも動く書き方にする（変数のすぐ後ろに日本語の字が続く所は、`${名}` と書く）。
@@ -68,7 +68,7 @@ else
         target=aarch64-unknown-linux-gnu
       fi
       ;;
-    *) ng "この機械（$(uname -s) $(uname -m)）向けの wasm-bindgen を、この script は取れない。WASM_BINDGEN に版 $version の CLI の path を渡す" ;;
+    *) ng "この platform（$(uname -s) $(uname -m)）向けの wasm-bindgen を、この script は取れない。WASM_BINDGEN に版 $version の CLI の path を渡す" ;;
   esac
   want=$(sha_for "$version-$target") || ng "Cargo.lock の wasm-bindgen が $version に上がった。ci/build-web.sh の表に $version × $target の checksum を足す"
   cache="${XDG_CACHE_HOME:-$HOME/.cache}/hexascope-wasm-bindgen/$version/$target"

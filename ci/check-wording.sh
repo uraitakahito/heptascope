@@ -2,8 +2,8 @@
 # 公開する字（README・CHANGELOG・本の docs/src）と、画面や答えの字を持つ code（crates/server/src・crates/core/src・
 # 画面の crates/app/src・画面の字の訳の file の crates/app/locales（どの言語の file も）・画面の HTML と script の
 # crates/server/web-src）と、ブラウザの試験（e2e/tests）に、
-# 読む人の機械や、ある人の手元を前提にした言い方と、兄弟の画面でやめた呼び方が無いかを見る。
-# hexascope はだれの機械でも動かせる物として公開するので、「この Mac」のように 1 台を指す字や、ある人の home の path を書かない。
+# 読む人の環境や、ある人の手元を前提にした言い方と、兄弟の画面でやめた呼び方が無いかを見る。
+# hexascope はだれの環境でも動かせる物として公開するので、「この Mac」のように 1 台を指す字や、ある人の home の path を書かない。
 # 呼び方は、兄弟（castlist・callboard）の画面で決まった字にそろえる（callboard の ci/check-wording.sh と同じ決まり）:
 # 鍵と値の組（labels）は「ラベル」（前の呼び方の「札」は書かない）、使用量のデータの名は「使用量」（前の「費え」は書かない）。
 # データを渡す相手（castlist・外の server）は「データソース」（前の呼び方の「データ源」「源」は書かない。t-tbj5）。
@@ -14,7 +14,8 @@
 # CHANGELOG.md は、出した版の節に前の呼び方「源」「席」「アクター」「担当」が残る（出した版の記録は書き替えない）ので、
 # それらだけは見ない。
 # 見る形: 語の Mac（macOS は当てない）・/Users/<名>・札・費え・源・席・鉤括弧の外のアクター・担当・値からの link の行き先
-# （/messages/tasks・/actors/・/graph/network・「メッセージの記録」。源と席とアクターと担当と行き先は CHANGELOG.md のほか）
+# （/messages/tasks・/actors/・/graph/network・「メッセージの記録」）・コンピューターを指す「機械」（を動かす機械・この機械・
+# 同じ機械・機械の中・外・負荷）。源と席とアクターと担当と行き先と機械は CHANGELOG.md のほか
 # 1 つでも当たれば、file と行を出して exit 1。見る file を読めない時も exit 1（黙って通さない）。
 # 使い方: ci/check-wording.sh [path…]（既定は README.md・CHANGELOG.md・docs/src・crates/server/src・crates/core/src・
 # crates/app/src・crates/app/locales・crates/server/web-src・e2e/tests）
@@ -41,7 +42,7 @@ fi
 status=0
 grep -HnE '(^|[^A-Za-z])Mac([^A-Za-z]|$)|/Users/[A-Za-z]|札|費え' "${files[@]}" >&2 || status=$?
 if [ "$status" -eq 0 ]; then
-  echo "NG: 公開する字に、1 台の機械やある人の手元を指す言い方か、前の呼び方（「札」「費え」）がある（上の行）。「hexascope を動かす環境」「host」のように、どの環境でも通じる言い方にし、鍵と値の組は「ラベル」、使用量のデータの名は「使用量」と書く" >&2
+  echo "NG: 公開する字に、1 台の環境やある人の手元を指す言い方か、前の呼び方（「札」「費え」）がある（上の行）。「hexascope を動かす環境」「host」のように、どの環境でも通じる言い方にし、鍵と値の組は「ラベル」、使用量のデータの名は「使用量」と書く" >&2
   exit 1
 fi
 if [ "$status" -ne 1 ]; then
@@ -86,6 +87,22 @@ if [ "${#source_files[@]}" -gt 0 ]; then
   fi
 fi
 
+# コンピューターを指す「機械」（「を動かす機械」「この機械」「同じ機械」「機械の中・外・負荷」）は、CHANGELOG.md のほかの
+# file で見る（t-3xtr）。製品の動く所は「hexascope を動かす環境」、起こし直す所と 127.0.0.1 の内外は「host」と書く。
+# 「機械の token」「機械で確かめる」のような、人の手でない意味の「機械」は当てない。
+if [ "${#source_files[@]}" -gt 0 ]; then
+  status=0
+  grep -HnE 'を動かす機械|この機械|同じ機械|機械の(中|外|負荷)' "${source_files[@]}" >&2 || status=$?
+  if [ "$status" -eq 0 ]; then
+    echo "NG: 公開する字に、コンピューターを指す「機械」（「を動かす機械」「この機械」「同じ機械」「機械の中・外・負荷」）がある（上の行）。「hexascope を動かす環境」「host」「host の中・外」「負荷」のように、どの環境でも通じる言い方にする" >&2
+    exit 1
+  fi
+  if [ "$status" -ne 1 ]; then
+    echo "NG: 見る file を読めなかった（grep の終了コード ${status}）" >&2
+    exit 1
+  fi
+fi
+
 # 値からの link の行き先（roster・callboard の画面の path と、その link の名）は、hexascope の外（起こす行の設定）にだけ書く。
 # hexascope は行き先を知らない汎用の作りなので、公開する字と code に書かない（t-qppj）。CHANGELOG.md は、0.16.0 の節に
 # 前に外した link の path が残るので見ない（出した版の記録は書き替えない）。
@@ -101,4 +118,4 @@ if [ "${#source_files[@]}" -gt 0 ]; then
     exit 1
   fi
 fi
-echo "ok: 公開する字に、1 台の機械やある人の手元を指す言い方と、前の呼び方（「札」「費え」「源」「席」「アクター」「担当」）と、値からの link の行き先は無い"
+echo "ok: 公開する字に、1 台の環境やある人の手元を指す言い方と、前の呼び方（「札」「費え」「源」「席」「アクター」「担当」）と、値からの link の行き先と、コンピューターを指す「機械」は無い"

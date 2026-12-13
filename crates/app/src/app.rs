@@ -2577,7 +2577,7 @@ fn slot(
     let (label, info) = ui
         .horizontal(|ui| {
             let label = ui.label(RichText::new(name).strong().size(12.5));
-            // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人の機械の font に依って四角に
+            // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人のブラウザを動かす環境の font に依って四角に
             // 描かれうる。
             let info = ui.add(egui::Button::new(RichText::new("ℹ").size(11.5)).frame(false));
             let about = t_args("term-info", &[("slot", name.into())]);
