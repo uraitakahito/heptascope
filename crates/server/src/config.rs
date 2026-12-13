@@ -137,7 +137,7 @@ pub fn parse_docs_url(url: &str) -> Result<String, String> {
             && p.bytes().all(|b| b.is_ascii_digit())
             && p.parse::<u16>().is_ok_and(|p| p > 0)
     });
-    // 試験のための http は、この機械の中（loopback）で、port を書いた時だけ。
+    // 試験のための http は、host の中（loopback）で、port を書いた時だけ。
     let scheme_ok = !loopback_only || (matches!(host, "127.0.0.1" | "localhost") && port.is_some());
     let path_ok = !path.is_empty()
         && !path.ends_with('/')

@@ -22,7 +22,8 @@ expect_hit() {
 # bad-locale.ftl は、画面の訳の file（crates/app/locales）の英語の字の例。
 for name in bad-wording.md bad-home.md bad-label.md bad-usage.md bad-locale.ftl bad-source.md bad-source-locale.ftl bad-actor.md \
   bad-destination-task.md bad-destination-actor.md bad-destination-graph.md bad-destination-label.ftl \
-  bad-session.md bad-session-locale.ftl bad-member.md; do
+  bad-session.md bad-session-locale.ftl bad-member.md \
+  bad-machine-run.md bad-machine-this.md bad-machine-same.md bad-machine-load.md; do
   expect_hit "$here/testdata/$name"
 done
 
@@ -35,6 +36,10 @@ expect_hit "$tmp/with space/bad.md"
 # 当たらない file は exit 0。
 printf '# 見張りの試し\n\nmacOS でも動く。ラベルで絞り込む。データソースを選ぶ。\n' > "$tmp/good.md"
 "$here/check-wording.sh" "$tmp/good.md" >/dev/null 2>&1 || fail "当たらない file で落ちた"
+
+# コンピューターを指さない「機械」（機械の token・機械で確かめる・機械的に）は当てない（t-3xtr）。
+printf '# 見張りの試し\n\nOIDC の機械の token を使う。形を機械で確かめる。機械的に書き出す。\n' > "$tmp/machine-ok.md"
+"$here/check-wording.sh" "$tmp/machine-ok.md" >/dev/null 2>&1 || fail "コンピューターを指さない「機械」で落ちた"
 
 # 前の名を述べる鉤括弧の「アクター」「担当」は当てない。
 printf '# 見張りの試し\n\n項目「アクター」を「セッション」に、「担当」を「メンバー」に替えた。\n' > "$tmp/quoted.md"
@@ -62,4 +67,4 @@ status=0
 "$here/check-wording.sh" "$tmp/nothing-here" >/dev/null 2>&1 || status=$?
 [ "$status" -eq 1 ] || fail "見る file が無いのに exit 1 でない（${status}）"
 
-echo "ok: 字の見張りは、悪い例 15 個と空白のある path を当て、当たらない file・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path を通す"
+echo "ok: 字の見張りは、悪い例 19 個と空白のある path を当て、当たらない file・コンピューターを指さない「機械」・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path を通す"

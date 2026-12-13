@@ -2,7 +2,7 @@
 # image が、空の image の中で起き、/healthz に答え（埋め込んだ画面が build した物で）、外の Host と browser からの書き込みを断り、
 # 入口の HTML が CSP の決まりどおりに出て、画面の wasm が本物で、画面と一緒に配る物の許しの文が /licenses/ で読めて、/api/config が設定を返し、
 # データソースに届いて /api/frame がその frame を中継し、データソースを止めると 502 を返し、止める合図で自分から終わり、起こし直しても答えるかを見る。
-# データソースは、ブラウザの試験と同じ偽の物（e2e/frame-stub.mjs。Node で動く）を、この機械（container の外）に起こす。
+# データソースは、ブラウザの試験と同じ偽の物（e2e/frame-stub.mjs。Node で動く）を、host（container の外）に起こす。
 # container からは、名 host.docker.internal（docker の host-gateway）で届く。
 # 使い方: ci/smoke-image.sh <image>
 # container の名は smoke-hexascope で始める（動いている hexascope の設定の守りの match（--name hexascope など）に当てないため）。
@@ -62,7 +62,7 @@ for _ in $(seq 1 40); do
   kill -0 "$stub_pid" 2>/dev/null || ng "偽のデータソースが起きなかった: $(cat "$tmp/frame-stub.log")"
   sleep 0.25
 done
-# データソースは、設定で渡す（hexascope は、設定が無ければ起きない）。host.docker.internal は、container から見たこの機械。
+# データソースは、設定で渡す（hexascope は、設定が無ければ起きない）。host.docker.internal は、container から見た host。
 docker run -d --name "$name" --add-host host.docker.internal:host-gateway -p "127.0.0.1:$port:8080" \
   -e "HEXASCOPE_SOURCES=$source_name=http://host.docker.internal:$source_port$source_path" \
   "$image"

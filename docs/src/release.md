@@ -25,7 +25,7 @@ image は public で、だれでも取って中を見られる。**出すのは 
 |---|---|---|
 | GitHub Pages を GitHub Actions から出す | Settings → Pages → Build and deployment → Source を「GitHub Actions」に | docs の workflow の job `deploy` が落ち、本が出ない |
 | `github-pages` の環境に、tag `v*` からの deploy を許す | Settings → Environments → `github-pages` → Deployment branches and tags に、tag の決まり `v*` を足す（初めは main の branch だけが許されている） | tag の push で動いた job `deploy` が、環境の決まりで断られる（main からの手動の起動は通る） |
-| ghcr.io の package が公開か | 初めの release の後に、repo の Packages → `hexascope` → Package settings の visibility を見る（上の「置いた時から public」の見込みどおりか）。private なら public に替える | `container image pull` が、login の無い機械で断られる |
+| ghcr.io の package が公開か | 初めの release の後に、repo の Packages → `hexascope` → Package settings の visibility を見る（上の「置いた時から public」の見込みどおりか）。private なら public に替える | `container image pull` が、login の無い環境で断られる |
 
 - release の workflow が要る権限（`packages: write`・`contents: write`）は、workflow の file が job ごとに書いている。repo の設定で足す物は無い。
 - main を守る ruleset に必須の check を足す時は、CI の job の名（`test`・`web`・`e2e`・`image`・`advisories`・`docs`）で選ぶ。

@@ -2,7 +2,7 @@
 // それぞれが自分で取った port（127.0.0.1:0）で起こして向ける。ほかのサービスも DB も要らない。
 //   HEXASCOPE_E2E_SERVER    起こす hexascope-server の binary（既定は ../target/debug/hexascope-server を cargo build してから）。
 //                            画面を埋め込んだ物でなければならない（先に ci/build-web.sh を流す。tests/ready.setup.ts が /healthz で確かめる）
-//   HEXASCOPE_E2E_CHANNEL   この機械に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
+//   HEXASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
 // 見本の行は、frame-stub.mjs が、起きた時の「今」から作る（道 /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
 // hexascope は 5 つ起こす。どれも HEXASCOPE_SOURCES の初め（既定のデータソース）が records:
