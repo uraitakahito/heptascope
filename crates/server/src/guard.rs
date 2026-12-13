@@ -23,7 +23,7 @@ use http_body_util::{BodyExt, LengthLimitError, Limited};
 use crate::BODY_LIMIT;
 use crate::errors::{Text, reply};
 
-/// host（hexascope を動かす機械）の中からの、読む要求だけを受ける。
+/// host（hexascope を動かす環境）の中からの、読む要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
 /// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば 403（browser の中のページからは書かせない）。
 /// - `GET`・`HEAD` のほかの要求は、`Origin` が無くても 405（書く道は無い。本文も読まない）。
