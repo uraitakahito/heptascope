@@ -304,7 +304,7 @@ impl Dots {
         order.sort_by(|a, b| radius[*b].total_cmp(&radius[*a]));
         Self {
             order,
-            // カテゴリの軸は、空間と同じく名の周りに散らす（芯の `spread`。X・Y に空間の軸の番号 0・1 を渡すので、同じ点は
+            // カテゴリの軸は、空間と同じく名の周りにずらして描く（芯の `spread`。X・Y に空間の軸の番号 0・1 を渡すので、同じ点は
             // 空間の X・Y と同じだけずれる）。押す所・選んだ枠・描く所は、みなこの位置を引くので、どれも同じ所になる。
             at: (0..n)
                 .map(|i| {
@@ -3120,7 +3120,7 @@ pub(crate) fn unit(view: &View, axis: Axis, lo: f64, hi: f64, even: Option<f64>)
 }
 
 /// 散布図の軸の名（`横: リクエスト数　1 マス = 100` の形。`dim` は欄の名。「1 マス」の字が無ければ名だけ）。カテゴリの軸
-/// （`spread`）は、点を名の周りに散らすことを注に書く（`横: モデル（名の周りに散らす）`。帯の有無に依らない）。
+/// （`spread`）は、点を名の周りにずらして描くことを注に書く（`横: モデル（ずらして表示）`。帯の有無に依らない）。
 fn axis_name(side: &str, dim: &str, unit: Option<String>, spread: bool) -> String {
     if spread {
         return t_args(
@@ -3817,10 +3817,10 @@ mod tests {
             axis_name("横", &i18n::label(&view, "model"), None, false),
             "横: モデル"
         );
-        // カテゴリの軸は、散らしの注（「1 マス」の字は無い）。
+        // カテゴリの軸は、ずらしの注（「1 マス」の字は無い）。
         assert_eq!(
             axis_name("横", &i18n::label(&view, "model"), None, true),
-            "横: モデル（名の周りに散らす）"
+            "横: モデル（ずらして表示）"
         );
         assert_eq!(
             axis_name(
