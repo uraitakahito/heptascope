@@ -4501,6 +4501,56 @@ fn 右の盤は_用語の在る欄の名の横に説明の印を置き_押すと
 }
 
 #[test]
+fn 右の盤の説明の印は_長い名の項目でも_名の頭の行の右に置き_値の列を押さない() {
+    // 1 リクエストあたりの total input tokens は、名の列（盤の幅の 55% まで）で折り返す長い名。名は印の幅を引いた幅で
+    // 折り返すので、印は名の下の行へ落ちず、名の頭の行の右に並び、名の列の中に収まる（値の列を右へ押さない）。
+    let mut json = sample();
+    json["rows"]["totalInputTokens"] = json!([100_000, 70_000, 9000, 300_000, 90_000]);
+    let mut harness = space(with_term(
+        answer(json),
+        "totalInputTokensPerRequest",
+        TERM_URL,
+        "127.0.0.1:8808",
+    ));
+    let at = spot(&harness, 2);
+    click_at(&mut harness, at);
+    let info = harness
+        .get_by_label("1 リクエストあたりの total input tokens の説明")
+        .rect();
+    let name = harness
+        .query_all_by_label("1 リクエストあたりの total input tokens")
+        .map(|n| n.rect())
+        .find(|r| (r.top() - info.top()).abs() <= 2.0 && r.right() <= info.left() + 0.5)
+        .expect("印の左に、同じ頭の行の名が在る");
+    assert!(name.height() > info.height(), "名は折り返す（{name:?}）");
+    // 値の列の左の端: 印の無い項目（total input tokens の和）の行の値の左の端。
+    let plain = harness
+        .query_all_by_label("total input tokens の和")
+        .next()
+        .expect("印の無い項目の名")
+        .rect();
+    let column = |row: egui::Rect| {
+        harness
+            .query_all_by(|n| n.bounding_box().is_some())
+            .map(|n| n.rect())
+            .filter(|r| (r.top() - row.top()).abs() <= 2.0 && r.left() > row.right())
+            .map(|r| r.left())
+            .fold(f32::INFINITY, f32::min)
+    };
+    let values = column(plain);
+    assert!(values.is_finite(), "印の無い項目の行に値が在る");
+    assert!(
+        info.right() <= values,
+        "印 {info:?} は値の列（{values}）に入らない"
+    );
+    let own = column(info);
+    assert!(
+        (own - values).abs() <= 0.5,
+        "印の在る行の値（{own}）は、ほかの行の値（{values}）と同じ左の端"
+    );
+}
+
+#[test]
 fn 用語の項は_opener_も_referrer_も渡さずに開く() {
     assert_eq!(hexascope_app::app::OPEN_FEATURES, "noopener,noreferrer");
 }

@@ -45,12 +45,9 @@ const CHOSEN_GAP: f32 = 10.0;
 /// 右の盤の欄の名と、その後ろの ℹ の間の空き。
 const INFO_GAP: f32 = 3.0;
 
-/// 右の盤の ℹ の button の横の余白（既定の 8 では、狭い名の列で名が早く折り返す）。
-const INFO_PADDING: f32 = 2.0;
-
-/// 右の盤の欄の名の後ろの ℹ の幅（空きを含む。[`crate::app::term_info`] の button と同じ字と、[`INFO_PADDING`] の余白）。
+/// 右の盤の欄の名の後ろの ℹ の幅（空きを含む。[`crate::app::term_info`] の button は枠が無いので、字の幅だけを取る）。
 fn info_width(ui: &egui::Ui) -> f32 {
-    text_width(ui, &RichText::new("ℹ").size(11.5)) + INFO_PADDING * 2.0 + INFO_GAP
+    text_width(ui, &RichText::new("ℹ").size(11.5)) + INFO_GAP
 }
 
 /// 結んだ点の、表 1 つの素の行（右の盤の、選んだ点の中身の下に出す）。
@@ -439,7 +436,6 @@ impl Room {
                                     // 名は ℹ の幅を引いた幅で折り返し、ℹ をいつも名の右に置く（名が幅いっぱいでも、ℹ だけが下の行へ落ちない）。
                                     ui.horizontal_top(|ui| {
                                         ui.spacing_mut().item_spacing.x = INFO_GAP;
-                                        ui.spacing_mut().button_padding.x = INFO_PADDING;
                                         let label = i18n::label(view, column);
                                         ui.allocate_ui(
                                             vec2((name_width - info).max(0.0), 0.0),
