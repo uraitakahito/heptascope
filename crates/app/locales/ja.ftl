@@ -154,7 +154,7 @@ axis-side-x = 横
 axis-side-y = 縦
 axis-name = { $side }: { $dim }
 axis-name-cell = { $side }: { $dim }　1 マス = { $unit }
-axis-name-spread = { $side }: { $dim }（名の周りに散らす）
+axis-name-spread = { $side }: { $dim }（ずらして表示）
 unit-month = 1 か月
 unit-week = 1 週
 unit-day = 1 日
@@ -178,7 +178,7 @@ point-hover-line = { $name }: { $value }
 
 space-axis = { $axis }: { $dim }
 space-axis-cell = { $axis }: { $dim }（1 マス { $unit }）
-space-axis-spread = { $axis }: { $dim }（名の周りに散らす）
+space-axis-spread = { $axis }: { $dim }（ずらして表示）
 space-hint = 引いて回す ・ 輪で寄る ・ 2 度押すと戻す ・ 押すと選ぶ
 space-canvas = 空間の図
 space-arrow = { $axis } { $dim }

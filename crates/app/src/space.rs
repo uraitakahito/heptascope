@@ -509,7 +509,7 @@ impl Room {
             for (k, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                 let axis = axes.axes()[k];
                 let (lo, hi) = view.range(axis);
-                // カテゴリの軸は、点を名の周りに散らすことを注に書く（帯を描かない細い軸でも。散らしは帯に依らない）。
+                // カテゴリの軸は、点を名の周りにずらして描くことを注に書く（帯を描かない細い軸でも。ずれは帯に依らない）。
                 let spread = view.kind(axis.column) == Some(Kind::Category);
                 let text = match unit(view, axis, lo, hi, steps[k]) {
                     _ if spread => t_args(

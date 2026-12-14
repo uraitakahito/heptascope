@@ -122,8 +122,8 @@ fn shown(harness: &Harness<'_, App>, label: &str) -> bool {
 /// 軸の名の部品の字（`横: リクエスト数　1 マス = 100`・`X: リクエスト数（1 マス 50）` の形）。`name` は「1 マス」の前の名。
 fn axis_label(harness: &Harness<'_, App>, name: &str) -> Option<String> {
     let heads = [format!("{name}　1 マス = "), format!("{name}（1 マス ")];
-    // カテゴリの軸の、散らしの注の付いた名。
-    let spread = format!("{name}（名の周りに散らす）");
+    // カテゴリの軸の、ずらしの注の付いた名。
+    let spread = format!("{name}（ずらして表示）");
     harness
         .query_all_by_label_contains(name)
         .filter_map(|node| {
@@ -1173,14 +1173,14 @@ fn cast(n: usize) -> Frame {
 }
 
 #[test]
-fn 空間のカテゴリの軸に帯を描き_軸の名に散らしの注_回しても替わらない() {
+fn 空間のカテゴリの軸に帯を描き_軸の名にずらしの注_回しても替わらない() {
     let mut harness = space(answer(sample()));
     // 既定の割り当て: X モデル・Y 役割（名が 2 つずつ）・Z 出力トークン（数）。
     assert_eq!(harness.state().status().bands, "xy");
     let x = axis_label(&harness, "X: モデル").expect("X の名");
-    assert_eq!(x, "X: モデル（名の周りに散らす）");
+    assert_eq!(x, "X: モデル（ずらして表示）");
     let z = axis_label(&harness, "Z: 出力トークン").expect("Z の名");
-    assert!(!z.contains("散らす"), "{z}");
+    assert!(!z.contains("ずらして表示"), "{z}");
     // 回しても寄っても、帯の軸は替わらない（既定の目で量る）。
     turned(&mut harness);
     wheel_at(&mut harness, MIDDLE, 400.0);
@@ -1195,7 +1195,7 @@ fn 空間の名の多い軸には帯を描かないが_注は出す() {
     let many = harness(app);
     // セッション 40 人の X は区画が細いので描かない。モデル 2 つの Y は描く。
     assert_eq!(many.state().status().bands, "y");
-    assert!(shown(&many, "X: セッション（名の周りに散らす）"));
+    assert!(shown(&many, "X: セッション（ずらして表示）"));
     // セッションが 3 人なら描く。
     let mut app = App::starting("#view=space&x=session&y=model&z=cost");
     assert!(app.poll(NOW).is_some());
@@ -1211,16 +1211,16 @@ fn 空間の名の多い軸には帯を描かないが_注は出す() {
 }
 
 #[test]
-fn 散布図のカテゴリの軸は名の周りに散らし_帯を描き_軸の名に注() {
+fn 散布図のカテゴリの軸は名の周りにずらし_帯を描き_軸の名に注() {
     let mut app = App::starting("#x=model&y=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let harness = harness(app);
     // 横のモデル（名 2 つ）は帯を描く。縦の金額は数なので描かない。
     assert_eq!(harness.state().status().scatter_bands, "x");
-    assert!(shown(&harness, "横: モデル（名の周りに散らす）"));
+    assert!(shown(&harness, "横: モデル（ずらして表示）"));
     let y = axis_label(&harness, "縦: 金額 (USD)").expect("縦の名");
-    assert!(!y.contains("散らす"), "{y}");
+    assert!(!y.contains("ずらして表示"), "{y}");
     // 点は名の周りに散る: 見本の 4 点（opus が 3 点・haiku が 1 点）の横の位置はみな違い（散らす前は、同じ名の点は
     // 同じ横の位置だった）、いちばん広い間が、opus の 3 点と haiku の 1 点を分ける（散らしは区画の内）。
     let mut xs: Vec<f32> = (0..4)
@@ -1249,7 +1249,7 @@ fn 散布図の名の字が出ない軸には帯を描かず_寄せて字が出�
     app.loaded(&cast(40));
     let mut many = harness(app);
     assert_eq!(many.state().status().scatter_bands, "");
-    assert!(shown(&many, "横: セッション（名の周りに散らす）"));
+    assert!(shown(&many, "横: セッション（ずらして表示）"));
     // 寄せると、区画が広がって字が出るので、帯も出る（今の範囲で量る。空間と違う）。
     let frame = many.state().scatter_frame().expect("散布図の枠");
     let before = many.state().bounds().expect("図の範囲");
