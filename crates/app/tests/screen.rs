@@ -4472,7 +4472,7 @@ fn 用語の無い欄の説明は_用語なしと出し_link_は出さない() {
 }
 
 #[test]
-fn 右の盤は_用語の在る欄の値の下に_用語集の_link_を出す() {
+fn 右の盤は_用語の在る欄の名の横に説明の印を置き_押すと枠に用語集の_link_と_host_を出す() {
     let mut harness = space(with_term(
         answer(sample()),
         "outputTokens",
@@ -4482,8 +4482,20 @@ fn 右の盤は_用語の在る欄の値の下に_用語集の_link_を出す() 
     let at = spot(&harness, 2);
     click_at(&mut harness, at);
     assert_eq!(harness.state().status().selected, KEY_2);
-    // 用語の在る欄（出力トークン）の 1 つだけに link が出る。
+    // 用語の在る欄（出力トークン）の 1 つだけに ℹ が出る。値の下には link も host も出さない（欄ごとに 2 行がくり返された）。
+    assert_eq!(harness.query_all_by_label("出力トークン の説明").count(), 1);
+    assert_eq!(harness.query_all_by_label("入力トークン の説明").count(), 0);
+    assert!(!shown(&harness, TERM_OPEN), "押す前は link を出さない");
+    assert!(
+        !shown(&harness, "127.0.0.1:8808"),
+        "押す前は host を出さない"
+    );
+    press(&mut harness, "出力トークン の説明");
     assert_eq!(harness.query_all_by_label(TERM_OPEN).count(), 1);
+    assert!(
+        shown(&harness, "127.0.0.1:8808"),
+        "開く前に host を字で見せる"
+    );
     press(&mut harness, TERM_OPEN);
     assert_eq!(harness.state_mut().take_opens(), vec![TERM_URL.to_owned()]);
 }

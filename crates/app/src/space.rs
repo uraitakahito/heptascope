@@ -42,6 +42,17 @@ const NAME_TRIES: usize = 6;
 /// 右の盤（選んだ点）の、名の列と値の列の間。
 const CHOSEN_GAP: f32 = 10.0;
 
+/// 右の盤の欄の名と、その後ろの ℹ の間の空き。
+const INFO_GAP: f32 = 3.0;
+
+/// 右の盤の ℹ の button の横の余白（既定の 8 では、狭い名の列で名が早く折り返す）。
+const INFO_PADDING: f32 = 2.0;
+
+/// 右の盤の欄の名の後ろの ℹ の幅（空きを含む。[`crate::app::term_info`] の button と同じ字と、[`INFO_PADDING`] の余白）。
+fn info_width(ui: &egui::Ui) -> f32 {
+    text_width(ui, &RichText::new("ℹ").size(11.5)) + INFO_PADDING * 2.0 + INFO_GAP
+}
+
 /// 結んだ点の、表 1 つの素の行（右の盤の、選んだ点の中身の下に出す）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Raw {
@@ -380,7 +391,9 @@ impl Room {
             .unwrap_or_default()
     }
 
-    /// 右の盤: 選んだ点の中身（点に指を乗せた時の枠と同じ欄）。解説を結べれば（`explainer`）、その列の値の下に、要約と
+    /// 右の盤: 選んだ点の中身（点に指を乗せた時の枠と同じ欄）。用語の項の在る欄は、名の後ろに ℹ（押すと、左の盤の ℹ と
+    /// 同じ枠に説明・用語集への link・host。値の下に link を並べると、用語の在る欄ごとに 2 行がくり返された）。
+    /// 解説を結べれば（`explainer`）、その列の値の下に、要約と
     /// docs の節への link（無い名は「docs に解説なし」と、頁の頭への link）。結んだ点なら、その下に、表ごとの素の行（`raw`）。
     pub(crate) fn detail(
         &self,
@@ -407,7 +420,14 @@ impl Room {
                         .iter()
                         .map(|c| mute(&i18n::label(view, *c)))
                         .collect();
-                    let widest = names.iter().map(|n| text_width(ui, n)).fold(0.0, f32::max);
+                    // 用語の項の在る欄は、名の後ろに ℹ（押すと枠に説明・用語集への link・host）。名の幅に ℹ の幅を足す。
+                    let termed = |c: usize| view.field(c).is_some_and(|f| f.term.is_some());
+                    let info = info_width(ui);
+                    let widest = fields
+                        .iter()
+                        .zip(&names)
+                        .map(|(c, n)| text_width(ui, n) + if termed(*c) { info } else { 0.0 })
+                        .fold(0.0, f32::max);
                     let name_width = widest.min(width * 0.55).ceil();
                     let value_width = width - name_width - CHOSEN_GAP;
                     for (column, name) in fields.into_iter().zip(names) {
@@ -415,7 +435,29 @@ impl Room {
                             ui.spacing_mut().item_spacing.x = CHOSEN_GAP;
                             ui.allocate_ui(vec2(name_width, 0.0), |ui| {
                                 ui.set_width(name_width);
-                                ui.add(egui::Label::new(name).wrap());
+                                if termed(column) {
+                                    // 名は ℹ の幅を引いた幅で折り返し、ℹ をいつも名の右に置く（名が幅いっぱいでも、ℹ だけが下の行へ落ちない）。
+                                    ui.horizontal_top(|ui| {
+                                        ui.spacing_mut().item_spacing.x = INFO_GAP;
+                                        ui.spacing_mut().button_padding.x = INFO_PADDING;
+                                        let label = i18n::label(view, column);
+                                        ui.allocate_ui(
+                                            vec2((name_width - info).max(0.0), 0.0),
+                                            |ui| {
+                                                ui.add(egui::Label::new(name).wrap());
+                                            },
+                                        );
+                                        crate::app::term_info(
+                                            ui,
+                                            &label,
+                                            egui::Id::unique(("term-info", "chosen", column)),
+                                            view,
+                                            column,
+                                        );
+                                    });
+                                } else {
+                                    ui.add(egui::Label::new(name).wrap());
+                                }
                             });
                             ui.allocate_ui(vec2(value_width, 0.0), |ui| {
                                 ui.set_width(value_width);
@@ -429,14 +471,6 @@ impl Room {
                                     );
                                     if let Some(e) = explainer.filter(|e| e.column == column) {
                                         agent_detail(ui, e.docs, &view.text(column, i));
-                                    }
-                                    // 用語の項の在る欄だけ、値の下に用語集への link（無い欄は何も出さない）。
-                                    if view.field(column).is_some_and(|f| f.term.is_some()) {
-                                        crate::app::term_link(
-                                            ui,
-                                            view.field(column),
-                                            i18n::label(view, column),
-                                        );
                                     }
                                     // 値からの link（列の links の型に点の値を埋めた物）。出さない値の点には何も出さない。
                                     crate::app::value_links(ui, view, column, i);
