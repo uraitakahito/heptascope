@@ -33,6 +33,8 @@ jobs:
       - run: ci/test-check-release-version.sh
       # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験。
       - run: ci/test-is-newest-release.sh
+      # PR が文書だけを変えたかの判じ（ci/docs-only.sh。job changes が使う）の試験。
+      - run: ci/test-docs-only.sh
   web:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
