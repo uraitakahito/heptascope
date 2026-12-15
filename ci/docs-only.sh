@@ -10,7 +10,13 @@
 set -euo pipefail
 
 # 入力は終わりまで読む（途中でやめると、渡す側の git が SIGPIPE で落ち、pipefail の下で呼ぶ側も落ちる）。
+seen=0
+only=1
 while IFS= read -r path || [ -n "$path" ]; do
-  :
+  seen=1
+  case "$path" in
+    README.md | docs/?*) ;;
+    *) only=0 ;;
+  esac
 done
-echo false
+if [ "$seen" -eq 1 ] && [ "$only" -eq 1 ]; then echo true; else echo false; fi
