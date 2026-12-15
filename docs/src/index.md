@@ -11,7 +11,7 @@
 今あるのは:
 
 - 画面（`GET /`）: 選んだ 4 つの項目（X 軸・Y 軸・色・大きさ）の 2D の散布図と、5 つの項目（X 軸・Y 軸・Z 軸・色・大きさ）の回せる 3D の空間（点は GPU で描く）・時の帯（窓と再生）・点の表と字の絞り（[画面](ui.md)）。
-- 入口の守り（下の「守り」）。
+- 入口の守り（下の「セキュリティ」）。
 - 生きているかを答える道（`GET /healthz`。`{"status":"ok","version":…,"now":…,"web":…}`。`web` は、埋め込んだ画面が build した物（`built`）か、代わりの物（`placeholder`）か）。
 - `GET /api/frame`（データソースの frame の中継。画面が読む。`?source=<名>` でデータソースを選び（無ければ既定のデータソース）、`?table=<表の名>` で表を選ぶ。下の「`/api/frame`」）。
 - `GET /api/sources`（データソースの一覧と、既定のデータソースの名と、読めた frame の題・表の一覧と、前の名。画面が開いた時に読み、データソースが 2 つ以上なら左の盤でデータソースを切り替えられる。下の「`/api/sources`」）。
@@ -86,7 +86,7 @@
 
 `GET /api/config`。画面に渡す設定を返す: `{"agentDocs": "<agent type の解説の JSON の URL>"}`（環境変数 `HEXASCOPE_AGENT_DOCS_URL`。無ければ `null`）。hexascope は解説を中継も保存もしない。画面が、この URL（roster の docs の `agents.json`。GitHub Pages は `Access-Control-Allow-Origin: *` を返す）をブラウザから直に読む。`application/json` で、`Cache-Control: no-store`。
 
-## 守り
+## セキュリティ
 
 castlist・pagetray・callboard と同じ守りを、hexascope の入口に持つ。
 
