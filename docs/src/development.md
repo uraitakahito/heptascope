@@ -16,6 +16,7 @@ cargo test --locked                                                # 画面（wa
 ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」が無いか
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
 ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
+ci/test-docs-only.sh                                               # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
 ci/build-web.sh                                                    # 画面を WebAssembly にして、server が埋め込む置き場に置く（下の「画面を build する」）
 (cd e2e && pnpm test)                                              # 画面を、データソースの代わり（e2e/frame-stub.mjs）を相手に、本物のブラウザで見る（先に ci/build-web.sh。下の「ブラウザの試験」）
@@ -52,8 +53,8 @@ cargo test --locked --release -p hexascope --test rows_memory -- --ignored --noc
 | `crates/core/src/space.rs` | 3D の空間の計算（芯の内）。目（向き・距離と、引いて回す・輪で寄る量の決まり）と、その行列（CPU の写しと GPU の shader が同じ物を使う）・点を画面の位置と深さに写す・指に近い点を選ぶ・項目の割り当てから点の 3D の位置を作る（カテゴリの項目は、点のまとめの鍵の字から決まる散らし）・軸の写しと目盛り・重なる目盛りの字の間引き・そろえた軸の箱の辺（`edges`。今の箱を越えない）と、刻みを決めた目盛り（`ticks_by`）。画面（`crates/app`）が呼ぶ |
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と hexascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`docs-stub.mjs` roster の docs の代わり・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
-| `.github/workflows/` | `ci.yml`（PR と main の確かめ）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」） |
+| `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」） |
 | `docs/` | この本（mdBook。日本語だけ） |
 
 ## 画面を build する
@@ -153,6 +154,25 @@ ci/scan-binary.sh <binary>           # binary の中の字だけを見る（imag
 - `ci/smoke-image.sh` は、データソースの代わり（`e2e/frame-stub.mjs`）を container の外に起こし（port は `SMOKE_SOURCE_PORT`。既定 `18815`）、image を `HEXASCOPE_SOURCES=records=http://host.docker.internal:<port>/records` で起こす。container の名は `smoke-hexascope`、port は `127.0.0.1:18814`（`SMOKE_NAME`・`SMOKE_PORT` で替えられる）。終われば、どれも止めて消す。動いている hexascope の container には触らない。
 - `ci/scan-binary.sh` を手元の build に掛けると、home の path が当たって落ちる（build した人の home の下の path が binary に入るため。だから、出す image は workflow だけが作る）。
 
+## CI が流す job
+
+PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`・`advisories` と、`docs.yml` の job `docs` が流れる。この 6 つは、main を守る ruleset の必須の check。
+
+**文書だけの PR では、`web`・`e2e`・`image`・`advisories` を飛ばす。** 文書だけとは、PR が変えた file が、みな root の `README.md` か `docs/` の下に在ること（判じは `ci/docs-only.sh`。名を替えた file は、前の名と後の名の両方を見る）。
+
+| job | 文書だけの PR | そのほかの PR・main への push |
+|---|---|---|
+| `changes`（PR が変えた file を見て、文書だけかを出す） | 流す | 流す（PR でなければ、いつも「文書だけでない」） |
+| `test` | 流す | 流す |
+| `docs` | 流す | 流す |
+| `web`・`e2e`・`image`・`advisories` | 飛ばす | 流す |
+
+- **`test` は飛ばさない**: 本の例と手引き（`docs/src/protocol/` の JSON と Schema・`docs/src/sources.md`）を読む試験と、字の見張り（`ci/check-wording.sh`）を持つ。飛ばす 4 つのうち、`docs/` を読むのは `web` の server の試験（例の `docs/src/protocol/example-minimal.json`）だけで、同じ試験は `test` でも流れる（埋め込む画面が代わりの物なだけ）。image の build は `.dockerignore` が `README.md` と `docs/` を外し、ブラウザの試験と依存の検査は、どちらも読まない。
+- **飛ばした job は、必須の check を通った扱いになる**: job の条件（`if`）で飛ばした job は「skipped」と出て、GitHub はそれを通った check と数える。workflow ごと path で絞ると、check が出ないまま待ちになり、merge できない（だから、絞るのは job の条件でする）。
+- **分からない時は飛ばさない**: 飛ばすのは、job `changes` が「文書だけ」と出した時だけ。`changes` が落ちた時・変わった file が 1 つも無い時・git が path を `"…"` で囲んで出した時（ASCII でない字の名）は、4 つとも流れる。`changes` は必須の check に足さなくてよい。
+- 週の回（月曜 00:00 UTC）は、今までどおり `advisories` だけを流す（`changes` も流れ、「文書だけでない」と出す）。
+- `web`・`e2e`・`image`・`advisories` は `changes` を待ってから始まるので、文書だけでない PR では、始まりがその分（checkout 1 つと `git diff`）だけ遅れる。
+
 ## 試験を先に書く
 
 どの PR も、先に試験だけの commit を作り、落ちることを見てから、通る実装を足す（castlist・pagetray・callboard と同じ決まり）。
@@ -173,6 +193,7 @@ ci/scan-binary.sh <binary>           # binary の中の字だけを見る（imag
 | image | 空の image の中で起き、埋め込んだ画面が build した物（`/healthz` の `web` が `built`・wasm が本物）で、container の外のデータソースの代わりに届いて `/api/sources` と `/api/frame` が答え、データソースの代わりを止めると 502 を返し、断るべき物を断り、止める合図で終わって起こし直せる | `ci/smoke-image.sh <image>`（CI の job `image`） |
 | memory の測り | 偽のデータソースに向けて、本物の binary の `/api/frame` を呼び、memory の山（peak RSS）を出す（答えの上限ちょうどの frame を続けて中継した時と、頁を上限まで辿った時）。CI では流さない（`#[ignore]`） | `crates/server/tests/rows_memory.rs` |
 | release の版 | tag と `Cargo.toml` の版・`CHANGELOG.md` の節の突き合わせを、通る形と落ちる形で打つ | `ci/test-check-release-version.sh`（CI の job `test`） |
+| 文書だけの PR の判じ | 変わった file の path の並びを渡し、`README.md` と `docs/` の下だけの時に限って `true` が出るかを見る（code・workflow・lock・似た名・空・git が囲んだ path は `false`） | `ci/test-docs-only.sh`（CI の job `test`） |
 
 ## 待たせない書き方
 
