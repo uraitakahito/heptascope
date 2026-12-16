@@ -172,6 +172,7 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 - **分からない時は飛ばさない**: 飛ばすのは、job `changes` が「文書だけ」と出した時だけ。`changes` が落ちた時・変わった file が 1 つも無い時・git が path を `"…"` で囲んで出した時（ASCII でない字の名）は、4 つとも流れる。`changes` は必須の check に足さなくてよい。
 - 週の回（月曜 00:00 UTC）は、今までどおり `advisories` だけを流す（`changes` も流れ、「文書だけでない」と出す）。
 - `web`・`e2e`・`image`・`advisories` は `changes` を待ってから始まるので、文書だけでない PR では、始まりがその分（checkout 1 つと `git diff`）だけ遅れる。
+- **どの job にも時間の上限（`timeout-minutes`）を付ける**: 付けないと、runner が固まった job は落ちず、GitHub の既定の 6 時間まで「動いている」と出続ける。値は、ふだんの長さに余裕を足して決める。step でなく job に付ける（step の上限は runner が数えるので、runner ごと固まると効かない）。
 
 ## 試験を先に書く
 
