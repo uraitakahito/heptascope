@@ -1811,7 +1811,7 @@ fn hints(value: Option<&Value>, fields: &[Field], source: &str, table: Option<&s
     Hints {
         scatter: slots("scatter", false),
         space: slots("space", true),
-        // 主の量は、隠していない measure の列（時の帯・カテゴリの並び・表の並べ替えが同じ列を使う。表に出ない列で並べない）。
+        // 主の量は、隠していない measure の列（タイムライン・カテゴリの並び・表の並べ替えが同じ列を使う。表に出ない列で並べない）。
         primary: find(obj.get("primary"), Some(Role::Measure)).filter(|i| !fields[*i].hidden),
         explain,
         views,

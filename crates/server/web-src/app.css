@@ -40,7 +40,7 @@ canvas[hidden] {
 }
 
 /* 画面と一緒に配る物（wasm に入る crate・font・Rust の std）の許しの文への link（server の /licenses/）。
-   canvas の下の細い行の右の端に置く（canvas に重ねると、時の帯の棒や右の盤に重なるため。t-xkc3）。
+   canvas の下の細い行の右の端に置く（canvas に重ねると、タイムラインの棒や右の盤に重なるため。t-xkc3）。
    画面を起こせず canvas を隠した時も、下の端に残る（margin-top: auto）。 */
 #licenses {
   flex: none;

@@ -1699,7 +1699,7 @@ fn 原点の印は_芯の原点を目の行列で写した所で_回すと動き
     assert_eq!(harness.state().status().origin, "");
 }
 
-// ---- 時の帯（棒・時の窓・再生） ----
+// ---- タイムライン（棒・時の窓・再生） ----
 
 /// 見本の答えの期間（2026-10-28T12:34:56Z から 31 日）。
 fn sample_span() -> Span {
@@ -1725,7 +1725,7 @@ fn win(from_ms: i64, to_ms: i64) -> Window {
 /// 見本の点 2・3（2026-11-28 の 09:00 と 09:30）だけを含む窓。点 0・1（2026-11-27）は外。
 const NOV_28: &str = "2026-11-28T00:00:00Z/2026-11-28T12:00:00Z";
 
-/// 時の帯の上の、時刻 `t_ms` の所（棒の枠の高さの真ん中）。
+/// タイムラインの上の、時刻 `t_ms` の所（棒の枠の高さの真ん中）。
 fn strip_at(harness: &Harness<'_, App>, t_ms: i64) -> Pos2 {
     let rect = harness.state().strip();
     assert!(rect.is_some(), "時の帯を描いている");
@@ -3402,7 +3402,7 @@ fn 隠した列は選びに出さず_名は列の_label_で_時刻の列が無�
         })
         .count();
     assert_eq!(hidden, 0, "隠した列は出さない");
-    // 主の量（primary）の無い frame の時の帯の棒は、点の数。
+    // 主の量（primary）の無い frame のタイムラインの棒は、点の数。
     let strip = harness
         .query_all_by(|node| {
             node.value()

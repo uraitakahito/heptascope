@@ -27,7 +27,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 同じ物: [`protocol/example-minimal.json`](protocol/example-minimal.json)
 
-- これで、散布図（横 = 時刻・縦 = 分・色 = repo）と、空間・時の帯・表・字の絞りが、そのまま使える。
+- これで、散布図（横 = 時刻・縦 = 分・色 = repo）と、空間・タイムライン・表・字の絞りが、そのまま使える。
 - `hints` を書かなければ、hexascope の一般の決め方で初めの割り当てを選ぶ。
 
 ## 列の意味の選び方
