@@ -112,7 +112,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
        "page": "https://docs.example/shops/",
        "items": {"east": {"text": {"ja": "駅の東口の店。", "en": "The shop by the east exit."},
                           "url": "https://docs.example/shops/#east"}}}},
-    {"name": "shopId", "type": "string", "role": "dimension", "key": true, "hidden": true, "label": {"ja": "店の id", "en": "Shop id"}},
+    {"name": "shopId", "type": "string", "role": "dimension", "key": true, "entity": "shop", "hidden": true, "label": {"ja": "店の id", "en": "Shop id"}},
     {"name": "sales", "type": "number", "role": "measure", "currency": "USD", "log": true, "label": {"ja": "売り上げ (USD)", "en": "Sales (USD)"}},
     {"name": "count", "type": "integer", "role": "measure", "unit": "{item}", "log": true, "label": {"ja": "個数", "en": "Items"}},
     {"name": "unitPrice", "type": "number", "role": "measure", "currency": "USD",
@@ -144,6 +144,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 | `hints.defaults` | 散布図が、その割り当てで始まる。空間のように書いていない図は、一般の決め方で選ぶ（[画面](ui.md) の「項目」） | どの図も、一般の決め方で選ぶ |
 | `hints.primary` | タイムラインの棒とカテゴリの並びが、売り上げで決まる | 点の数で決まる |
 | `key` と `bucket` | 同じ地域・同じ店の id・同じ 1 時間の行が、1 点にまとまる（上の 3 行は 2 点になる） | どちらも書かなければ、行ごとに 1 点 |
+| `shopId` の `hidden` と `entity` | 名の同じ店が 2 つ在っても、id で別の点になる。id は選びにも表にも出ず、左の盤の「1 点」の行には、`entity` と同じ名の列の名（店）で出る | `hidden` が無ければ、id も項目として出る。`entity` が無ければ、「1 点」の行に「店の id」と出る |
 | 列の並び | 項目の選び・吹き出し・右の盤・表の並びになる。見てほしい項目を先に書く | — |
 
 ## ほかの表と結ぶ

@@ -164,7 +164,7 @@ fn item_name(joined: &Joined, table: usize) -> String {
 
 /// 左の盤のデータソースの下の 1 行: 1 点が何を束ねた物か（時刻の列の枠 `bucket_ms` と、束ねる鍵の列 `key` から。frame の字だけで決まる）。
 /// 鍵の名は列の見せる名。隠した鍵の列は、結びの名（`entity`）と同じ名の見せる列が在れば、その列の名にする（例 店の id → 店）。
-/// 在らなければ出さない（隠した列の名は、どこにも出さない）。
+/// 在らなければ、隠した列の `label` か「隠した鍵」で出す（隠した列の id は出さない）。
 fn point_unit(view: &View) -> String {
     let fields = view.fields();
     let mut keys: Vec<String> = Vec::new();
@@ -4076,5 +4076,20 @@ mod tests {
         assert!(galley.size().x <= wrap + 0.5, "{:?}", galley.size());
         // 解説の行が折り返して、行が増えた（3 行 + 解説の 2 行以上）。
         assert!(galley.rows.len() >= 5, "{}", galley.rows.len());
+    }
+
+    #[test]
+    fn 手引きの頁の店の売り上げは_1_点の行に_隠した店の_id_を店の名で出す() {
+        crate::i18n::set(Lang::Ja);
+        let page = include_str!("../../../docs/src/sources.md");
+        let section = &page[page.find("## 例: 店の売り上げ").unwrap()..];
+        let (_, body) = section.split_once("```json\n").unwrap();
+        let (body, _) = body.split_once("```").unwrap();
+        let line = point_unit(&View::from_frame(&Frame::parse(body).unwrap()));
+        assert!(line.contains("地域・店 "), "{line}");
+        assert!(
+            include_str!("../../../docs/src/ui.md").contains(&line),
+            "画面の頁の字と同じ: {line}"
+        );
     }
 }

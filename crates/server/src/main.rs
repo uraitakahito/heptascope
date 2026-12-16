@@ -36,7 +36,7 @@ const UNREAD: [(&str, &str); 4] = [
     ("HEXASCOPE_CASTLIST_LINKS", SOURCES_SINCE),
     (
         "HEXASCOPE_AGENT_DOCS_URL",
-        "0.34.0 から。値の解説は、データソースが数に添えた物を出す",
+        "0.34.0 から。値の解説は、データソースが列の valueNotes に書いた物を出す",
     ),
 ];
 // check-wording: on

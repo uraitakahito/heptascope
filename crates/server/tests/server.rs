@@ -379,7 +379,7 @@ fn 前の版の設定は_読めない値でも読まずに起き_読まないこ
         (
             "HEXASCOPE_AGENT_DOCS_URL",
             "http://x/",
-            "0.34.0 から。値の解説は、データソースが数に添えた物を出す",
+            "0.34.0 から。値の解説は、データソースが列の valueNotes に書いた物を出す",
         ),
     ];
     let env = old.map(|(name, value, _)| (name, value));

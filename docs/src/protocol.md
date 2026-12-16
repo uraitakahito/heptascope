@@ -67,9 +67,9 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 ## 列
 
 ```json
-{"name": "costPerResponse", "type": "number", "role": "measure", "currency": "USD",
- "agg": {"ratio": ["cost", "apiRequestCount"]},
- "label": {"ja": "1 リクエストあたりの金額 (USD)", "en": "Cost per request (USD)"}, "log": true}
+{"name": "unitPrice", "type": "number", "role": "measure", "currency": "USD",
+ "agg": {"ratio": ["sales", "count"]},
+ "label": {"ja": "1 個あたりの売り上げ (USD)", "en": "Sales per item (USD)"}, "log": true}
 ```
 
 | 欄 | 要るか | 中身 |
@@ -90,7 +90,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 | `bucket` | 任意 | `time` の列だけ。点に束ねる時の枠（ISO 8601 の長さ。例 `PT10M`）。無ければ束ねない |
 | `key` | 任意 | `dimension` の列だけ。真なら、束ねる時の鍵（同じ鍵の行を 1 つの点にする）。画面が点を見分ける（読み直しで同じ点を選んだままにする）のにも使う。鍵の列も時刻の列の `bucket` も無い frame では、行ごとに 1 点で、同じ時刻の点（時刻の列も無ければ、どの点も）は見分けられない |
 | `entity` | 任意 | `dimension` の列だけ。その列の値が何の鍵か（英小文字で始まり、英小文字・数字・`-`。例 `session`・`issue`）。手がかりの `joined` で名を付けた結びが、同じ `entity` の列どうしで等しい値をつなぐ（下の「表と結び」）。値は字か整数（`type` が `string`・`integer`）。`dimension` でない列・`type` の合わない列・字でない物なら `entity` だけを捨てる（列は読む）。1 つの frame で同じ `entity` を 2 つ以上の列に書けば、前の列だけを鍵にし、後の列の `entity` は捨てる。束ねの鍵（`key`）とは別で、点の束ね方は変えない |
-| `hidden` | 任意 | 真なら、束ねと結びの鍵には使うが、画面の項目の選び・絞り・表には出さない（無ければ偽）。名で重なりうる物の id など（例の `sessionId`: セッションの名は出し手の違うセッションで重なりうるので、セッションは id で束ね、名は `latest` で見せる） |
+| `hidden` | 任意 | 真なら、束ねと結びの鍵には使うが、画面の項目の選び・絞り・表には出さない（無ければ偽）。名で重なりうる物の id など（例 `shopId`: 名の同じ店が在りうるので、店は id で束ね、名は `latest` で見せる） |
 | `agg` | 任意 | 束ねる時のまとめ方（下の「まとめ方」） |
 
 ### 値の解説
