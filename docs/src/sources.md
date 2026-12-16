@@ -138,7 +138,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 - 行が多ければ、答えに `next`（頁の印）を付ける。hexascope（server）が、同じ問い（`from`・`to`・`table`）に `&next=<印>` を付けて次の頁を聞き、`next` の無い頁まで辿って、列ごとに継いだ 1 つの frame を画面に返す。印の中身はデータソースが決める（hexascope は読まずに、そのまま渡す）。
 - 頁はどれも、1 頁目と同じ問いに合う frame にする（`source.name`・`from`・`to`・`table` が同じ）。列の記述（`fields`）は、どの頁も 1 頁目と同じにする（違えば、hexascope は答えを「読めない」とする）。画面に届く題・列・手がかり（`hints`）・`asOf` は 1 頁目の物なので、続きの頁では省かずに同じ物を書くか、列のほかは書かなくてよい物だけを省く。頁の間で行が抜けたり重なったりしないように、印はデータソースの側で決まった順（時刻と通し番号 など）の位置にする。
-- hexascope は、頁 1 つの大きさ（4 MiB）・読む全体の時間（15 秒。どの頁も合わせて）・同時に読む数（データソースみなで 1 つ。並ぶのは 8 つまで）に上限を持つ。1 頁目で超えれば、そのデータソースだけを「読めない」（502・503）にする。辿る内に、行（10 万）・頁（64）・継いだ大きさ（48 MiB）・全体の時間に届けば、頁の境で止め、そこまでの行を「途中まで」（`truncated: true`。訳 `truncatedBy` は `pages`・`size`・`time`）で返す。数は [概要](index.md) の「上限」。1 頁を 4 MiB より小さく保ち、大きい期間は頁に分けるか、自分の上限で切る。
+- hexascope は、頁 1 つの大きさ（4 MiB）・読む全体の時間（15 秒。どの頁も合わせて）・同時に読む数（データソースみなで 1 つ。並ぶのは 8 つまで）に上限を持つ。1 頁目で超えれば、そのデータソースだけを「読めない」（502・503）にする。辿る内に、行（10 万）・頁（64）・継いだ大きさ（48 MiB）・全体の時間に届けば、頁の境で止め、そこまでの行を「途中まで」（`truncated: true`。訳 `truncatedBy` は `pages`・`size`・`time`）で返す。数は [サーバーの API](api.md) の「[上限](api.md#上限)」。1 頁を 4 MiB より小さく保ち、大きい期間は頁に分けるか、自分の上限で切る。
 - データソースが自分の上限で切った時は、`"truncated": true` を付ける。hexascope は、その頁で辿るのを止め、その印と訳（`truncatedBy`）と `next` を、そのまま画面に返す。
 
 ## 守り
@@ -152,7 +152,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 1. データソースを、hexascope の container から届く所で動かす（同じ network の container なら、名 `<container の名>.box` で届く）。データソースは `http://` で `GET` を受ければよい（`https://` は受けない）。
 2. hexascope の設定 `HEXASCOPE_SOURCES` に `名=http://<host>:<port>/<path>` を書く（いくつもなら `,` で並べる）。名は frame の `source.name` と同じ字にする（英小文字・数字・`-`。違えば、hexascope は答えを「問いと合わない」として 502 にする）。パスは無くてよい（段に `.`・`..`・空（`//`）は置けない）。`?`（引数）は書けないので、データソースのパスは引数無しで決める。
 3. hexascope を起こし直す（設定は起きる時に 1 度読む。形が違えば、訳を出して起きない）。起きた時の行の `sources=` に名が出る（`HEXASCOPE_SOURCE_HOSTS` で送る Host を替えた物は `名(host=<字>)`）。
-4. `GET /api/sources` に名が出て、`GET /api/frame?source=<名>&from=…&to=…` がデータソースの frame を返すかを見る。画面では、左の盤の頭の「データソース」でデータソースの button（一度読めた後は frame の題、読む前は名）を押すか、`#source=<名>` で開くと、そのデータソースを読む（[画面](ui.md) の「データソース」）（書き方の決まりと誤りの訳は [動かす](run.md) の「設定」と [概要](index.md) の「`/api/frame`」）。
+4. `GET /api/sources` に名が出て、`GET /api/frame?source=<名>&from=…&to=…` がデータソースの frame を返すかを見る。画面では、左の盤の頭の「データソース」でデータソースの button（一度読めた後は frame の題、読む前は名）を押すか、`#source=<名>` で開くと、そのデータソースを読む（[画面](ui.md) の「データソース」）（書き方の決まりと誤りの訳は [動かす](run.md) の「設定」と [サーバーの API](api.md) の「[`/api/frame`](api.md#apiframe)」）。
 
 - hexascope は、データソースに `Host: <host>:<port>`（設定に書いた字のまま。設定 `HEXASCOPE_SOURCE_HOSTS` にそのデータソースの名で書けば、その字）と `Accept: application/json` だけを送る。`Host` で名を確かめるデータソース（castlist の frame の口など、`Host` が `127.0.0.1`・`localhost` でない要求を断る物）には、`HEXASCOPE_SOURCE_HOSTS` に受ける字（例 `<名>=127.0.0.1`）を書く。データソースは、見る人の browser の header（`Cookie` など）を受けない。
 - 答えは `200` で、`Content-Type: application/json`（`; charset=utf-8` などの引数は可）にする。
