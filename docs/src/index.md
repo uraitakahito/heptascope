@@ -12,7 +12,7 @@
 
 - 画面（`GET /`）: 選んだ 4 つの項目（X 軸・Y 軸・色・大きさ）の 2D の散布図と、5 つの項目（X 軸・Y 軸・Z 軸・色・大きさ）の回せる 3D の空間（点は GPU で描く）・時の帯（窓と再生）・点の表と字の絞り（[画面](ui.md)）。
 - 入口の守り（下の「セキュリティ」）。
-- 生きているかを答える道（`GET /healthz`。`{"status":"ok","version":…,"now":…,"web":…}`。`web` は、埋め込んだ画面が build した物（`built`）か、代わりの物（`placeholder`）か）。
+- 生きているかを答えるパス（`GET /healthz`。`{"status":"ok","version":…,"now":…,"web":…}`。`web` は、埋め込んだ画面が build した物（`built`）か、代わりの物（`placeholder`）か）。
 - `GET /api/frame`（データソースの frame の中継。画面が読む。`?source=<名>` でデータソースを選び（無ければ既定のデータソース）、`?table=<表の名>` で表を選ぶ。下の「`/api/frame`」）。
 - `GET /api/sources`（データソースの一覧と、既定のデータソースの名と、読めた frame の題・表の一覧と、前の名。画面が開いた時に読み、データソースが 2 つ以上なら左の盤でデータソースを切り替えられる。下の「`/api/sources`」）。
 - `GET /api/config`（画面に渡す設定。下の「`/api/config`」）。
@@ -25,14 +25,14 @@
 
 - `source` はデータソースの名。無ければ、既定のデータソース（設定 `HEXASCOPE_DEFAULT_SOURCE` の名。設定が無ければ `HEXASCOPE_SOURCES` に初めに書いた名）へ回す。
 - `from`・`to` は時刻の窓 `[from, to)`（始めは含み、終わりは含まない）。どちらも要る。どの時刻の列で窓に入れるかは、データソースが決める。時刻の帯（`+09:00` など）を付ける時は、URL では `+` を `%2B` と書く。
-- hexascope は、聞かれるたびにデータソースへ `GET <データソースの道>?from=…&to=…[&table=…][&next=…]` を送る（答えに `next` があれば、続きの頁も。下の「頁を辿る」）。`from`・`to` は UTC のミリ秒にそろえた字（ミリ秒より下は切る）、`table`・`next` は問いに書かれた時だけ、もらった字のまま渡す。送る header は `Host`（聞く先の `<host>:<port>` のまま。設定 `HEXASCOPE_SOURCE_HOSTS` にそのデータソースの字があれば、その字）と `Accept` だけで、browser から来た header（`Origin`・`Cookie` など）は渡さない。移した先（3xx）へは、ついて行かない。データソースには `GET` しか送らない。
+- hexascope は、聞かれるたびにデータソースへ `GET <データソースのパス>?from=…&to=…[&table=…][&next=…]` を送る（答えに `next` があれば、続きの頁も。下の「頁を辿る」）。`from`・`to` は UTC のミリ秒にそろえた字（ミリ秒より下は切る）、`table`・`next` は問いに書かれた時だけ、もらった字のまま渡す。送る header は `Host`（聞く先の `<host>:<port>` のまま。設定 `HEXASCOPE_SOURCE_HOSTS` にそのデータソースの字があれば、その字）と `Accept` だけで、browser から来た header（`Origin`・`Cookie` など）は渡さない。移した先（3xx）へは、ついて行かない。データソースには `GET` しか送らない。
 - 返った本文は、型が `application/json`（`; charset=utf-8` などの引数は可）で、受け渡しの形（`hexascope/1`）として読め、問いと合う（frame の `source.name` が設定の名と同じ・`from`・`to` が問いと同じ時刻（字でなく時刻で比べる。`+09:00` の字やミリ秒を書かない字でもよい）・問いに `table` を書いた時は frame の `table` が同じ）かを確かめてから、字を変えずに返す（頁を継いだ時は、列の値の字を変えずに継ぐ。`application/json`・`Cache-Control: no-store`。`Accept-Encoding: gzip` の問いには gzip）。行は覚えない。覚えるのは、データソースごとに最後に読めた（問いと合った）frame の題 `source.title` と表の一覧（手がかりの `tables`）だけで（題や一覧の無い frame を読んでも、前の物を消さない）、下の「`/api/sources`」の `title`・`tables` に出す（memory に持つだけで、起こし直すと消える）。
 - 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・解説の結び（`hints.explain`）は、みなデータソースの frame が持つ（hexascope の設定では足さない）。`hints.explain` の `docs` は、設定 `HEXASCOPE_AGENT_DOCS_URL` の URL と同じ時だけ画面が使う（[受け渡し](protocol.md) の「手がかり」）。
 - 知らないデータソースの名は 404 `NotFound`（`code` は `errors.source.unknown`。データソースに聞かない。引数の誤りより先に見る）。設定 `HEXASCOPE_SOURCE_ALIASES` の前の名も、知らない名（server は前の名を今の名に読み替えない。読み替えるのは画面）。
 - 引数の誤り（`from`・`to` が無い・RFC 3339 として読めない・UTC に直すと年が 0〜9999 に収まらない・366 日を超える）は 400 `ValidationException`。`table` が英小文字・数字・`-` の名でなければ 400（`errors.source.table`）。どちらもデータソースには聞かない。
-- データソースに聞けない時（つながらない・期限までに読み終えない（1 頁目で期限が来ても、並んだ長さの方が長ければ 503。下の「上限」）・`200` でない答え。404・410・401・403・429 などの 4xx も）は 502 `BadGateway`（`code` は `errors.source.upstream`）、データソースが問いの中身を断る番号（400・413・414・422）で答えれば、問いを断ったとして 502（`errors.source.refused`。`values.n` はデータソースの答えた状態の番号。長い期間を断るデータソースがある。道が無い・守り・混みの 4xx は、短い期間では直らないので含めない）、答えが大きすぎれば 502（`errors.source.tooLarge`）、型が `application/json` でなければ 502（`errors.source.type`）、frame として読めなければ 502（`errors.source.invalid`）、問いと合わなければ 502（`errors.source.mismatch`）。訳は記録に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
+- データソースに聞けない時（つながらない・期限までに読み終えない（1 頁目で期限が来ても、並んだ長さの方が長ければ 503。下の「上限」）・`200` でない答え。404・410・401・403・429 などの 4xx も）は 502 `BadGateway`（`code` は `errors.source.upstream`）、データソースが問いの中身を断る番号（400・413・414・422）で答えれば、問いを断ったとして 502（`errors.source.refused`。`values.n` はデータソースの答えた状態の番号。長い期間を断るデータソースがある。パスが無い・守り・混みの 4xx は、短い期間では直らないので含めない）、答えが大きすぎれば 502（`errors.source.tooLarge`）、型が `application/json` でなければ 502（`errors.source.type`）、frame として読めなければ 502（`errors.source.invalid`）、問いと合わなければ 502（`errors.source.mismatch`）。訳は記録に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
 - 画面は、データソースを直に読まない（読むのは server）。だから CSP は変わらない。
-- 前の道 `GET /api/rows` は無い（404）。
+- 前のパス `GET /api/rows` は無い（404）。
 
 ### 上限
 
@@ -40,7 +40,7 @@
 |---|---|---|
 | 1 度に聞ける期間（`to − from`） | 366 日 | 400 `ValidationException`（`errors.rows.tooLong`） |
 | データソースを読む全体（並んで待つ時間・つなぐ・どの頁も読み終えるまで。問いを受けた時から数える） | 15 秒 | 1 頁目なら 502 `BadGateway`（並ぶ内に期限が来れば 503 `Unavailable`（`errors.source.waited`）。1 頁目を読む内に来ても、並んで待った長さが読んだ長さより長ければ、期限を使ったのは並びなので 503）。続きの頁なら、読めた頁までを `truncatedBy: "time"` で返す |
-| `/api/frame` の 1 つの問い合わせ | 20 秒（ほかの道は 5 秒） | 503 `Unavailable` |
+| `/api/frame` の 1 つの問い合わせ | 20 秒（ほかのパスは 5 秒） | 503 `Unavailable` |
 | 頁 1 つの本文 | 4 MiB（データソースごと。読みながら数える。大きさを言う答えは読む前に断る） | 502 `BadGateway` |
 | 継ぐ行 | 10 万（頁の境で数える） | そこまでの行を `truncatedBy: "pages"` で返す |
 | 辿る頁 | 64 | 行と同じ |
@@ -91,7 +91,7 @@
 castlist・pagetray・callboard と同じ守りを、hexascope の入口に持つ。
 
 - `Host` が `127.0.0.1`・`localhost`（port は問わない）でない要求は 403（外の site が名前を付け替えて届ける要求を断る物）。
-- hexascope は書く道を持たない。`GET`・`HEAD` のほかの要求は、`Origin` が付いていれば 403（browser で開いたほかのページからの書き込みを断る物）、付いていなくても 405。
+- hexascope は書くパスを持たない。`GET`・`HEAD` のほかの要求は、`Origin` が付いていれば 403（browser で開いたほかのページからの書き込みを断る物）、付いていなくても 405。
 - 画面（HTML）の応答には Content-Security-Policy を付け、hexascope 自身が配る script と style だけを許す（inline の script と style も断る。入口の HTML は、配る file を指すだけ）。`script-src` には `'wasm-unsafe-eval'` を足してある。画面を WebAssembly で配るためで、wasm を組んで動かすことだけを許し、JavaScript の `eval` は許さない。`connect-src` は `'self'` で、`HEXASCOPE_AGENT_DOCS_URL` を設定した時だけ、その URL 1 つを足す（画面が agent type の解説の JSON を直に読むため。path が `/` で終わらない URL なので、その URL だけに当たり、同じ host のほかの頁には広がらない。URL の字は起きる時に確かめ、`;`・`,`・空白などは受けない）。許しの文の `/licenses/rust-std-COPYRIGHT.html`（外から来た HTML）だけは、より狭い `default-src 'none'` を付ける（何も読ませない）。
 - どの答えにも、型の推し量りを止める header（`X-Content-Type-Options: nosniff`）と、referrer を送らせない header（`Referrer-Policy: no-referrer`）を付ける。
 - 1 つの問い合わせは 5 秒まで（`/api/frame` だけは 20 秒まで。過ぎれば 503）、本文は 2 MiB まで（超えれば 413）。

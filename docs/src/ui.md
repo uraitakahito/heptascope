@@ -368,7 +368,7 @@ http://127.0.0.1:<port>/#view=space&x=model&scatter.color=role
 
 ## 配る file と CSP
 
-| 道 | 中身 | Content-Type |
+| パス | 中身 | Content-Type |
 |---|---|---|
 | `/` | 入口の HTML（canvas と、下の file を指す `<link>`・`<script>` と、許しの文への link だけ） | `text/html; charset=utf-8` |
 | `/app.css` | style | `text/css; charset=utf-8` |

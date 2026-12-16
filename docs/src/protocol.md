@@ -1,6 +1,6 @@
 # 受け渡し（hexascope/1）
 
-hexascope は、どのデータソースの行でも、同じ形で受け取って描く。この頁は、その形（以下「frame」）と、データソースに聞く道の決まりを定める。データソースを作る人向けの手引きは [データソースを作る](sources.md)。
+hexascope は、どのデータソースの行でも、同じ形で受け取って描く。この頁は、その形（以下「frame」）と、データソースに聞くパスの決まりを定める。データソースを作る人向けの手引きは [データソースを作る](sources.md)。
 
 > [!IMPORTANT]
 > **hexascope はデータを持たない**（[概要](index.md) の頭の決まり）。値と、その意味（項目の名・単位・まとめ方）と、見せ方の手がかりは、データソース（持ち主）が frame に書いて渡す。hexascope は、開いている間だけ読んで描き、覚えない。
@@ -9,12 +9,12 @@ hexascope は、どのデータソースの行でも、同じ形で受け取っ�
 - 形を機械で確かめる JSON Schema: [`protocol/hexascope-1.schema.json`](protocol/hexascope-1.schema.json)。
 - 例: [`protocol/example-usage.json`](protocol/example-usage.json)（AI の使用量の行。castlist の frame の口が返す形の例）。結びの例: [`protocol/example-issues.json`](protocol/example-issues.json)・[`protocol/example-events.json`](protocol/example-events.json)（1 つのデータソースの 2 つの表。下の「表と結び」）。
 
-## 道
+## パス
 
-データソースは、HTTP の `GET` を 1 つ持つ（道の path はデータソースが決め、hexascope の設定に書く）。
+データソースは、HTTP の `GET` を 1 つ持つ（パスはデータソースが決め、hexascope の設定に書く）。
 
 ```text
-GET <データソースの道>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印>][&table=<表の名>]
+GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印>][&table=<表の名>]
 ```
 
 - `from`・`to`: 時刻の窓 `[from, to)`（始めは含み、終わりは含まない）。hexascope は UTC のミリ秒にそろえて送る。データソースは、その窓に入る行を返す（どの時刻の列で窓に入れるかはデータソースが決め、`time` の役の列に書く）。
@@ -138,7 +138,7 @@ hexascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの�
 
 1 つのデータソースは、表をいくつか持てる（例: 課題のデータソースの、課題の表 `issues` と出来事の表 `events`）。
 
-- 答え 1 つは frame 1 つ（表 1 つ）のまま。hexascope は表ごとに道の引数 `?table=<名>` で聞き、データソースは frame の `table` で名乗る（上の「道」）。`?table=` の無い問いの答えが、データソースの既定の表。
+- 答え 1 つは frame 1 つ（表 1 つ）のまま。hexascope は表ごとに引数 `?table=<名>` で聞き、データソースは frame の `table` で名乗る（上の「パス」）。`?table=` の無い問いの答えが、データソースの既定の表。
 - 表の一覧は、**データソースが述べる**: frame の手がかりの任意の欄 `tables`（上の「手がかり」）に、自分の表をみな並べる（hexascope の設定には書かない）。
 
   ```json
