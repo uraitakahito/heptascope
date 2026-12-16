@@ -77,6 +77,8 @@ jobs:
   push:
     needs: check
     runs-on: ubuntu-24.04-arm
+    # ふだんは 20 秒ほど（長くて 1 分）。
+    timeout-minutes: 10
     permissions:
       contents: write # release を書く
       packages: write # image を置く
@@ -142,6 +144,7 @@ jobs:
   latest:
     needs: push
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write # latest を置く
