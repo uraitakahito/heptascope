@@ -141,7 +141,7 @@ pub struct Dots {
     pub at: Vec<[f32; 3]>,
     /// 目の距離の所での半径（画面の点の単位。2D の点と同じ決まり。遠近は [`Eye::apparent`]）。
     pub radius: Vec<f32>,
-    /// 見えている絵がすっぽり入る円の半径（[`Dots::radius`] に、形の角の分を足した物）。指で選ぶ円と、枠に使う。
+    /// 見えている絵がすっぽり入る円の半径（[`Dots::radius`] に、形の角の分を足した物）。指で選べる所と、枠に使う。
     pub reach: Vec<f32>,
     /// 形の番号（段の番号か、値の無い点の輪）。形を選んでいなければ無い（みな丸）。
     pub form: Option<Vec<u8>>,
@@ -200,6 +200,13 @@ impl Dots {
                 .map(|i| theme::color(view.color(color.column, i)).gamma_multiply(FILL))
                 .collect(),
         }
+    }
+
+    /// 点 `i` の絵が、中心から `off`（右・上。[`Dots::radius`] と同じ単位）の所を塗っているか。
+    fn covers(&self, i: usize, off: [f32; 2]) -> bool {
+        self.form
+            .as_ref()
+            .is_none_or(|form| form::covers(usize::from(form[i]), off.map(|x| x / self.radius[i])))
     }
 
     /// 点 `i` が輪（形を選んでいて、値の無い点）か。真ん中が抜けているので、色を見る印（[`Room::probe`]）には使えない。
@@ -387,7 +394,7 @@ impl Room {
         self.dots = None;
     }
 
-    /// 空間の枚が見えていない（描き手は、次に見せるまで要らない物を手放す）。
+    /// 空間の点を見せていない（描き手は、次に見せるまで要らない物を手放す）。
     pub(crate) fn hide(&mut self) {
         if let Some(renderer) = &mut self.renderer {
             renderer.release();
@@ -708,23 +715,16 @@ impl Room {
             area,
             window,
         });
-        let hover = aim(&mut self.aimed, now, fresh, |now| {
-            pick_by(
-                &now.eye,
-                now.area,
-                &dots.at,
-                &dots.reach,
-                [now.at.x, now.at.y],
-                hit,
-            )
-        });
+        let pick = |at: Pos2| {
+            let covers = |i, off| dots.covers(i, off);
+            pick_by(&eye, area, &dots.at, &dots.reach, [at.x, at.y], covers, hit)
+        };
+        let hover = aim(&mut self.aimed, now, fresh, |now| pick(now.at));
         self.hovered = hover;
         // 押して選ぶ: 押した所（指で触る画面では、離した枚に指の位置が無いことがあるので、押した所で見る）に
         // 窓の内の点が在る時だけ、選びを替える。2 度押しの枚は替えない。前に選んだ点は、窓の外になっても選んだまま。
         if response.clicked() && !double {
-            let pressed = response
-                .interact_pointer_pos()
-                .and_then(|at| pick_by(&eye, area, &dots.at, &dots.reach, [at.x, at.y], hit));
+            let pressed = response.interact_pointer_pos().and_then(pick);
             if let Some(key) = pressed.and_then(|i| Chosen::of(view, i).map(|key| (key, i))) {
                 self.chosen = Some(key);
                 // 表（と散布図の枠）に効くのは次の枚なので、すぐ描き直す。

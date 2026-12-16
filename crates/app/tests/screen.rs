@@ -5938,6 +5938,59 @@ fn 形を選ぶと_立体の角まで押して選べ_その外と_時の窓の�
     assert_eq!(harness.state().status().selected, "", "絞りで隠した");
 }
 
+/// [`jobs`] の初めの 2 点を、空間の同じ所に同じ大きさで重ねた画面（名と時刻の軸は使わない。形は `minutes`。初めの点の値は `first`）。
+fn stacked(first: Value) -> Harness<'static, App> {
+    let mut frame: Value = serde_json::from_str(&jobs(json!(null))).unwrap();
+    let values = &mut frame["values"];
+    values[3] = json!([first, 40.0, 12.0]);
+    values[4] = json!([2.0, 2.0, 0.1]);
+    values[5] = json!([1, 1, 0]);
+    let hash = "#view=space&x=retries&y=spend&z=retries&color=lane&size=spend&shape=minutes";
+    let harness = framed(hash, &frame.to_string(), Lang::Ja);
+    assert_eq!(spot(&harness, 0), spot(&harness, 1), "重なる");
+    harness
+}
+
+/// `at` を押して選ばれる点の鍵（前の選びは外しておく）。
+fn pressed_at(harness: &mut Harness<'_, App>, at: Pos2) -> String {
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    click_at(harness, at);
+    harness.state().status().selected
+}
+
+#[test]
+fn 輪の穴を押すと_穴に見えている点を選び_輪を押すと輪を選ぶ() {
+    let mut harness = stacked(json!(null));
+    assert_eq!(shape(&harness).1, "1,1/1");
+    let center = spot(&harness, 0);
+    assert_eq!(pressed_at(&mut harness, center), JOBS[1], "穴");
+    // 輪の帯のどこかは、初めの点（同じ深さなら先の点）。
+    let picked: Vec<String> = (1..20)
+        .map(|k| pressed_at(&mut harness, center + vec2(k as f32, 0.0)))
+        .collect();
+    assert!(picked.iter().any(|key| key == JOBS[0]), "{picked:?}");
+}
+
+#[test]
+fn 四面体の角の脇を押すと_そこに見えている奥の点を選ぶ() {
+    let mut harness = stacked(json!(5.0));
+    assert_eq!(shape(&harness).1, "1,1,1");
+    let center = spot(&harness, 0);
+    assert_eq!(pressed_at(&mut harness, center), JOBS[0], "四面体の真ん中");
+    // 中心から同じ長さ（半径 15.5 の少し内）の所を 1 周すると、四面体の上と、四面体の脇に見えている点の上が在る。
+    let away = 14.0 * harness.state().eye().apparent(1.0, depth(&harness, 0));
+    let picked: Vec<String> = (0..16)
+        .map(|k| {
+            let turn = egui::Vec2::angled(std::f32::consts::TAU * k as f32 / 16.0);
+            pressed_at(&mut harness, center + turn * away)
+        })
+        .collect();
+    for key in [JOBS[0], JOBS[1]] {
+        assert!(picked.iter().any(|picked| picked == key), "{picked:?}");
+    }
+}
+
 #[test]
 fn 描き手には_形を選んだ時だけ段の番号と角まで入る半径を渡し_空間が見えなくなったら手放させる() {
     let recorder = Recorder::default();
@@ -5963,6 +6016,14 @@ fn 描き手には_形を選んだ時だけ段の番号と角まで入る半径�
     assert_eq!(*recorder.1.lock().unwrap(), 0, "見えている間は手放さない");
     press(&mut harness, "散布図");
     assert!(*recorder.1.lock().unwrap() > 0);
+    // 空間のまま、行の無い答えに替わった時も手放し、行が戻れば点を送り直す。
+    press(&mut harness, "空間");
+    recorder.take();
+    *recorder.1.lock().unwrap() = 0;
+    reload(&mut harness, &empty());
+    assert!(*recorder.1.lock().unwrap() > 0, "行が無い");
+    reload(&mut harness, &answer(sample()));
+    assert_eq!(recorder.take().1, vec![4], "行が戻った");
 }
 
 #[test]

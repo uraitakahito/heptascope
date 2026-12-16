@@ -105,8 +105,16 @@ fn place(i: In, outside: bool) -> Out {
         out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }
+    // 中心が手前の限りより近い点は、丸と同じく描かない。
+    if ((vec4<f32>(i.at, 1.0) * u.m).z < 0.0) {
+        out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+        return out;
+    }
     let turned = u.right.xyz * i.v.x + u.up.xyz * i.v.y + u.back.xyz * i.v.z;
     out.pos = vec4<f32>(i.at + turned * i.radius * u.right.w, 1.0) * u.m;
+    // 寄せきった時に、手前の限りを越えた角が切れて穴が開かないよう、深さを限りに留める（絵の位置は変わらない。立体は裏の面を
+    // 描かないので、同じ深さになっても 1 つの点の中で重ならない）。
+    out.pos.z = max(out.pos.z, 0.0);
     out.inset = i.inset;
     let lit = mix(u.shade.x, u.shade.y, 0.5 + 0.5 * dot(i.normal, u.light.xyz));
     let fill = select(i.fill.rgb, u.outside.rgb, outside);

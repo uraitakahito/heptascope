@@ -136,6 +136,21 @@ pub(crate) fn reach(form: usize) -> f32 {
     SOLIDS.get(form).map_or(1.0, |solid| solid.reach)
 }
 
+/// 形 `form` の絵が、中心から `at`（右・上。点の半径が 1）の所を塗っているか（輪の穴と、角の脇は塗っていない）。
+pub(crate) fn covers(form: usize, at: [f32; 2]) -> bool {
+    let Some(solid) = SOLIDS.get(form) else {
+        return (RING_INNER..=1.0).contains(&at[0].hypot(at[1]));
+    };
+    // 目の側を向く面は、画面でも反時計回りなので、どの辺でも左に在れば、その面の内。
+    solid.sides().any(|(face, normal)| {
+        normal[2] > 0.0
+            && (0..face.len()).all(|i| {
+                let (a, b) = (face[i], face[(i + 1) % face.len()]);
+                (b[0] - a[0]) * (at[1] - a[1]) >= (b[1] - a[1]) * (at[0] - a[0])
+            })
+    })
+}
+
 fn minus(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -295,6 +310,27 @@ mod tests {
             );
         }
         assert_eq!(reach(RING), 1.0);
+    }
+
+    /// 塗った所の面積は、どの形も丸と同じ（輪は穴の分だけ狭い）で、届く円の外は塗らない。
+    #[test]
+    fn 塗った所は_角の脇と輪の穴を外す() {
+        for form in 0..=RING {
+            let step = 0.01;
+            let grid = || (-200..=200).map(|k| k as f32 * step);
+            let mut area = 0.0;
+            for (x, y) in grid().flat_map(|x| grid().map(move |y| (x, y))) {
+                if covers(form, [x, y]) {
+                    area += step * step;
+                    assert!(x.hypot(y) <= reach(form), "{form}: {x} {y}");
+                }
+            }
+            let hole = if form == RING { RING_INNER } else { 0.0 };
+            let round = std::f32::consts::PI * (1.0 - hole * hole);
+            assert!((area - round).abs() < 0.03, "{form}: {area}");
+        }
+        assert!(!covers(RING, [0.0, 0.0]) && covers(0, [0.0, 0.0]));
+        assert!(!covers(0, [f32::NAN, 0.0]));
     }
 
     /// 目の側を向く面を重ならずに足した面積が、半径 1 の丸と同じ（大きさの欄の値が、形で違って見えない）。

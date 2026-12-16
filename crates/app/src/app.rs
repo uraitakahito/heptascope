@@ -1729,7 +1729,9 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(10.0))
             .show(ui, |ui| self.center(ui));
-        if !self.layout.visible().contains(&Pane::Space) {
+        // 点が無くて字を出している間も、空間の点は見せていない。
+        let dots = self.loaded.as_ref().is_some_and(|l| !l.view.is_empty());
+        if !dots || !self.layout.visible().contains(&Pane::Space) {
             self.room.hide();
         }
         // この枚で押された link の URL を、入口が取り出す所へ移す（[`term_link`]・[`queue_open`]）。
@@ -1959,7 +1961,7 @@ impl App {
     }
 
     /// 左の盤: データソースの切り替え（データソースが 2 つ以上の時だけ）と、今の画面の欄の割り当て（散布図は X 軸・Y 軸・色・大きさ、空間は
-    /// Z 軸も）と、色と大きさの凡例。まだ読めていなければ、データソースの切り替えだけ。
+    /// Z 軸も。形は、散布図では灰で出す）と、形・色・大きさの凡例。まだ読めていなければ、データソースの切り替えだけ。
     fn side(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("side").exact_size(236.0).show(ui, |ui| {
             // 窓が低くて収まらない時は巻く（収まる時は何も変わらない）。
