@@ -1944,136 +1944,144 @@ impl App {
     /// Z 軸も）と、色と大きさの凡例。まだ読めていなければ、データソースの切り替えだけ。
     fn side(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("side").exact_size(236.0).show(ui, |ui| {
-            ui.add_space(6.0);
-            self.source_switch(ui);
-            self.kind_switch(ui);
-            let Some(loaded) = &self.loaded else {
-                return;
-            };
-            ui.label(mute(&point_unit(&loaded.view)));
-            ui.add_space(4.0);
-            self.unmatched(ui);
-            ui.label(RichText::new(t("side-fields")).strong());
-            ui.label(mute(&t("side-fields-hint")));
-            // 図の枚がどれも見えていなければ（表の tab だけを開いた時）、割り当ては出さない。
-            let visible = self.layout.visible();
-            if !visible.contains(&Pane::Scatter) && !visible.contains(&Pane::Space) {
-                ui.add_space(8.0);
-                ui.label(RichText::new(t("side-no-plot")).strong());
-                ui.label(mute(&t("side-no-plot-hint")));
-                return;
-            }
-            let screen = self.screen;
-            let Some(loaded) = &self.loaded else {
-                return;
-            };
-            let view = &loaded.view;
-            let (color, size) = match screen {
-                Screen::Scatter => {
-                    let before = self.slots.clone();
-                    let s = &mut self.slots;
-                    axis_slot(
-                        ui,
-                        screen,
-                        view,
-                        ("x", &t("slot-x")),
-                        &mut s.x,
-                        &mut s.spacing,
-                        0,
-                    );
-                    axis_slot(
-                        ui,
-                        screen,
-                        view,
-                        ("y", &t("slot-y")),
-                        &mut s.y,
-                        &mut s.spacing,
-                        1,
-                    );
-                    // 軸の欄を選び替えたら、そろえる軸のチェックは既定に戻す。
-                    if (&s.x, &s.y) != (&before.x, &before.y) {
-                        s.align.clear();
-                    }
-                    let axes = s.axes(view);
-                    align_box(ui, &mut s.align, view, &axes);
-                    slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
-                    slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
-                    self.pinned.touch_scatter(&before, &self.slots);
-                    // 点の値は、そろえには依らない。
-                    if (Slots {
-                        align: before.align,
-                        ..self.slots.clone()
-                    }) != before
-                    {
-                        self.dots = None;
-                    }
-                    (self.slots.color.clone(), self.slots.size.clone())
-                }
-                Screen::Space => {
-                    let before: SpaceSlots = self.room.slots.clone();
-                    let s = &mut self.room.slots;
-                    axis_slot(
-                        ui,
-                        screen,
-                        view,
-                        ("x", &t("slot-x")),
-                        &mut s.x,
-                        &mut s.spacing,
-                        0,
-                    );
-                    axis_slot(
-                        ui,
-                        screen,
-                        view,
-                        ("y", &t("slot-y")),
-                        &mut s.y,
-                        &mut s.spacing,
-                        1,
-                    );
-                    axis_slot(
-                        ui,
-                        screen,
-                        view,
-                        ("z", &t("slot-z")),
-                        &mut s.z,
-                        &mut s.spacing,
-                        2,
-                    );
-                    if (&s.x, &s.y, &s.z) != (&before.x, &before.y, &before.z) {
-                        s.align.clear();
-                    }
-                    let axes = s.axes(view).axes();
-                    align_box(ui, &mut s.align, view, &axes);
-                    slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
-                    slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
-                    let after = self.room.slots.clone();
-                    self.pinned.touch_space(&before, &after);
-                    // 刻み方とそろえを前のままにした割り当て（これが前と違えば、欄が替わった）。
-                    let same_spacing = SpaceSlots {
-                        spacing: before.spacing,
-                        align: before.align,
-                        ..after.clone()
-                    };
-                    if same_spacing != before {
-                        // 空間の欄を替えたら、目は既定に戻す。
-                        self.room.reassigned();
-                    } else if after != before {
-                        // 刻み方かそろえだけを替えたら、回した向きは保つ（同じ欄を別の物差しで見比べる）。
-                        self.room.respaced();
-                    }
-                    (after.color, after.size)
-                }
-            };
-            ui.separator();
-            color_legend(
-                ui,
-                view,
-                view.axis(color.as_str()).column,
-                loaded.explainer(self.docs.table()),
-            );
-            ui.add_space(4.0);
-            size_legend(ui, screen, view, view.axis(size.as_str()).column);
+            // 窓が低くて収まらない時は巻く（収まる時は何も変わらない）。
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| self.side_body(ui));
         });
+    }
+
+    /// 左の盤の中身（[`App::side`] が、巻ける枠の中に描く）。
+    fn side_body(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        self.source_switch(ui);
+        self.kind_switch(ui);
+        let Some(loaded) = &self.loaded else {
+            return;
+        };
+        ui.label(mute(&point_unit(&loaded.view)));
+        ui.add_space(4.0);
+        self.unmatched(ui);
+        ui.label(RichText::new(t("side-fields")).strong());
+        ui.label(mute(&t("side-fields-hint")));
+        // 図の枚がどれも見えていなければ（表の tab だけを開いた時）、割り当ては出さない。
+        let visible = self.layout.visible();
+        if !visible.contains(&Pane::Scatter) && !visible.contains(&Pane::Space) {
+            ui.add_space(8.0);
+            ui.label(RichText::new(t("side-no-plot")).strong());
+            ui.label(mute(&t("side-no-plot-hint")));
+            return;
+        }
+        let screen = self.screen;
+        let Some(loaded) = &self.loaded else {
+            return;
+        };
+        let view = &loaded.view;
+        let (color, size) = match screen {
+            Screen::Scatter => {
+                let before = self.slots.clone();
+                let s = &mut self.slots;
+                axis_slot(
+                    ui,
+                    screen,
+                    view,
+                    ("x", &t("slot-x")),
+                    &mut s.x,
+                    &mut s.spacing,
+                    0,
+                );
+                axis_slot(
+                    ui,
+                    screen,
+                    view,
+                    ("y", &t("slot-y")),
+                    &mut s.y,
+                    &mut s.spacing,
+                    1,
+                );
+                // 軸の欄を選び替えたら、そろえる軸のチェックは既定に戻す。
+                if (&s.x, &s.y) != (&before.x, &before.y) {
+                    s.align.clear();
+                }
+                let axes = s.axes(view);
+                align_box(ui, &mut s.align, view, &axes);
+                slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
+                slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
+                self.pinned.touch_scatter(&before, &self.slots);
+                // 点の値は、そろえには依らない。
+                if (Slots {
+                    align: before.align,
+                    ..self.slots.clone()
+                }) != before
+                {
+                    self.dots = None;
+                }
+                (self.slots.color.clone(), self.slots.size.clone())
+            }
+            Screen::Space => {
+                let before: SpaceSlots = self.room.slots.clone();
+                let s = &mut self.room.slots;
+                axis_slot(
+                    ui,
+                    screen,
+                    view,
+                    ("x", &t("slot-x")),
+                    &mut s.x,
+                    &mut s.spacing,
+                    0,
+                );
+                axis_slot(
+                    ui,
+                    screen,
+                    view,
+                    ("y", &t("slot-y")),
+                    &mut s.y,
+                    &mut s.spacing,
+                    1,
+                );
+                axis_slot(
+                    ui,
+                    screen,
+                    view,
+                    ("z", &t("slot-z")),
+                    &mut s.z,
+                    &mut s.spacing,
+                    2,
+                );
+                if (&s.x, &s.y, &s.z) != (&before.x, &before.y, &before.z) {
+                    s.align.clear();
+                }
+                let axes = s.axes(view).axes();
+                align_box(ui, &mut s.align, view, &axes);
+                slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
+                slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
+                let after = self.room.slots.clone();
+                self.pinned.touch_space(&before, &after);
+                // 刻み方とそろえを前のままにした割り当て（これが前と違えば、欄が替わった）。
+                let same_spacing = SpaceSlots {
+                    spacing: before.spacing,
+                    align: before.align,
+                    ..after.clone()
+                };
+                if same_spacing != before {
+                    // 空間の欄を替えたら、目は既定に戻す。
+                    self.room.reassigned();
+                } else if after != before {
+                    // 刻み方かそろえだけを替えたら、回した向きは保つ（同じ欄を別の物差しで見比べる）。
+                    self.room.respaced();
+                }
+                (after.color, after.size)
+            }
+        };
+        ui.separator();
+        color_legend(
+            ui,
+            view,
+            view.axis(color.as_str()).column,
+            loaded.explainer(self.docs.table()),
+        );
+        ui.add_space(4.0);
+        size_legend(ui, screen, view, view.axis(size.as_str()).column);
     }
 
     /// 左の盤の頭: データソースの切り替え（データソースが 2 つ以上の時だけ。名は `/api/sources` の名）。今のデータソースでない名を押すと、そのデータソースで

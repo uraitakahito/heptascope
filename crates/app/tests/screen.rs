@@ -5655,3 +5655,48 @@ fn 課題の無い点には_link_を出さない() {
     assert_eq!(harness.query_all_by_label(LINK_OPEN).count(), 0);
     assert_eq!(harness.state().status().links, "");
 }
+
+/// 左の盤の、大きさの凡例の題の枠（盤のいちばん下の組の頭）。
+fn size_title(harness: &Harness<'_, App>) -> egui::Rect {
+    harness.get_by_label_contains("大きさ: ").rect()
+}
+
+/// 左の盤の上で輪を下へ回し、巻き終わるまで進める（輪は何枚かに分けて滑らかに効くので、枚の数を決めて進める）。
+fn scroll_side(harness: &mut Harness<'_, App>) {
+    harness.hover_at(pos2(100.0, 300.0));
+    harness.event(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -2000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    });
+    harness.run_steps(20);
+}
+
+#[test]
+fn 低い窓では_左の盤を巻いて_下の凡例まで読める() {
+    let mut harness = space(answer(sample()));
+    harness.set_size(vec2(1280.0, 480.0));
+    harness.run();
+    let eye = harness.state().eye();
+    let before = size_title(&harness);
+    assert!(before.top() > 480.0, "初めは窓の下に隠れる: {before:?}");
+    scroll_side(&mut harness);
+    let after = size_title(&harness);
+    assert!(
+        after.top() > 40.0 && after.bottom() < 480.0,
+        "巻くと見える: {after:?}"
+    );
+    assert_eq!(harness.state().eye(), eye, "空間の目は動かない");
+}
+
+#[test]
+fn 収まる窓では_左の盤は動かない() {
+    let mut harness = space(answer(sample()));
+    harness.set_size(vec2(1280.0, 1100.0));
+    harness.run();
+    let before = size_title(&harness);
+    scroll_side(&mut harness);
+    assert_eq!(size_title(&harness), before);
+}
