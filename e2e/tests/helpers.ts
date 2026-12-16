@@ -38,7 +38,7 @@ export const JOINED = {
   /** 結んだ点: 素の行は 4 + 5 行・点は課題の表の課題ごとに 3 つ。 */
   counts: { rows: 9, points: 3 },
   /** 結んだ点の欄（画面の一般の決め方で埋める。散布図）。 */
-  slots: { x: '0.time', y: '0.points', color: 'issue', size: '0.points' },
+  slots: { x: '0.time', y: '0.points', color: 'issue', size: '1.cost' },
   /**
    * 結べなかった物（表ごとに <鍵の無い行>/<相手の無い鍵>。主の量の和）: 課題の表は課題の無い行の見積もり 1、使用量の表は
    * 課題の無い行の額 0.25 と、課題の表に無い B-9 の額 4。

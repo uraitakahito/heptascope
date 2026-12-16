@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
 use hexascope_core::align::{self, Note};
-use hexascope_core::frame::{Agg, Joined, Text, ValueNote};
+use hexascope_core::frame::{Agg, Hints, Joined, Role, Text, ValueNote};
 use hexascope_core::join::{self, Join, JoinError, Measure};
 use hexascope_core::view::{cell, grouped, number_text};
 use hexascope_core::{
@@ -412,7 +412,7 @@ impl App {
     /// 点の種類（`#points=<結びの id>`）が在れば、データソース（`#source=`）は読み飛ばす（結びはデータソースをまたぐ）。結びは、データソースの一覧の順に
     /// データソースの既定の表を読んで、その手がかりから探す（[`App::poll`]）。どのデータソースにも無ければ、データソースのまま（既定のデータソース）で出し、帯に出す。
     pub fn starting(hash: &str) -> Self {
-        let mut start = Start::parse(hash, blank());
+        let mut start = Start::parse(hash, blank(), &Hints::default());
         if start.points.is_some() {
             start.source = None;
         }
@@ -639,7 +639,7 @@ impl App {
     /// 途中までの訳。
     ///
     /// 初めの答え（開いて初めの答えと、データソースか点の種類を替えて初めの答え）では、入口の URL の欄の引数を、その frame の列で
-    /// 読み直す（[`App::reread`]）。
+    /// 読み直す（[`App::assign`]）。
     /// frame の手がかり: 初めの割り当て（`defaults`）は、初めの答えにだけ、入口の URL が決めていない置き場に当てる（後の
     /// 答えでは、人の選びを保つ）。出してよい画面（`views`）は答えごとに当て、今の画面が許されなければ、許された初めの画面に
     /// する。主の量（`primary`）は写し（[`View::primary`]）が持つ。結んだ表の手がかりは主の量だけ。
@@ -660,13 +660,10 @@ impl App {
         // 図の範囲は、答えごとに初めに戻す（前の答えの範囲のままだと、新しい点が枠の外に出る）。
         self.generation += 1;
         self.bounds = None;
-        let reread = first && self.reread(&view);
-        let hinted = first
-            && (self.slots.hint(&view, &hints.scatter, self.pinned.scatter)
-                | self.room.slots.hint(&view, &hints.space, self.pinned.space));
+        let assigned = first && self.assign(&view, hints);
         // 割り当ての欄が答えの frame に無ければ、列の役で選ぶ。
         self.slots.fit(&view);
-        if self.room.slots.fit(&view) || hinted || reread {
+        if self.room.slots.fit(&view) || assigned {
             self.room.reassigned();
         }
         // 形の欄が答えの frame に無ければ、形を外す（目は保つ。段は、下の `answered` が分け直す）。
@@ -783,15 +780,11 @@ impl App {
         self.sorted() == first
     }
 
-    /// 入口の URL の欄の引数（割り当て・刻み方・そろえ）を、初めの答えの frame の列 `view` で読み直す（入口では、列の無い
-    /// 写しで読んだ）。決めた置き場（[`Pinned`]）も、その frame の選びに在る id だけにする。答えの前に人が割り当てを
-    /// 替えていれば（入口で読んだ割り当てと違えば）、人の選びを保つ。空間の割り当てを替えたら真。
-    fn reread(&mut self, view: &View) -> bool {
-        let before = Start::parse(&self.hash, blank());
-        if self.slots != before.slots || self.room.slots != before.space {
-            return false;
-        }
-        let start = Start::parse(&self.hash, view);
+    /// 初めの答えの割り当てを決める: 入口の URL の欄の引数（割り当て・刻み方・そろえ）を、その frame の列 `view` と手がかり
+    /// `hints` で読み直す（入口では、列の無い写しで読んだ。[`Start::parse`]）。決めた置き場（[`Pinned`]）も、その frame の選びに在る
+    /// id だけにする。答えの前は選べる列が無く、人の選びは無い。空間の割り当てを替えたら真。
+    fn assign(&mut self, view: &View, hints: &Hints) -> bool {
+        let start = Start::parse(&self.hash, view, hints);
         self.slots = start.slots;
         self.pinned = start.pinned;
         let moved = self.room.slots != start.space;
@@ -1115,7 +1108,7 @@ impl App {
         self.unjoined = None;
         self.missing = None;
         // 割り当ては、入口の URL の欄の引数だけを残して初めから（初めの答えで、その frame の列で読み直し、手がかりを当てる）。
-        let start = Start::parse(&self.hash, blank());
+        let start = Start::parse(&self.hash, blank(), &Hints::default());
         self.slots = start.slots;
         self.pinned = start.pinned;
         self.room.restart(start.space);
@@ -3586,12 +3579,13 @@ fn hover_rows(room: f32, row: f32) -> usize {
     ((room / row) as usize).max(1)
 }
 
-/// 点の吹き出しの行（その行の列と、`名: 値` の字）: 隠していない列のうち、時刻・数でない列と、図に使っている列 `used` を、frame の
-/// 並びで（図に使っていない数の列は出さない。全部は、点を選んだ時の右の盤に出る）。名や値に改行が在っても、1 つの列の組のまま。
+/// 点の吹き出しの行（その行の列と、`名: 値` の字）: 隠していない列のうち、時刻・名の列（役で見る。番号のような整数の名も）と、図に
+/// 使っている列 `used` を、frame の並びで（図に使っていない量の列は出さない。全部は、点を選んだ時の右の盤に出る）。名や値に改行が
+/// 在っても、1 つの列の組のまま。
 fn hover_lines(view: &View, i: usize, used: &[usize]) -> Vec<(usize, String)> {
     view.choices()
         .into_iter()
-        .filter(|c| used.contains(c) || view.kind(*c) != Some(Kind::Number))
+        .filter(|c| used.contains(c) || view.fields()[*c].role != Role::Measure)
         .map(|c| {
             let line = t_args(
                 "point-hover-line",
@@ -3944,7 +3938,7 @@ mod tests {
     }
 
     #[test]
-    fn 吹き出しは_数でない列と_図に使っている数の列を_frame_の並びで_名と値の_1_行ずつ出す() {
+    fn 吹き出しは_時刻と名の列と_図に使っている量の列を_frame_の並びで_名と値の_1_行ずつ出す() {
         crate::i18n::set(Lang::Ja);
         let frame = serde_json::json!({
             "protocol": "hexascope/1", "source": {"name": "s"},
@@ -3955,9 +3949,10 @@ mod tests {
                 {"name": "hostId", "type": "string", "role": "dimension", "key": true, "hidden": true},
                 {"name": "latency", "type": "number", "role": "measure"},
                 {"name": "time", "type": "datetime", "role": "time"},
-                {"name": "size", "type": "number", "role": "measure"}
+                {"name": "size", "type": "number", "role": "measure"},
+                {"name": "run", "type": "integer", "role": "dimension"}
             ],
-            "values": [["a"], ["1"], [12.0], ["2026-12-01T03:00:00Z"], [5.0]]
+            "values": [["a"], ["1"], [12.0], ["2026-12-01T03:00:00Z"], [5.0], [42]]
         });
         let view = View::from_frame(&Frame::parse(&frame.to_string()).unwrap());
         let names = |used: &[usize]| {
@@ -3966,8 +3961,9 @@ mod tests {
                 .map(|(c, _)| view.fields()[c].name.clone())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(names(&[]), ["host", "time"]);
-        assert_eq!(names(&[2]), ["host", "latency", "time"]);
+        // 整数の名の列（番号）も、図に使っていなくても出る。
+        assert_eq!(names(&[]), ["host", "time", "run"]);
+        assert_eq!(names(&[2]), ["host", "latency", "time", "run"]);
         assert_eq!(hover_lines(&view, 0, &[2])[0].1, "ホスト: a");
         assert_eq!(hover_lines(&view, 0, &[2])[1].1, "latency: 12");
     }

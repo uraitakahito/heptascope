@@ -1,7 +1,7 @@
 //! 画面の状態のうち、描かない物: 期間・画面（散布図・空間）・欄の割り当て・選んだ点の鍵・初めの状態（URL の `#` の引数）・
 //! 次に読む問い・読めなかった訳・`data-` の欄に書く今の状態。
 use hexascope_core::align::{self, Note};
-use hexascope_core::frame::{self, Role, ViewName};
+use hexascope_core::frame::{self, Hints, Role, ViewName};
 use hexascope_core::{Axes, Axis, ColumnRef, Eye, Frame, Key, Kind, Spacing, View, Window};
 use time::OffsetDateTime;
 
@@ -307,32 +307,10 @@ fn put(view: &View, id: &mut String, column: Option<usize>) -> bool {
     true
 }
 
-/// frame の手がかりの初めの割り当て `hinted`（置き場ごとの列の番号）のうち、当てる物: 入口の URL が決めていない置き場
-/// （`pinned` が偽）の、`view` の選びに在る列（隠した列は当てない）。
-fn hints<const N: usize>(
-    view: &View,
-    hinted: [Option<usize>; N],
-    pinned: [bool; N],
-) -> [Option<usize>; N] {
+/// frame の手がかりの初めの割り当て `hinted`（置き場ごとの列の番号）のうち、当てる物: `view` の選びに在る列（隠した列は当てない）。
+fn hints<const N: usize>(view: &View, hinted: [Option<usize>; N]) -> [Option<usize>; N] {
     let choices = view.choices();
-    std::array::from_fn(|k| hinted[k].filter(|c| !pinned[k] && choices.contains(c)))
-}
-
-/// 置き場 `k` の欄（列の id）に、手がかりの割り当て `hinted`（[`hints`]）を当てる: 手がかりが在ればその列の id、無くて、今の欄を
-/// 手がかりがほかの置き場に当てていれば空（入口の URL が決めた置き場 `pinned` は替えない）。替えたら真。
-fn yields(view: &View, id: &mut String, k: usize, hinted: &[Option<usize>], pinned: bool) -> bool {
-    if hinted[k].is_some() {
-        return put(view, id, hinted[k]);
-    }
-    let taken = hinted
-        .iter()
-        .flatten()
-        .any(|c| view.fields()[*c].name == *id);
-    if pinned || !taken {
-        return false;
-    }
-    id.clear();
-    true
+    hinted.map(|column| column.filter(|c| choices.contains(c)))
 }
 
 /// 散布図の欄の割り当て（X 軸・Y 軸・色・大きさの列の id と、X・Y 軸の刻み方と、そろえる軸のチェック）。答えが届くまでは、どの列も
@@ -361,6 +339,16 @@ pub fn scale_id(view: &View, axis: Axis) -> &'static str {
 impl Slots {
     /// 置き場（X・Y・色・大きさ）ごとの、手がかりの無い時に取る列の役（初めの時刻・初めの数・初めの名・次の数。[`picks`]）。
     const ROLES: [Role; 4] = [Role::Time, Role::Measure, Role::Dimension, Role::Measure];
+
+    /// 初めの割り当て（入口の URL は見ない）: frame の手がかり `hint` の列（`view` の選びに無い列は当てない。[`hints`]）を先に置き、
+    /// 残りの置き場は、手がかりの使っていない列から役で選ぶ（[`Slots::fit`]）。
+    pub fn first(view: &View, hint: &frame::Slots) -> Self {
+        let hinted = hints(view, [hint.x, hint.y, hint.color, hint.size]);
+        let mut slots = Self::default();
+        slots.each(|k, id| put(view, id, hinted[k]));
+        slots.fit(view);
+        slots
+    }
 
     /// X 軸の列と刻み方（`view` の列。frame に無い id は、無い列の軸）。
     pub fn x_axis(&self, view: &View) -> Axis {
@@ -391,15 +379,6 @@ impl Slots {
         let ids = [&self.x, &self.y, &self.color, &self.size].map(String::as_str);
         let picks = picks(view, ids, Self::ROLES);
         self.each(|k, id| put(view, id, picks[k]))
-    }
-
-    /// frame の手がかりの初めの割り当て `hint` を、入口の URL が決めていない置き場（`pinned` が偽。X・Y・色・大きさの順）に
-    /// 当てる（`view` の選びに無い列は当てない。[`hints`]）。手がかりの無い置き場は、手がかりがほかの置き場に当てた列と
-    /// 重なれば空にする（後の [`Slots::fit`] が、使っていない列を選び直す）。軸の欄を替えたら、[`Slots::fit`] と同じく刻み方の
-    /// 選びとそろえを外す。どれかを替えたら真。
-    pub fn hint(&mut self, view: &View, hint: &frame::Slots, pinned: [bool; 4]) -> bool {
-        let hinted = hints(view, [hint.x, hint.y, hint.color, hint.size], pinned);
-        self.each(|k, id| yields(view, id, k, &hinted, pinned[k]))
     }
 
     /// 置き場ごと（X・Y・色・大きさの順）に `put` で欄の id を替え、替えた軸の刻み方の選びと、そろえる軸のチェックを外す。
@@ -443,6 +422,15 @@ impl SpaceSlots {
         Role::Measure,
     ];
 
+    /// 初めの割り当て（[`Slots::first`] と同じ決まり）。
+    pub fn first(view: &View, hint: &frame::Slots) -> Self {
+        let hinted = hints(view, [hint.x, hint.y, hint.z, hint.color, hint.size]);
+        let mut slots = Self::default();
+        slots.each(|k, id| put(view, id, hinted[k]));
+        slots.fit(view);
+        slots
+    }
+
     /// 3 つの軸の列と刻み方（`view` の列。frame に無い id は、無い列の軸）。
     pub fn axes(&self, view: &View) -> Axes {
         Axes {
@@ -478,14 +466,6 @@ impl SpaceSlots {
         gone
     }
 
-    /// frame の手がかりの初めの割り当て `hint` を、入口の URL が決めていない置き場（`pinned` が偽。X・Y・Z・色・大きさの順）に
-    /// 当てる（[`Slots::hint`] と同じ決まり）。どれかを替えたら真。
-    pub fn hint(&mut self, view: &View, hint: &frame::Slots, pinned: [bool; 5]) -> bool {
-        let hinted = [hint.x, hint.y, hint.z, hint.color, hint.size];
-        let hinted = hints(view, hinted, pinned);
-        self.each(|k, id| yields(view, id, k, &hinted, pinned[k]))
-    }
-
     /// 置き場ごと（X・Y・Z・色・大きさの順）に `put` で欄の id を替え、替えた軸の刻み方の選びと、そろえる軸のチェックを
     /// 外す（[`Slots`] の物と同じ）。どれかを替えたら真。
     fn each(&mut self, mut put: impl FnMut(usize, &mut String) -> bool) -> bool {
@@ -505,7 +485,7 @@ impl SpaceSlots {
     }
 }
 
-/// 入口の URL が決めた置き場（frame の手がかりの初めの割り当てより強い。[`Slots::hint`]）。
+/// 入口の URL が決めた置き場（frame の手がかりの初めの割り当てより強い。[`Start::parse`]）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pinned {
     /// 散布図の X・Y・色・大きさ。
@@ -565,10 +545,11 @@ impl Start {
     /// 知らない名・知らない値・`=` の無い物は読み飛ばし、そこは決めていないまま。同じ名が 2 度在れば、後の物。
     ///
     /// 欄の id と刻み方は、`view` の列で読む（入口では、まだ答えが無いので、列の無い写し [`blank`] で読み（欄の引数はみな
-    /// 知らない値）、初めの答えが届いたら、その frame の列で読み直す。[`crate::App::starting`]）。決めていない置き場は、`view` の列から
-    /// 選ぶ（[`Slots::fit`]）。`view` の選びに在る id の欄の引数の置き場は [`Start::pinned`] に控え、初めの答えの手がかりの
-    /// 割り当て（[`Slots::hint`]）を当てない（URL が手がかりに勝つ）。
-    pub fn parse(hash: &str, view: &View) -> Self {
+    /// 知らない値）、初めの答えが届いたら、その frame の列と手がかり `hints` で読み直す。[`crate::App::starting`]）。
+    /// 割り当ては 3 段で決める: (1) URL を見ずに、手がかりと列の役で初めの割り当てを決める（[`Slots::first`]）。(2) `view` の選びに
+    /// 在る id の欄の引数の置き場だけを書き替え、[`Start::pinned`] に控える（URL が手がかりに勝つ。残りの置き場は URL に依らないので、
+    /// 書いた URL（[`Start::hash`]）を開き直すと同じ図になる）。(3) 決まった欄に、刻み方とそろえを当てる。
+    pub fn parse(hash: &str, view: &View, hints: &Hints) -> Self {
         let mut start = Self::default();
         // 欄・刻み方・そろえの引数は、どちらの画面に効くかが終わりまで決まらない（`view` が後ろに在りうる）ので、読めた値を
         // 引数の並びの番号と一緒に控えておく。頭の無い物（`x` など）は開く画面に、頭の付いた物（`space.x` など）は
@@ -686,6 +667,7 @@ impl Start {
         {
             let [x, y, _, color, size] = scatter.dims();
             let slots = &mut start.slots;
+            *slots = Slots::first(view, &hints.scatter);
             put(&mut slots.x, x);
             put(&mut slots.y, y);
             put(&mut slots.color, color);
@@ -695,6 +677,7 @@ impl Start {
         {
             let [x, y, z, color, size] = space.dims();
             let slots = &mut start.space;
+            *slots = SpaceSlots::first(view, &hints.space);
             put(&mut slots.x, x);
             put(&mut slots.y, y);
             put(&mut slots.z, z);
@@ -703,9 +686,7 @@ impl Start {
             slots.shape = space.shape().map(str::to_owned);
             start.pinned.space = [x, y, z, color, size].map(|id| id.is_some());
         }
-        // 刻み方とそろえは、決めていない欄を `view` の列から選んでから当てる（選んだ欄に効く）。数でない欄・欄の既定と同じ刻み方は、選びにならない。
-        start.slots.fit(view);
-        start.space.fit(view);
+        // 刻み方とそろえは、欄がみな決まってから当てる（決まった欄に効く）。数でない欄・欄の既定と同じ刻み方は、選びにならない。
         {
             let slots = &mut start.slots;
             for (k, id) in [&slots.x, &slots.y].into_iter().enumerate() {
@@ -857,7 +838,7 @@ impl Start {
 impl Pinned {
     /// 見る人が左の盤で散布図の割り当てを `before` から `after` に替えた: 欄を替えた置き場と、刻み方を選び替えた軸の置き場に
     /// 印を付け、そろえのチェックを押したら軸の置き場（X・Y）にみな付ける（印の在る置き場を URL に書く。[`Start::hash`]）。
-    /// 印の無い軸の刻み方とそろえは、読み込み直すと frame の手がかりが欄を動かして外れるので、欄と一緒に書く。
+    /// 刻み方とそろえは、その欄を見て選んだ物なので、欄と一緒に書く（データソースの手がかりが後で替わっても、同じ欄に当たる）。
     pub fn touch_scatter(&mut self, before: &Slots, after: &Slots) {
         let ids = |s: &Slots| [s.x.clone(), s.y.clone(), s.color.clone(), s.size.clone()];
         touch(
@@ -1596,18 +1577,19 @@ mod tests {
         &USAGE
     }
 
+    /// 試験の道具: 手がかりの無い frame の列で、URL の字を読む。
+    fn parse(hash: &str, view: &View) -> Start {
+        Start::parse(hash, view, &Hints::default())
+    }
+
     /// 試験の道具: 使用量の frame の列で、役だけで選んだ散布図の割り当て（手がかりも URL も無い）。
     fn first_slots() -> Slots {
-        let mut slots = Slots::default();
-        slots.fit(usage());
-        slots
+        Slots::first(usage(), &frame::Slots::default())
     }
 
     /// 試験の道具: 同じ、空間の割り当て。
     fn first_space() -> SpaceSlots {
-        let mut slots = SpaceSlots::default();
-        slots.fit(usage());
-        slots
+        SpaceSlots::first(usage(), &frame::Slots::default())
     }
 
     /// 試験の道具: 引数の無い URL を、使用量の frame の列で読んだ入口。
@@ -1633,7 +1615,7 @@ mod tests {
 
     #[test]
     fn 入口の_source_はデータソースの名の形だけを読み_空と形の悪い字は無い() {
-        let source = |hash: &str| Start::parse(hash, usage()).source;
+        let source = |hash: &str| parse(hash, usage()).source;
         assert_eq!(source("#source=e2e"), Some("e2e".to_owned()));
         assert_eq!(
             source("#source=ci-runs2&days=7"),
@@ -1842,7 +1824,7 @@ mod tests {
     fn 初めの状態は_hash_の引数で決まり_何も無ければ既定() {
         // 何も無い（`#` だけ・空）なら、既定（31 日と、列の役で選んだ割り当て）。
         for hash in ["", "#"] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash:?}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash:?}");
         }
         assert_eq!(first_start().period, Period::Month);
         assert_eq!(first_start().slots, first_slots());
@@ -1864,7 +1846,7 @@ mod tests {
             ..first_start()
         };
         assert_eq!(
-            Start::parse(
+            parse(
                 "#days=7&x=model&y=cost&color=role&size=apiRequestCount",
                 usage()
             ),
@@ -1872,7 +1854,7 @@ mod tests {
         );
         // 頭の `#` は無くてもよい。並びは問わない。
         assert_eq!(
-            Start::parse(
+            parse(
                 "size=apiRequestCount&color=role&y=cost&x=model&days=7",
                 usage()
             ),
@@ -1880,14 +1862,14 @@ mod tests {
         );
         // 在る引数だけが替わり、ほかは既定のまま。
         assert_eq!(
-            Start::parse("#days=90", usage()),
+            parse("#days=90", usage()),
             Start {
                 period: Period::Quarter,
                 ..first_start()
             }
         );
         assert_eq!(
-            Start::parse("#color=session", usage()),
+            parse("#color=session", usage()),
             Start {
                 slots: Slots {
                     color: "session".into(),
@@ -1907,12 +1889,12 @@ mod tests {
         for period in Period::ALL {
             let (name, value) = period.param();
             let hash = format!("#{name}={value}");
-            assert_eq!(Start::parse(&hash, usage()).period, period, "{hash}");
+            assert_eq!(parse(&hash, usage()).period, period, "{hash}");
         }
         // 欄の id は、どの欄も、どの置き場にも書ける（大文字と小文字は分ける）。
         for c in usage().choices() {
             let id = usage().fields()[c].name.as_str();
-            let start = Start::parse(&format!("#x={id}&y={id}&color={id}&size={id}"), usage());
+            let start = parse(&format!("#x={id}&y={id}&color={id}&size={id}"), usage());
             assert_eq!(
                 start.slots,
                 Slots {
@@ -1948,7 +1930,7 @@ mod tests {
             "#color=",
             "#y=%63ost",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // 知らない名・`=` の無い物・空の組。
         for hash in [
@@ -1960,11 +1942,11 @@ mod tests {
             "#=7",
             "#from=2026-01-01",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // 読めない物が混じっていても、読める物は読む。
         assert_eq!(
-            Start::parse(
+            parse(
                 "#days=8&x=model&nope=1&&y=nope&size=apiRequestCount&color",
                 usage()
             ),
@@ -1972,8 +1954,6 @@ mod tests {
                 period: Period::Month,
                 slots: Slots {
                     x: "model".into(),
-                    // 初めの名の列のモデルは、もう X に使っている。
-                    color: "role".into(),
                     size: "apiRequestCount".into(),
                     ..first_slots()
                 },
@@ -1985,57 +1965,39 @@ mod tests {
             }
         );
         // 同じ名が 2 度在れば、後の物（後の物が読めなければ、前の物のまま）。
-        assert_eq!(
-            Start::parse("#days=7&days=90", usage()).period,
-            Period::Quarter
-        );
-        assert_eq!(Start::parse("#days=7&days=8", usage()).period, Period::Week);
+        assert_eq!(parse("#days=7&days=90", usage()).period, Period::Quarter);
+        assert_eq!(parse("#days=7&days=8", usage()).period, Period::Week);
         // `hours` と `days` は同じ置き場（期間）。後に書いた読める物。
-        assert_eq!(
-            Start::parse("#hours=1&days=8", usage()).period,
-            Period::Hour
-        );
-        assert_eq!(
-            Start::parse("#days=1&hours=24", usage()).period,
-            Period::Day
-        );
-        assert_eq!(
-            Start::parse("#days=1&hours=1", usage()).period,
-            Period::Hour
-        );
-        assert_eq!(
-            Start::parse("#hours=1&days=7", usage()).period,
-            Period::Week
-        );
-        assert_eq!(
-            Start::parse("#x=model&x=session", usage()).slots.x,
-            "session"
-        );
+        assert_eq!(parse("#hours=1&days=8", usage()).period, Period::Hour);
+        assert_eq!(parse("#days=1&hours=24", usage()).period, Period::Day);
+        assert_eq!(parse("#days=1&hours=1", usage()).period, Period::Hour);
+        assert_eq!(parse("#hours=1&days=7", usage()).period, Period::Week);
+        assert_eq!(parse("#x=model&x=session", usage()).slots.x, "session");
     }
 
     #[test]
     fn hash_の_recorded_は知らない名として読み飛ばし_points_は結びの_id_として読む() {
         assert_eq!(
-            Start::parse("#recorded=1&days=7", usage()),
-            Start::parse("#days=7", usage())
+            parse("#recorded=1&days=7", usage()),
+            parse("#days=7", usage())
         );
         for hash in ["#recorded=1", "#recorded=0"] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // 0.17.0 までの点の種類の名（issues・usage）も、結びの id の形なので、結びの id として読む（無い結びなら、画面が
         // データソースのままに落として帯に出す）。
         assert_eq!(
-            Start::parse("#points=issues&days=7", usage()),
+            parse("#points=issues&days=7", usage()),
             Start {
                 points: Some("issues".to_owned()),
-                ..Start::parse("#days=7", usage())
+                ..parse("#days=7", usage())
             }
         );
     }
 
     #[test]
     fn hash_の_points_は結びの_id_の形だけを読み_source_と一緒でも両方を控える() {
-        let points = |hash: &str| Start::parse(hash, usage()).points;
+        let points = |hash: &str| parse(hash, usage()).points;
         assert_eq!(points("#points=issue-cost"), Some("issue-cost".to_owned()));
         assert_eq!(points("#days=7&points=a1"), Some("a1".to_owned()));
         // 結びの id の形（英小文字で始まり、英小文字・数字・`-`）でない字・空は無い。
@@ -2053,7 +2015,7 @@ mod tests {
         assert_eq!(points("#points=a&points=b"), Some("b".to_owned()));
         assert_eq!(points("#points=a&points=B"), Some("a".to_owned()));
         // source と一緒でも、どちらも控える（どちらが勝つかは画面が決める。[`crate::App::starting`]）。
-        let start = Start::parse("#source=e2e&points=issue-cost", usage());
+        let start = parse("#source=e2e&points=issue-cost", usage());
         assert_eq!(
             (start.source.as_deref(), start.points.as_deref()),
             (Some("e2e"), Some("issue-cost"))
@@ -2108,9 +2070,9 @@ mod tests {
             space: slots,
             ..first_start()
         };
-        assert_eq!(Start::parse("#view=space", usage()), space(first_space()));
+        assert_eq!(parse("#view=space", usage()), space(first_space()));
         assert_eq!(
-            Start::parse("#view=scatter", usage()),
+            parse("#view=scatter", usage()),
             first_start(),
             "散布図は既定の画面"
         );
@@ -2136,13 +2098,13 @@ mod tests {
             "#x=role&y=session&z=apiRequestCount&color=model&size=cost&view=space",
             "size=cost&color=model&view=space&z=apiRequestCount&y=session&x=role",
         ] {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             assert_eq!(start, want, "{hash}");
             assert_eq!(start.slots, first_slots(), "{hash}");
         }
         // 散布図で開くなら、x などは散布図の割り当てに効く。z は空間の割り当て（散布図に Z は無い）。
         assert_eq!(
-            Start::parse("#view=scatter&x=role&z=apiRequestCount", usage()),
+            parse("#view=scatter&x=role&z=apiRequestCount", usage()),
             Start {
                 slots: Slots {
                     x: "role".into(),
@@ -2150,9 +2112,6 @@ mod tests {
                 },
                 space: SpaceSlots {
                     z: "apiRequestCount".into(),
-                    // 役で選ぶ置き場は、使っていない数の列を、初めから。
-                    color: "cost".into(),
-                    size: "costPerResponse".into(),
                     ..first_space()
                 },
                 pinned: Pinned {
@@ -2163,7 +2122,7 @@ mod tests {
             }
         );
         // 期間とも一緒に書ける。
-        let start = Start::parse("#days=90&view=space&z=peakTotalInputTokens", usage());
+        let start = parse("#days=90&view=space&z=peakTotalInputTokens", usage());
         assert_eq!(start.period, Period::Quarter);
         assert_eq!(start.screen, Screen::Space);
         assert_eq!(start.space.z, "peakTotalInputTokens");
@@ -2207,7 +2166,7 @@ mod tests {
     fn hash_の欄の_id_は読み替えない() {
         // 列の名を替えたデータソースの前の id（0.33 までは 4 つを読み替えていた）は、知らない名と同じ。
         for hash in ["#x=turns", "#color=actor", "#y=maxContext", "#z=turns"] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
     }
 
@@ -2221,13 +2180,13 @@ mod tests {
             "#y=cost&yscale=linear",
         ] {
             assert_eq!(
-                linear_y(Start::parse(hash, usage()).slots),
+                linear_y(parse(hash, usage()).slots),
                 Spacing::Linear,
                 "{hash}"
             );
         }
         // 欄をリクエスト数にして等間隔。X（時刻）は数でないので、xscale は効かない。
-        let start = Start::parse("#xscale=log&yscale=linear&y=apiRequestCount", usage());
+        let start = parse("#xscale=log&yscale=linear&y=apiRequestCount", usage());
         assert_eq!(
             start.slots.y_axis(usage()),
             usage().axis(("apiRequestCount", Spacing::Linear))
@@ -2237,7 +2196,7 @@ mod tests {
             usage().axis(("time", Spacing::Linear))
         );
         // 最大の total input tokens を log に。
-        let start = Start::parse("#x=peakTotalInputTokens&xscale=log", usage());
+        let start = parse("#x=peakTotalInputTokens&xscale=log", usage());
         assert_eq!(
             start.slots.x_axis(usage()),
             usage().axis(("peakTotalInputTokens", Spacing::Log))
@@ -2247,7 +2206,7 @@ mod tests {
             "#view=space&zscale=linear&z=cost",
             "#zscale=linear&view=space&z=cost",
         ] {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             assert_eq!(
                 start.space.axes(usage()).z,
                 usage().axis(("cost", Spacing::Linear)),
@@ -2255,7 +2214,7 @@ mod tests {
             );
             assert_eq!(start.slots, first_slots(), "{hash}");
         }
-        let start = Start::parse("#view=space&x=cost&xscale=linear", usage());
+        let start = parse("#view=space&x=cost&xscale=linear", usage());
         assert_eq!(
             start.space.axes(usage()).x,
             usage().axis(("cost", Spacing::Linear))
@@ -2263,10 +2222,7 @@ mod tests {
         assert_eq!(start.slots, first_slots());
         // 散布図で開けば、zscale は空間の Z（初めの数の列の金額）に効く。
         assert_eq!(
-            Start::parse("#zscale=linear", usage())
-                .space
-                .axes(usage())
-                .z,
+            parse("#zscale=linear", usage()).space.axes(usage()).z,
             usage().axis(("cost", Spacing::Linear))
         );
         // 知らない値・大文字・空は読み飛ばす。後の物が読めなければ、前の物のまま。
@@ -2277,10 +2233,10 @@ mod tests {
             "#YSCALE=linear",
             "#yscale=log",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         assert_eq!(
-            linear_y(Start::parse("#yscale=linear&yscale=nope", usage()).slots),
+            linear_y(parse("#yscale=linear&yscale=nope", usage()).slots),
             Spacing::Linear
         );
     }
@@ -2288,7 +2244,7 @@ mod tests {
     #[test]
     fn hash_の_align_は_view_で開く画面に効き_欄の前に書いても効き_知らない字は読み飛ばす() {
         // 散布図の X・Y。欄の前に書いても後に書いても同じ。人が選んだとみなす。
-        let start = Start::parse("#align=xy&x=inputTokens&y=outputTokens", usage());
+        let start = parse("#align=xy&x=inputTokens&y=outputTokens", usage());
         assert_eq!(start.slots.align, Aligns::chosen([true, true, false]));
         assert!(start.slots.align.touched());
         assert_eq!(
@@ -2296,37 +2252,37 @@ mod tests {
             ("inputTokens", "outputTokens")
         );
         assert_eq!(
-            Start::parse("#x=inputTokens&y=outputTokens&align=xy", usage()).slots,
+            parse("#x=inputTokens&y=outputTokens&align=xy", usage()).slots,
             start.slots
         );
         // 空は、どれもチェックしない（人が選んだ形なので、答えで既定に戻さない）。
-        let none = Start::parse("#align=", usage());
+        let none = parse("#align=", usage());
         assert_eq!(none.slots.align, Aligns::chosen([false; 3]));
         assert!(none.slots.align.touched());
         // 知らない字・大文字は読み飛ばす。散布図には Z が無いので、z も読み飛ばす。
         assert_eq!(
-            Start::parse("#align=xQz", usage()).slots.align,
+            parse("#align=xQz", usage()).slots.align,
             Aligns::chosen([true, false, false])
         );
         assert_eq!(
-            Start::parse("#align=XY", usage()).slots.align,
+            parse("#align=XY", usage()).slots.align,
             Aligns::chosen([false; 3])
         );
         // 空間で開けば空間に効き（並びを問わない）、散布図は既定のまま。
         for hash in ["#view=space&align=xyz", "#align=zyx&view=space"] {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             assert_eq!(start.space.align, Aligns::chosen([true; 3]), "{hash}");
             assert_eq!(start.slots, first_slots(), "{hash}");
         }
         // そろえられない軸の字も、印として持つ（効くかは画面が決める）。
         assert_eq!(
-            Start::parse("#view=space&align=yz", usage()).space.align,
+            parse("#view=space&align=yz", usage()).space.align,
             Aligns::chosen([false, true, true])
         );
         // `=` の無い物は読み飛ばす（既定のまま）。同じ名が 2 度在れば、後の物。
-        assert_eq!(Start::parse("#align", usage()), first_start());
+        assert_eq!(parse("#align", usage()), first_start());
         assert_eq!(
-            Start::parse("#align=xy&align=", usage()).slots.align,
+            parse("#align=xy&align=", usage()).slots.align,
             Aligns::chosen([false; 3])
         );
     }
@@ -2381,22 +2337,22 @@ mod tests {
             "#z=Turns",
             "#z=",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // 後の物が読めなければ、前の物のまま。読めない画面の名では、x は既定の画面（散布図）に効く。
         assert_eq!(
-            Start::parse("#view=space&view=nope", usage()).screen,
+            parse("#view=space&view=nope", usage()).screen,
             Screen::Space
         );
         assert_eq!(
-            Start::parse("#view=space&view=scatter", usage()).screen,
+            parse("#view=space&view=scatter", usage()).screen,
             Screen::Scatter
         );
         assert_eq!(
-            Start::parse("#z=apiRequestCount&z=nope", usage()).space.z,
+            parse("#z=apiRequestCount&z=nope", usage()).space.z,
             "apiRequestCount"
         );
-        let start = Start::parse("#view=nope&x=role", usage());
+        let start = parse("#view=nope&x=role", usage());
         assert_eq!(start.screen, Screen::Scatter);
         assert_eq!(start.slots.x, "role");
         assert_eq!(start.space, first_space());
@@ -2714,7 +2670,7 @@ mod tests {
 
     #[test]
     fn 入口の引数の_window_play_filter() {
-        let start = Start::parse(
+        let start = parse(
             "#window=2026-11-01T00:00:00Z/2026-11-02T00:00:00Z&play=1&filter=opus",
             usage(),
         );
@@ -2728,10 +2684,7 @@ mod tests {
         assert!(start.play);
         assert_eq!(start.filter, "opus");
         // % の形の字は戻す（日本語・空白・& など）。
-        assert_eq!(
-            Start::parse("#filter=%E5%BD%B9%20a%26b", usage()).filter,
-            "役 a&b"
-        );
+        assert_eq!(parse("#filter=%E5%BD%B9%20a%26b", usage()).filter, "役 a&b");
         // 読めない窓・1 でない play・壊れた % の形は、読み飛ばす（既定のまま）。
         for hash in [
             "#window=x/y",
@@ -2740,10 +2693,10 @@ mod tests {
             "#play=0",
             "#filter=%E5%",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // ほかの引数と並べても、効き方は替わらない。
-        let start = Start::parse("#view=space&filter=tpm&days=7", usage());
+        let start = parse("#view=space&filter=tpm&days=7", usage());
         assert_eq!(
             (start.screen, start.period, start.filter.as_str()),
             (Screen::Space, Period::Week, "tpm")
@@ -2752,15 +2705,15 @@ mod tests {
 
     #[test]
     fn 入口の引数の_play_は後の物_壊れた_percent_と_window_の_percent() {
-        assert!(!Start::parse("#play=1&play=0", usage()).play, "後の物");
-        assert!(Start::parse("#play=0&play=1", usage()).play);
+        assert!(!parse("#play=1&play=0", usage()).play, "後の物");
+        assert!(parse("#play=0&play=1", usage()).play);
         assert_eq!(
-            Start::parse("#filter=%+A", usage()),
+            parse("#filter=%+A", usage()),
             first_start(),
             "% の後が 16 進の 2 字でない"
         );
         assert_eq!(
-            Start::parse(
+            parse(
                 "#window=2026-11-01T00%3A00%3A00Z%2F2026-11-02T00%3A00%3A00Z",
                 usage()
             )
@@ -2776,36 +2729,36 @@ mod tests {
     #[test]
     fn 手がかりの初めの割り当ては_役で選んだ列より先で_url_の決めた置き場には当てない() {
         let hints = usage_frame(&Answer::default()).hints;
+        let start = Start::parse("", usage(), &hints);
         let ids = |slots: &Slots| {
             [&slots.x, &slots.y, &slots.color, &slots.size].map(|id| id.as_str().to_owned())
         };
-        let mut slots = first_slots();
-        assert!(slots.hint(usage(), &hints.scatter, [false; 4]));
-        assert_eq!(ids(&slots), ["time", "cost", "model", "outputTokens"]);
-        let mut space = first_space();
-        assert!(space.hint(usage(), &hints.space, [false; 5]));
+        assert_eq!(
+            ids(&start.slots),
+            ["time", "cost", "model", "outputTokens"].map(str::to_owned)
+        );
+        let space = start.space;
         assert_eq!(
             [space.x, space.y, space.z, space.color, space.size],
             ["model", "role", "outputTokens", "cost", "apiRequestCount"].map(str::to_owned)
         );
-        // 決めた置き場（Y の金額）は替えない。
-        let mut slots = first_slots();
-        assert!(slots.hint(usage(), &hints.space, [false, true, false, false]));
-        assert_eq!(ids(&slots), ["model", "cost", "cost", "apiRequestCount"]);
+        // URL の決めた置き場（Y）だけが替わり、ほかの置き場は URL の無い時と同じ。
+        let start = Start::parse("#y=outputTokens", usage(), &hints);
+        assert_eq!(
+            ids(&start.slots),
+            ["time", "outputTokens", "model", "outputTokens"].map(str::to_owned)
+        );
+        assert_eq!(start.pinned.scatter, [false, true, false, false]);
     }
 
     #[test]
-    fn 軸の欄を手がかりで替えると_その軸の刻み方の選びとそろえを外す() {
-        let start = Start::parse("#yscale=linear&align=xy", usage());
-        let mut slots = start.slots;
-        assert_ne!(slots.spacing, Spacings::default());
-        assert!(slots.align.touched());
-        let hints = usage_frame(&Answer::default()).hints;
-        // 金額（y）を役割（role）に替える: y の刻み方の選びと、そろえのチェックを外す。
-        assert!(slots.hint(usage(), &hints.space, [true, false, true, true]));
-        assert_eq!(slots.y, "role");
-        assert_eq!(slots.spacing, Spacings::default());
-        assert!(!slots.align.touched());
+    fn 刻み方とそろえだけの_url_も_手がかりの決めた軸に当たる() {
+        let mut hints = usage_frame(&Answer::default()).hints;
+        hints.scatter.x = usage().index("inputTokens");
+        hints.scatter.y = usage().index("outputTokens");
+        let slots = Start::parse("#xscale=linear&align=xy", usage(), &hints).slots;
+        assert_eq!(slots.x_axis(usage()).spacing, Spacing::Linear);
+        assert_eq!(slots.align, Aligns::chosen([true, true, false]));
     }
 
     #[test]
@@ -2837,18 +2790,18 @@ mod tests {
             "#filter=%E7%84%A1%E3%81%97%20a%26b%3Dc%23d%25e%2Bf",
             "#days=365&view=space&x=model&scatter.color=role&source=e2e&filter=opus",
         ] {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             assert_eq!(start.hash(None), hash, "{hash}");
-            assert_eq!(Start::parse(&start.hash(None), usage()), start, "{hash}");
+            assert_eq!(parse(&start.hash(None), usage()), start, "{hash}");
         }
         // 点の種類が在れば source は書かない（読む時に読み飛ばす）。play は書かない。知らない名は消える。
-        let mut start = Start::parse("#source=e2e&play=1&bogus=1", usage());
+        let mut start = parse("#source=e2e&play=1&bogus=1", usage());
         start.points = Some("usage-events".into());
         assert_eq!(start.hash(None), "#points=usage-events");
         // 言語は、渡した時だけ終わりに書く。
         assert_eq!(first_start().hash(Some("en")), "#lang=en");
         assert_eq!(
-            Start::parse("#days=7", usage()).hash(Some(Lang::Ja.id())),
+            parse("#days=7", usage()).hash(Some(Lang::Ja.id())),
             "#days=7&lang=ja"
         );
     }
@@ -2872,11 +2825,11 @@ mod tests {
     #[test]
     fn 頭の付いた欄の引数は_開く画面に依らず_その画面に効き_同じ置き場は後の物() {
         let space_x = |hash: &str| {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             (start.space.x, start.pinned.space[0])
         };
         // 散布図で開いても、space. の付いた欄は空間に効く（散布図は既定のまま）。
-        let start = Start::parse("#space.x=role&scatter.color=role", usage());
+        let start = parse("#space.x=role&scatter.color=role", usage());
         assert_eq!(
             (start.space.x.as_str(), start.pinned.space[0]),
             ("role", true)
@@ -2902,18 +2855,12 @@ mod tests {
             "x は散布図"
         );
         // space.z は z と同じ。scatter.z・scatter.zscale と、知らない頭・欄でない名は読み飛ばす。
-        assert_eq!(
-            Start::parse("#space.z=cost", usage()),
-            Start::parse("#z=cost", usage())
-        );
-        assert_eq!(
-            Start::parse("#z=cost&space.z=role", usage()).space.z,
-            "role"
-        );
+        assert_eq!(parse("#space.z=cost", usage()), parse("#z=cost", usage()));
+        assert_eq!(parse("#z=cost&space.z=role", usage()).space.z, "role");
         // shape も同じ（空間だけの置き場）。
         assert_eq!(
-            Start::parse("#space.shape=cost", usage()),
-            Start::parse("#shape=cost", usage())
+            parse("#space.shape=cost", usage()),
+            parse("#shape=cost", usage())
         );
         for hash in [
             "#scatter.shape=cost",
@@ -2927,10 +2874,10 @@ mod tests {
             "#space.lang=en",
             "#space.x=nothing",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
         // 頭の付いた刻み方とそろえは、その画面の欄が決まった後に当てる。
-        let start = Start::parse("#space.yscale=linear&space.y=cost&space.align=", usage());
+        let start = parse("#space.yscale=linear&space.y=cost&space.align=", usage());
         assert_eq!(start.space.y, "cost");
         assert_eq!(start.space.spacing.0[1], Some(Spacing::Linear));
         assert!(start.space.align.touched());
@@ -2997,7 +2944,7 @@ mod tests {
             hash,
             "#space.x=model&space.y=role&z=cost&zscale=linear&space.align=z"
         );
-        assert_eq!(Start::parse(&hash, view).space, start.space);
+        assert_eq!(parse(&hash, view).space, start.space);
     }
 
     #[test]
@@ -3071,10 +3018,10 @@ mod tests {
             "#eye=-1.10,0.60,5.20",
             "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&lang=en",
         ] {
-            let start = Start::parse(hash, usage());
+            let start = parse(hash, usage());
             let lang = hash.ends_with("lang=en").then_some("en");
             assert_eq!(start.hash(lang), hash, "{hash}");
-            assert_eq!(Start::parse(&start.hash(lang), usage()), start, "{hash}");
+            assert_eq!(parse(&start.hash(lang), usage()), start, "{hash}");
         }
         // 読めない値は読み飛ばす（前の値のまま）。
         for hash in [
@@ -3092,14 +3039,11 @@ mod tests {
             "#eye=1,2,3,4",
             "#eye=NaN,0,1",
         ] {
-            assert_eq!(Start::parse(hash, usage()), first_start(), "{hash}");
+            assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }
-        assert!(
-            !Start::parse("#sheet=open&sheet=shut", usage()).sheet,
-            "後の物"
-        );
+        assert!(!parse("#sheet=open&sheet=shut", usage()).sheet, "後の物");
         // 目は小数 2 桁に丸める。限りの外は、当てる時に限りに入れる。
-        let start = Start::parse("#eye=1.234,0.5,3", usage());
+        let start = parse("#eye=1.234,0.5,3", usage());
         assert_eq!(start.eye, Some([123, 50, 300]));
         assert_eq!(start.hash(None), "#eye=1.23,0.50,3.00");
         let eye = eye_of([0, 500, 10_000]);

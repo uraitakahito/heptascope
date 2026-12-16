@@ -3415,7 +3415,7 @@ fn 入口の_url_の欄の_id_は_その_frame_の列の_id_で_無い_id_は既
     );
     assert_eq!(
         assigned(&harness),
-        ["latency", "bytes", "spend", "latency", "linear", "log"].map(str::to_owned)
+        ["latency", "bytes", "spend", "bytes", "linear", "log"].map(str::to_owned)
     );
     assert!(shown(&harness, "縦: bytes"));
     // 使用量の列の id（この frame に無い）は、既定の決め方。
@@ -3597,6 +3597,32 @@ fn 手がかりの_defaults_で初めの割り当てを決め_無い列と役の
         slots4(&harness),
         ["time", "minutes", "lane", "spend"].map(str::to_owned)
     );
+}
+
+#[test]
+fn 手がかりの無い置き場は_手がかりの使っていない初めの列を取る() {
+    let partial = json!({"defaults": {"scatter": {"x": "time", "y": "retries"}}});
+    let harness = framed("", &jobs(partial), Lang::Ja);
+    assert_eq!(
+        slots4(&harness),
+        ["time", "retries", "lane", "minutes"].map(str::to_owned)
+    );
+}
+
+#[test]
+fn 欄を_1_つ書いた_url_は_ほかの置き場の初めの割り当てを替えない() {
+    let frame = jobs(Value::Null);
+    assert_eq!(
+        slots4(&framed("#color=minutes", &frame, Lang::Ja)),
+        ["time", "minutes", "minutes", "spend"].map(str::to_owned)
+    );
+}
+
+#[test]
+fn 刻み方だけの_url_も_手がかりの決めた軸に当たる() {
+    let harness = framed("#xscale=log", &jobs(hints(Value::Null)), Lang::Ja);
+    let status = harness.state().status();
+    assert_eq!((status.x.as_str(), status.x_scale), ("minutes", "log"));
 }
 
 #[test]
