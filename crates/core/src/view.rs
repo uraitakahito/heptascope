@@ -16,10 +16,10 @@ use crate::timeline::{self, Bars, Span};
 /// 金額（USD）。
 pub const COST_FLOOR: f64 = 0.001;
 
-/// 1 リクエストあたりの金額（USD）。安い model の 1 リクエストは 0.001 ドルを下回るので、金額の下の端より 1 桁下げる。
+/// 1 回あたりの金額（USD）。0.001 ドルを下回る値が在るので、金額の下の端より 1 桁下げる。
 pub const PER_RESPONSE_FLOOR: f64 = 0.0001;
 
-/// 数（トークン・リクエスト数）。`floor` の無い列の下の端と同じ。
+/// 個数。`floor` の無い列の下の端と同じ。
 pub const COUNT_FLOOR: f64 = 1.0;
 
 /// 金額の内訳（USD）。額の最小の単位（100 万分の 1 ドル）。
@@ -1050,8 +1050,8 @@ impl View {
         i < self.len() && self.matcher(needle).hit(self, i)
     }
 
-    /// 絞りの字 `needle` に合う名を、列ごとに 1 度だけ引いておく。点が合うのは、隠していない名の列（使用量の frame なら
-    /// モデル・役割・課題・圧縮の窓・セッション・agent type）の名のどれかが、その字を含む時（大文字と小文字は見ない。前後の空白は見ない）。
+    /// 絞りの字 `needle` に合う名を、列ごとに 1 度だけ引いておく。点が合うのは、隠していない名の列の
+    /// 名のどれかが、その字を含む時（大文字と小文字は見ない。前後の空白は見ない）。
     /// 空の字は、みな合う。名の無い印 [`NO_NAME`]（「（無し）」）は、どの字にも合わない（「無し」で引いても、名の無い点を
     /// みな拾わない）。隠した列（`hidden`。セッションの id など）の名には合わない。
     pub fn matcher(&self, needle: &str) -> Matcher {
@@ -2688,7 +2688,7 @@ mod tests {
         let minutes = view.index("minutes").expect("minutes の列");
         assert_eq!(
             view.categories(repo),
-            ["uraitakahito/hexascope", "uraitakahito/roster"]
+            ["uraitakahito/hexascope", "uraitakahito/webapp"]
         );
         // log の列: 下の端は書かれていなければ 1。
         assert_eq!(view.floor(minutes), 1.0);

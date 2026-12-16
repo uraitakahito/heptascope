@@ -8,8 +8,7 @@
 //! | `HEXASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEXASCOPE_SOURCES` に在る物） | 無い（どのデータソースにも、聞く先の `<host>:<port>` のまま送る） |
 //! | `HEXASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（今の名は `HEXASCOPE_SOURCES` に在る物）。画面は、URL の前の名を今の名と読む | 無い（別名は無い） |
 //!
-//! ここに無い名（前の版が読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS`・
-//! `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL`・`HEXASCOPE_AGENT_DOCS_URL` など）は読まない（書いてあっても、読めない値でも起きる）。
+//! ここに無い名（前の版が読んだ名も。`main.rs` の `UNREAD`）は読まない（書いてあっても、読めない値でも起きる）。
 //!
 //! データソースの聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。`http://<host>:<port>` に、
 //! パス（英数字と `/`・`-`・`_`・`.`・`~`。段に `.`・`..`・空（`//`）は置かない）を付けてよい形だけを受ける。
@@ -67,7 +66,7 @@ impl Settings {
             .unwrap_or_default();
         let Some(first) = sources.first() else {
             return Err(
-                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage）"
+                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
                     .to_owned(),
             );
         };
@@ -262,7 +261,7 @@ mod tests {
     /// データソースを 1 つだけ書いた設定（ほかの設定を見る試験の土台）。
     const ONE: (&str, &str) = ("HEXASCOPE_SOURCES", "one=http://one.box:8080/frames");
 
-    const NO_SOURCES: &str = "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage）";
+    const NO_SOURCES: &str = "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）";
 
     #[test]
     fn データソースだけを書けば_ほかは既定() {

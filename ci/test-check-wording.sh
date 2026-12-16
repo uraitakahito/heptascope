@@ -23,7 +23,8 @@ expect_hit() {
 for name in bad-wording.md bad-home.md bad-label.md bad-usage.md bad-locale.ftl bad-source.md bad-source-locale.ftl bad-actor.md \
   bad-destination-task.md bad-destination-actor.md bad-destination-graph.md bad-destination-label.ftl \
   bad-session.md bad-session-locale.ftl bad-member.md \
-  bad-machine-run.md bad-machine-this.md bad-machine-same.md bad-machine-load.md; do
+  bad-machine-run.md bad-machine-this.md bad-machine-same.md bad-machine-load.md \
+  bad-agent-locale.ftl bad-token.schema.json bad-castlist-code.rs bad-column-code.rs bad-agent-doc.md bad-roster-doc.md; do
   expect_hit "$here/testdata/$name"
 done
 
@@ -62,9 +63,34 @@ printf '# 変えたこと\n\n点の種類をアクターごとにした版。Dev
 printf '# 変えたこと\n\n課題の筋への link（<callboardLink>/messages/tasks/<Key>）を足した版。\n' > "$tmp/log/CHANGELOG.md"
 "$here/check-wording.sh" "$tmp/log/CHANGELOG.md" >/dev/null 2>&1 || fail "CHANGELOG.md の行き先の path で落ちた"
 
+# 特定のデータだけの言葉（t-86rf）: コードは試験より前の行だけを見て、印（check-wording: off から on まで）の内は見ない。
+cat > "$tmp/code-ok.rs" <<'EOF'
+// check-wording: off（前の版の設定の名）
+const UNREAD: &str = "HEXASCOPE_AGENT_DOCS_URL";
+// check-wording: on
+#[cfg(test)]
+mod tests {
+    const FIRST: &str = "outputTokens";
+}
+EOF
+"$here/check-wording.sh" "$tmp/code-ok.rs" >/dev/null 2>&1 || fail "試験の行か、印の内の行で落ちた"
+# 印の後ろは、また見る。
+printf '// check-wording: off\n// check-wording: on\nconst SOURCE: &str = "castlist";\n' > "$tmp/code-after.rs"
+expect_hit "$tmp/code-after.rs"
+# 閉じていない印は、終わりまで黙って通さずに落とす。
+printf '// 見張りの試し\n\n// check-wording: off\nconst SOURCE: &str = "castlist";\n' > "$tmp/code-open.rs"
+expect_hit "$tmp/code-open.rs"
+# 見本（sample.rs）は見ない。docs では、データソースの例として castlist を挙げてよく、例の頁は見ない。
+printf 'const FIRST: &str = "outputTokens";\n' > "$tmp/sample.rs"
+printf '# 見張りの試し\n\ncastlist をデータソースにする。\n' > "$tmp/source-ok.md"
+printf '# 例\n\n点の色で agent を見分ける。\n' > "$tmp/example-castlist.md"
+for name in sample.rs source-ok.md example-castlist.md; do
+  "$here/check-wording.sh" "$tmp/$name" >/dev/null 2>&1 || fail "$name で落ちた"
+done
+
 # 見る file が無ければ exit 1。
 status=0
 "$here/check-wording.sh" "$tmp/nothing-here" >/dev/null 2>&1 || status=$?
 [ "$status" -eq 1 ] || fail "見る file が無いのに exit 1 でない（${status}）"
 
-echo "ok: 字の見張りは、悪い例 19 個と空白のある path を当て、当たらない file・コンピューターを指さない「機械」・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path を通す"
+echo "ok: 字の見張りは、悪い例 25 個と空白のある path・印の外の行・閉じていない印を当て、当たらない file・コンピューターを指さない「機械」・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path と、試験・見本・例の頁・印の内の行を通す"

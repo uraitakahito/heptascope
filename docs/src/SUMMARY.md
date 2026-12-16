@@ -9,6 +9,7 @@
 - [サーバーの API](api.md)
 - [受け渡し](protocol.md)
 - [データソースを作る](sources.md)
+- [例: castlist の使用量を見る](example-castlist.md)
 
 # 作る
 
