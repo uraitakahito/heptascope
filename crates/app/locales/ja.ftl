@@ -112,7 +112,7 @@ align-why-spacing = 刻み方が違う
 align-why-unit = 単位が違う
 align-stretched = ・{ $axis } は伸ばす
 align-squashed = ・{ $axis } は { $ratio } に潰れる
-align-squashed-price = 潰れた軸の向きの差は小さく見える。トークンの値段は項目で違う（cache の書きは読みより高い）ので、金額への効きまで小さいとは限らない。効きを見るには、その軸のチェックを外す
+align-squashed-note = 潰れた軸の向きの差は小さく見える。差を見るには、その軸のチェックを外す
 align-free = どの軸も伸ばす（そろえていない）
 align-squash-free = そろえると { $axis } が { $ratio } に潰れるので、伸ばしています
 align-none = そろえられる軸が無い（単位と刻み方が同じ数の軸が 2 本要る）
@@ -126,28 +126,8 @@ legend-size-max = 点の中の最大（足した値ではない）
 legend-size-min = 点の中の最小（足した値ではない）
 legend-size-far = 遠い点ほど小さく描く
 
-## 項目の名と、名の無い印
+## 名の無い印
 
-dim-time = 時刻
-dim-model = モデル
-dim-role = 役割
-dim-key = 課題
-dim-session = セッション
-dim-agent = agent type
-dim-cost = 金額 (USD)
-dim-cost-per-response = 1 リクエストあたりの金額 (USD)
-dim-cache-read-cost = cache 読みの金額 (USD)
-dim-cache-write-cost = cache 書きの金額 (USD)
-dim-output-cost = 出力の金額 (USD)
-dim-input-cost = 入力の金額 (USD)
-dim-input-tokens = 入力トークン
-dim-output-tokens = 出力トークン
-dim-cache-read-tokens = cache 読みトークン
-dim-cache-write-tokens = cache 書きトークン
-dim-api-request-count = リクエスト数
-dim-peak-total-input-tokens = 最大の total input tokens
-dim-total-input-tokens = total input tokens の和
-dim-total-input-tokens-per-request = 1 リクエストあたりの total input tokens
 name-none = （無し）
 
 ## 散布図
@@ -167,16 +147,6 @@ unit-six-hours = 6 時間
 unit-hour = 1 時間
 unit-ten-minutes = 10 分
 unit-tenfold = 10 倍
-point-hover =
-    { $time }
-    { $model } ・ { $agent }
-    { $session } ・ { $role } ・ { $key }
-    { $cost } ・ { $api-request-count } リクエスト ・ 1 リクエスト { $cost-per-response }
-    入力 { $input } ・ 出力 { $output }
-    cache 読み { $cache-read } ・ 書き { $cache-write }
-    金額の内訳: cache 読み { $cost-cache-read } ・ 書き { $cost-cache-write } ・ 出力 { $cost-output } ・ 入力 { $cost-input }
-    最大の total input tokens { $context }
-    total input tokens の和 { $total-input } ・ 1 リクエストあたり { $per-request }
 point-hover-line = { $name }: { $value }
 
 ## 空間
@@ -202,7 +172,7 @@ note-page-for = { $dim }: 解説の頁 ↗
 ## 表と、しまった帯
 
 table-filter = 絞り
-table-filter-hint = モデル・役割・課題・セッション・agent type の名で絞る
+table-filter-hint = 名で絞る
 table-shut = ▼ しまう
 table-open = ▲ 表を出す
 table-count = { $count } 点

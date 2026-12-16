@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
 use hexascope_core::align::{self, Note};
-use hexascope_core::frame::{Agg, Joined, Text, ValueNote};
+use hexascope_core::frame::{Agg, Hints, Joined, Role, Text, ValueNote};
 use hexascope_core::join::{self, Join, JoinError, Measure};
 use hexascope_core::view::{cell, grouped, number_text};
 use hexascope_core::{
@@ -30,8 +30,7 @@ use crate::panes::{Layout, Pane};
 use crate::space::{Lens, Raw, Renderer, Room, least};
 use crate::state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request, Screen,
-    Slots, SpaceSlots, Spacings, Start, Status, blank, eye_marks, eye_of, letters, renames,
-    scale_id,
+    Slots, SpaceSlots, Spacings, Start, Status, blank, eye_marks, eye_of, letters, scale_id,
 };
 use crate::strip::{self, Strip};
 use crate::table::{self, Sheet};
@@ -43,42 +42,6 @@ use hexascope_core::space::{Plane, bands, painted, spread};
 
 /// 色の凡例に出すカテゴリの数（越えた分は「ほか」にまとめる）。
 const LEGEND_NAMES: usize = 12;
-
-/// 吹き出しと右の盤の欄の並び（使用量の frame の列の id。吹き出しの訳 `point-hover` の並び）。
-const LISTED: [&str; 20] = [
-    "time",
-    "model",
-    "agent",
-    "session",
-    "role",
-    "key",
-    "cost",
-    "apiRequestCount",
-    "costPerResponse",
-    "inputTokens",
-    "outputTokens",
-    "cacheReadTokens",
-    "cacheWriteTokens",
-    "cacheReadCost",
-    "cacheWriteCost",
-    "outputCost",
-    "inputCost",
-    "peakTotalInputTokens",
-    "totalInputTokens",
-    "totalInputTokensPerRequest",
-];
-
-/// 吹き出しと右の盤に出す列: 隠していない列を、[`LISTED`] の並びで（ほかの列は、その後に frame の並びで）。
-pub(crate) fn listed(view: &View) -> Vec<usize> {
-    let mut columns = view.choices();
-    columns.sort_by_key(|c| {
-        LISTED
-            .iter()
-            .position(|id| *id == view.fields()[*c].name)
-            .unwrap_or(LISTED.len())
-    });
-    columns
-}
 
 /// 読めた答え（図にした物と、帯に出す欄）。
 #[derive(Debug)]
@@ -431,7 +394,7 @@ struct Waiting {
 }
 
 impl App {
-    /// 初めの画面（期間は 31 日・既定の割り当て・まだ何も読んでいない）。
+    /// 初めの画面（期間は 31 日・欄の割り当ては空・まだ何も読んでいない）。
     pub fn new() -> Self {
         Self::default()
     }
@@ -449,7 +412,7 @@ impl App {
     /// 点の種類（`#points=<結びの id>`）が在れば、データソース（`#source=`）は読み飛ばす（結びはデータソースをまたぐ）。結びは、データソースの一覧の順に
     /// データソースの既定の表を読んで、その手がかりから探す（[`App::poll`]）。どのデータソースにも無ければ、データソースのまま（既定のデータソース）で出し、帯に出す。
     pub fn starting(hash: &str) -> Self {
-        let mut start = Start::parse(hash, blank());
+        let mut start = Start::parse(hash, blank(), &Hints::default());
         if start.points.is_some() {
             start.source = None;
         }
@@ -480,9 +443,6 @@ impl App {
             filter: start.filter,
             source: start.source,
             points: start.points,
-            // 前の列の名で開いた: URL に出ている字は前の名なので、開いて初めの答えの URL を元にせず、すぐ今の名で書き直す
-            // （[`App::mark`]。データソースの前の名と同じ）。
-            early: renames(hash),
             ..Self::default()
         }
     }
@@ -679,7 +639,7 @@ impl App {
     /// 途中までの訳。
     ///
     /// 初めの答え（開いて初めの答えと、データソースか点の種類を替えて初めの答え）では、入口の URL の欄の引数を、その frame の列で
-    /// 読み直す（[`App::reread`]）。
+    /// 読み直す（[`App::assign`]）。
     /// frame の手がかり: 初めの割り当て（`defaults`）は、初めの答えにだけ、入口の URL が決めていない置き場に当てる（後の
     /// 答えでは、人の選びを保つ）。出してよい画面（`views`）は答えごとに当て、今の画面が許されなければ、許された初めの画面に
     /// する。主の量（`primary`）は写し（[`View::primary`]）が持つ。結んだ表の手がかりは主の量だけ。
@@ -700,13 +660,10 @@ impl App {
         // 図の範囲は、答えごとに初めに戻す（前の答えの範囲のままだと、新しい点が枠の外に出る）。
         self.generation += 1;
         self.bounds = None;
-        let reread = first && self.reread(&view);
-        let hinted = first
-            && (self.slots.hint(&view, &hints.scatter, self.pinned.scatter)
-                | self.room.slots.hint(&view, &hints.space, self.pinned.space));
-        // 割り当ての欄が答えの frame に無ければ、既定の決め方で埋める（使用量の答えでは替わらない）。
+        let assigned = first && self.assign(&view, hints);
+        // 割り当ての欄が答えの frame に無ければ、列の役で選ぶ。
         self.slots.fit(&view);
-        if self.room.slots.fit(&view) || hinted || reread {
+        if self.room.slots.fit(&view) || assigned {
             self.room.reassigned();
         }
         // 形の欄が答えの frame に無ければ、形を外す（目は保つ。段は、下の `answered` が分け直す）。
@@ -823,15 +780,11 @@ impl App {
         self.sorted() == first
     }
 
-    /// 入口の URL の欄の引数（割り当て・刻み方・そろえ）を、初めの答えの frame の列 `view` で読み直す（入口では、列の無い
-    /// 写しで読んだ）。決めた置き場（[`Pinned`]）も、その frame の選びに在る id だけにする。答えの前に人が割り当てを
-    /// 替えていれば（入口で読んだ割り当てと違えば）、人の選びを保つ。空間の割り当てを替えたら真。
-    fn reread(&mut self, view: &View) -> bool {
-        let before = Start::parse(&self.hash, blank());
-        if self.slots != before.slots || self.room.slots != before.space {
-            return false;
-        }
-        let start = Start::parse(&self.hash, view);
+    /// 初めの答えの割り当てを決める: 入口の URL の欄の引数（割り当て・刻み方・そろえ）を、その frame の列 `view` と手がかり
+    /// `hints` で読み直す（入口では、列の無い写しで読んだ。[`Start::parse`]）。決めた置き場（[`Pinned`]）も、その frame の選びに在る
+    /// id だけにする。答えの前は選べる列が無く、人の選びは無い。空間の割り当てを替えたら真。
+    fn assign(&mut self, view: &View, hints: &Hints) -> bool {
+        let start = Start::parse(&self.hash, view, hints);
         self.slots = start.slots;
         self.pinned = start.pinned;
         let moved = self.room.slots != start.space;
@@ -1155,7 +1108,7 @@ impl App {
         self.unjoined = None;
         self.missing = None;
         // 割り当ては、入口の URL の欄の引数だけを残して初めから（初めの答えで、その frame の列で読み直し、手がかりを当てる）。
-        let start = Start::parse(&self.hash, blank());
+        let start = Start::parse(&self.hash, blank(), &Hints::default());
         self.slots = start.slots;
         self.pinned = start.pinned;
         self.room.restart(start.space);
@@ -2801,7 +2754,7 @@ fn chosen_links(view: &View, chosen: Option<usize>) -> String {
     let Some(i) = chosen else {
         return String::new();
     };
-    listed(view)
+    view.choices()
         .into_iter()
         .flat_map(|c| {
             let name = view.fields()[c].name.clone();
@@ -2915,7 +2868,7 @@ fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> String {
                 .filter(|&k| now.on[k])
                 .map(|k| widths[k])
                 .fold(0.0, f64::max);
-            let mut squashed_tokens = false;
+            let mut squashed = false;
             for k in (0..axes.len()).filter(|&k| now.on[k]) {
                 let ratio = widths[k] / top;
                 if top > 0.0 && ratio < align::SQUASH {
@@ -2926,14 +2879,13 @@ fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> String {
                             ("ratio", fraction(ratio).into()),
                         ],
                     ));
-                    squashed_tokens |= priced(view, axes[k].column);
+                    squashed = true;
                 }
             }
-            // 値段の付くトークンの軸が潰れた時は、長さのほかに、金額への効きの見え方も変わることを書く（そろうのはトークンの量で、
-            // 1 トークンの値段は欄で違う。cache の書きは読みよりずっと高いのに、潰れた書きの軸の上では点がほとんど動かない）。
-            if squashed_tokens {
+            // 潰れた軸では、値の差が小さく見える。差を見る手（その軸のチェックを外す）も書く。
+            if squashed {
                 text.push('\n');
-                text.push_str(&t("align-squashed-price"));
+                text.push_str(&t("align-squashed-note"));
             }
             text
         }
@@ -2947,17 +2899,6 @@ fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> String {
         ),
         Note::Unavailable => t("align-none"),
     }
-}
-
-/// 1 トークンごとに値段の付く欄（使用量の frame の入力・出力・cache の読み・cache の書きの列）。最大の total input tokens もトークンを
-/// 数えるが、値段は付かない。
-fn priced(view: &View, column: usize) -> bool {
-    view.field(column).is_some_and(|field| {
-        matches!(
-            field.name.as_str(),
-            "inputTokens" | "outputTokens" | "cacheReadTokens" | "cacheWriteTokens"
-        )
-    })
 }
 
 /// 1 より小さい比を `1/500` の形にする（分母は頭の 1 桁に切り上げる。潰れの限り 1/20 より狭い 1/23 を「1/20」と
@@ -3543,7 +3484,7 @@ fn scatter(
     }
     if let Some((i, _, pos)) = nearest {
         painter.circle_stroke(pos, dots.radius[i] + 3.0, Stroke::new(2.0, FG));
-        tooltip(&painter, frame, pos, view, i);
+        tooltip(&painter, frame, pos, view, i, &slots.columns(view));
     }
     let bounds = plot.transform.bounds();
     let (min, max) = (bounds.min(), bounds.max());
@@ -3570,21 +3511,39 @@ struct Scattered {
     bands: [bool; 2],
 }
 
-/// 点に指を乗せた時の枠（その行の中身）。図の端では、内に収まる側に出す。散布図と空間で同じ物。
-pub(crate) fn tooltip(painter: &egui::Painter, frame: Rect, at: Pos2, view: &View, i: usize) {
-    let text = hover_text(view, i);
+/// 点に指を乗せた時の枠（その点の中身。`used` は図に使っている列。[`hover_lines`]）。図の端では、内に収まる側に出す。
+/// 散布図と空間で同じ物。
+pub(crate) fn tooltip(
+    painter: &egui::Painter,
+    frame: Rect,
+    at: Pos2,
+    view: &View,
+    i: usize,
+    used: &[usize],
+) {
+    let lines = hover_lines(view, i, used);
     let margin = vec2(8.0, 6.0);
+    let font = FontId::proportional(12.0);
     // 解説の行だけが長くなりうる（200 字まで許す）。ほかの行の幅で折り返し、それが枚より
     // 広ければ、枚の幅で折り返す（吹き出しが枚の外に出ない）。
-    let plain = painter
-        .layout_no_wrap(text.clone(), FontId::proportional(12.0), FG)
-        .size()
-        .x;
-    let galley = painter.layout_job(point_job(
-        view,
-        i,
+    let plain = lines
+        .iter()
+        .map(|(_, line)| {
+            painter
+                .layout_no_wrap(line.clone(), font.clone(), FG)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let mut job = hover_job(
+        &lines,
+        |column| view.note(column, i),
         hover_wrap(plain, frame.width() - margin.x * 2.0 - 8.0),
-    ));
+    );
+    // 行が枚の高さに入り切らなければ、入る所までで切る（終わりに「…」。全部は、点を選んだ時の右の盤に出る）。
+    let row = painter.fonts_mut(|fonts| fonts.row_height(&font));
+    job.wrap.max_rows = hover_rows(frame.height() - margin.y * 2.0 - 8.0, row);
+    let galley = painter.layout_job(job);
     let size = galley.size() + margin * 2.0;
     let anchor = if at.x + 18.0 + size.x > frame.right() {
         Align2::RIGHT_BOTTOM.anchor_size(at + vec2(-18.0, -16.0), size)
@@ -3606,11 +3565,6 @@ pub(crate) fn tooltip(painter: &egui::Painter, frame: Rect, at: Pos2, view: &Vie
     painter.galley(rect.min + margin, galley, FG);
 }
 
-/// 点 `i` の吹き出しの字の組み。値の解説は、その列の行の後に足す（[`hover_lines`]・[`View::note`]）。
-fn point_job(view: &View, i: usize, wrap: f32) -> egui::text::LayoutJob {
-    hover_job(&hover_lines(view, i), |column| view.note(column, i), wrap)
-}
-
 /// 吹き出しの折り返しの幅の下限（解説が、短い行に合わせて細く折れすぎない）。
 const HOVER_WRAP_MIN: f32 = 240.0;
 
@@ -3620,70 +3574,28 @@ fn hover_wrap(plain: f32, room: f32) -> f32 {
     plain.max(HOVER_WRAP_MIN).min(room.max(HOVER_WRAP_MIN))
 }
 
-/// 吹き出しを使用量の形（`point-hover`）で書くか: 使用量の frame の欄（[`LISTED`]）が、みな在る時。
-fn usage_hover(view: &View) -> bool {
-    LISTED.iter().all(|id| view.index(id).is_some())
+/// 高さ `room` に入る、高さ `row` の行の数（少なくとも 1 行）。
+fn hover_rows(room: f32, row: f32) -> usize {
+    ((room / row) as usize).max(1)
 }
 
-/// 点の吹き出しの字（行を改行でつないだ物。[`hover_lines`]）。
-fn hover_text(view: &View, i: usize) -> String {
-    hover_lines(view, i)
+/// 点の吹き出しの行（その行の列と、`名: 値` の字）: 隠していない列のうち、時刻・名の列（役で見る。番号のような整数の名も）と、図に
+/// 使っている列 `used` を、frame の並びで（図に使っていない量の列は出さない。全部は、点を選んだ時の右の盤に出る）。名や値に改行が
+/// 在っても、1 つの列の組のまま。
+fn hover_lines(view: &View, i: usize, used: &[usize]) -> Vec<(usize, String)> {
+    view.choices()
         .into_iter()
-        .map(|(_, line)| line)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// 点の吹き出しの行（その行の列と字）。使用量の frame（[`usage_hover`]）は `point-hover` の訳に点 `i` の欄の字を差し込んだ物を
-/// 行に分け、2 行目（「モデル ・ agent type」。ja.ftl・en.ftl とも同じ並び）を agent type の列の行にする（ほかの行は列を
-/// 持たない）。ほかの frame は、出す列（[`listed`]）ごとに `名: 値` の 1 組（名や値に改行が在っても、1 つの列の組のまま。
-/// 解説の行は、その列の組の後に入る）。
-fn hover_lines(view: &View, i: usize) -> Vec<(Option<usize>, String)> {
-    if !usage_hover(view) {
-        return listed(view)
-            .into_iter()
-            .map(|c| {
-                let line = t_args(
-                    "point-hover-line",
-                    &[
-                        ("name", i18n::label(view, c).into()),
-                        ("value", i18n::field(view, c, i).into()),
-                    ],
-                );
-                (Some(c), line)
-            })
-            .collect();
-    }
-    let field = |id: &str| i18n::field(view, id, i).into();
-    let text = t_args(
-        "point-hover",
-        &[
-            ("time", field("time")),
-            ("model", field("model")),
-            ("agent", field("agent")),
-            ("session", field("session")),
-            ("role", field("role")),
-            ("key", field("key")),
-            ("cost", field("cost")),
-            ("api-request-count", field("apiRequestCount")),
-            ("cost-per-response", field("costPerResponse")),
-            ("input", field("inputTokens")),
-            ("output", field("outputTokens")),
-            ("cache-read", field("cacheReadTokens")),
-            ("cache-write", field("cacheWriteTokens")),
-            ("cost-cache-read", field("cacheReadCost")),
-            ("cost-cache-write", field("cacheWriteCost")),
-            ("cost-output", field("outputCost")),
-            ("cost-input", field("inputCost")),
-            ("context", field("peakTotalInputTokens")),
-            ("total-input", field("totalInputTokens")),
-            ("per-request", field("totalInputTokensPerRequest")),
-        ],
-    );
-    let agent = view.index("agent");
-    text.split('\n')
-        .enumerate()
-        .map(|(n, line)| (agent.filter(|_| n == 1), line.to_owned()))
+        .filter(|c| used.contains(c) || view.fields()[*c].role != Role::Measure)
+        .map(|c| {
+            let line = t_args(
+                "point-hover-line",
+                &[
+                    ("name", i18n::label(view, c).into()),
+                    ("value", i18n::field(view, c, i).into()),
+                ],
+            );
+            (c, line)
+        })
         .collect()
 }
 
@@ -3697,7 +3609,7 @@ pub(crate) fn note_line(note: Option<&ValueNote>) -> (String, Color32) {
 /// （[`note_line`]）。`note` は、列の番号から解説を引く（解説の付かない列・値の無い点は無く、行を足さない）。字は `wrap` の幅で
 /// 折り返す（[`hover_wrap`]）。
 fn hover_job<'a>(
-    lines: &[(Option<usize>, String)],
+    lines: &[(usize, String)],
     note: impl Fn(usize) -> Option<Option<&'a ValueNote>>,
     wrap: f32,
 ) -> egui::text::LayoutJob {
@@ -3710,7 +3622,7 @@ fn hover_job<'a>(
             job.append("\n", 0.0, format(FG));
         }
         job.append(line, 0.0, format(FG));
-        if let Some(note) = column.and_then(&note) {
+        if let Some(note) = note(*column) {
             let (line, color) = note_line(note);
             job.append(&format!("\n└ {line}"), 0.0, format(color));
         }
@@ -3948,6 +3860,16 @@ mod tests {
         assert_eq!(fraction(1.0 / 23.0), "1/30");
     }
 
+    /// 吹き出しの字の組み（折り返さない幅）と、その字。
+    fn hovered(view: &View, used: &[usize]) -> String {
+        hover_job(
+            &hover_lines(view, 0, used),
+            |column| view.note(column, 0),
+            10_000.0,
+        )
+        .text
+    }
+
     /// 試験の、解説の付く列の番号。
     const EXPLAINED: usize = 7;
 
@@ -3968,10 +3890,10 @@ mod tests {
     }
 
     /// 吹き出しの行: 字を改行で分け、`at` 行目を解説の付く列（[`EXPLAINED`]）の行にする。
-    fn tagged(text: &str, at: usize) -> Vec<(Option<usize>, String)> {
+    fn tagged(text: &str, at: usize) -> Vec<(usize, String)> {
         text.split('\n')
             .enumerate()
-            .map(|(n, line)| ((n == at).then_some(EXPLAINED), line.to_owned()))
+            .map(|(n, line)| (if n == at { EXPLAINED } else { 0 }, line.to_owned()))
             .collect()
     }
 
@@ -4016,23 +3938,7 @@ mod tests {
     }
 
     #[test]
-    fn 吹き出しの解説の行は_本物の訳の_2_行目_agent_type_の行_の下に入る() {
-        for lang in [Lang::Ja, Lang::En] {
-            crate::i18n::set(lang);
-            let text = hover_text(&view(), 0);
-            let lines: Vec<&str> = text.split('\n').collect();
-            // 見本の点の agent type は main。訳の 2 行目が「モデル ・ agent type」の行。
-            assert!(lines[1].ends_with("main"), "{lang:?}: {text}");
-            assert!(
-                lines.iter().skip(2).all(|l| !l.contains("main")),
-                "{lang:?}: {text}"
-            );
-        }
-        crate::i18n::set(Lang::Ja);
-    }
-
-    #[test]
-    fn 使用量でない_frame_の吹き出しは_隠していない列ごとに名と値の_1_行() {
+    fn 吹き出しは_時刻と名の列と_図に使っている量の列を_frame_の並びで_名と値の_1_行ずつ出す() {
         crate::i18n::set(Lang::Ja);
         let frame = serde_json::json!({
             "protocol": "hexascope/1", "source": {"name": "s"},
@@ -4041,17 +3947,80 @@ mod tests {
                 {"name": "host", "type": "string", "role": "dimension",
                  "label": {"ja": "ホスト", "en": "Host"}},
                 {"name": "hostId", "type": "string", "role": "dimension", "key": true, "hidden": true},
-                {"name": "latency", "type": "number", "role": "measure"}
+                {"name": "latency", "type": "number", "role": "measure"},
+                {"name": "time", "type": "datetime", "role": "time"},
+                {"name": "size", "type": "number", "role": "measure"},
+                {"name": "run", "type": "integer", "role": "dimension"}
             ],
-            "values": [["a"], ["1"], [12.0]]
+            "values": [["a"], ["1"], [12.0], ["2026-12-01T03:00:00Z"], [5.0], [42]]
         });
         let view = View::from_frame(&Frame::parse(&frame.to_string()).unwrap());
-        assert!(!usage_hover(&view));
-        assert_eq!(hover_text(&view, 0), "ホスト: a\nlatency: 12");
-        assert!(
-            usage_hover(&self::view()),
-            "使用量の frame は point-hover の形"
+        let names = |used: &[usize]| {
+            hover_lines(&view, 0, used)
+                .into_iter()
+                .map(|(c, _)| view.fields()[c].name.clone())
+                .collect::<Vec<_>>()
+        };
+        // 整数の名の列（番号）も、図に使っていなくても出る。
+        assert_eq!(names(&[]), ["host", "time", "run"]);
+        assert_eq!(names(&[2]), ["host", "latency", "time", "run"]);
+        assert_eq!(hover_lines(&view, 0, &[2])[0].1, "ホスト: a");
+        assert_eq!(hover_lines(&view, 0, &[2])[1].1, "latency: 12");
+    }
+
+    #[test]
+    fn 使用量の_frame_の吹き出しも_同じ形で_行は_名の_6_つと時刻と_図に使った数だけ() {
+        crate::i18n::set(Lang::Ja);
+        let view = view();
+        let used = ["time", "cost", "model", "outputTokens"].map(|id| view.index(id).unwrap());
+        let text = hovered(&view, &used);
+        let names: Vec<&str> = text
+            .split('\n')
+            .map(|line| line.split(": ").next().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "時刻",
+                "モデル",
+                "役割",
+                "課題",
+                "圧縮の窓",
+                "セッション",
+                "agent type",
+                "金額 (USD)",
+                "出力トークン"
+            ]
         );
+    }
+
+    #[test]
+    fn 使用量の形で_どの列の解説も_吹き出しのその列の行の下に出る() {
+        crate::i18n::set(Lang::Ja);
+        let body = serde_json::json!({
+            "protocol": "hexascope/1", "source": {"name": "s"},
+            "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
+            "fields": [
+                {"name": "model", "type": "string", "role": "dimension",
+                 "valueNotes": {"items": {"m": {"text": {"ja": "速い方。"}}}}},
+                {"name": "agent", "type": "string", "role": "dimension",
+                 "valueNotes": {"items": {"main": {"text": {"ja": "本体の会話。"}}}}}
+            ],
+            "values": [["m"], ["main"]]
+        });
+        let view = View::from_frame(&Frame::parse(&body.to_string()).unwrap());
+        assert_eq!(
+            hovered(&view, &[]),
+            "model: m\n└ 速い方。\nagent: main\n└ 本体の会話。"
+        );
+    }
+
+    #[test]
+    fn 枚の高さに入る行の数だけ出す() {
+        assert_eq!(hover_rows(100.0, 14.0), 7);
+        // 枚が 1 行より低くても、1 行は出す。
+        assert_eq!(hover_rows(5.0, 14.0), 1);
+        assert_eq!(hover_rows(-3.0, 14.0), 1);
     }
 
     #[test]
@@ -4069,8 +4038,8 @@ mod tests {
             "values": [["a\nb"], ["main"], [5.0]]
         });
         let view = View::from_frame(&Frame::parse(&frame.to_string()).unwrap());
-        let job = point_job(&view, 0, 1000.0);
-        let lines: Vec<&str> = job.text.split('\n').collect();
+        let text = hovered(&view, &[2]);
+        let lines: Vec<&str> = text.split('\n').collect();
         let at = lines
             .iter()
             .position(|l| l.starts_with("└ "))

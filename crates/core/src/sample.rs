@@ -412,9 +412,13 @@ fn event_fields() -> Vec<Field> {
     vec![
         Field {
             bucket_ms: Some(BUCKET_MS),
+            label: text("時刻", "Time"),
             ..base("time", FieldType::Datetime, Role::Time)
         },
-        base("session", FieldType::String, Role::Dimension),
+        Field {
+            label: text("セッション", "Session"),
+            ..base("session", FieldType::String, Role::Dimension)
+        },
         Field {
             key: true,
             entity: Some(SESSION.to_owned()),
@@ -471,6 +475,58 @@ fn compact_window() -> Field {
         agg: Agg::Latest,
     }
 }
+
+/// 使用量の表の見本の列の名（列の id・日本語・英語）。
+const LABELS: [(&str, &str, &str); 20] = [
+    ("time", "時刻", "Time"),
+    ("model", "モデル", "Model"),
+    ("role", "役割", "Role"),
+    ("key", "課題", "Task"),
+    ("session", "セッション", "Session"),
+    ("agent", "agent type", "Agent type"),
+    ("cost", "金額 (USD)", "Cost (USD)"),
+    (
+        "costPerResponse",
+        "1 リクエストあたりの金額 (USD)",
+        "Cost/request (USD)",
+    ),
+    (
+        "cacheReadCost",
+        "cache 読みの金額 (USD)",
+        "Cache read cost (USD)",
+    ),
+    (
+        "cacheWriteCost",
+        "cache 書きの金額 (USD)",
+        "Cache write cost (USD)",
+    ),
+    ("outputCost", "出力の金額 (USD)", "Output cost (USD)"),
+    ("inputCost", "入力の金額 (USD)", "Input cost (USD)"),
+    ("inputTokens", "入力トークン", "Input tokens"),
+    ("outputTokens", "出力トークン", "Output tokens"),
+    ("cacheReadTokens", "cache 読みトークン", "Cache read tokens"),
+    (
+        "cacheWriteTokens",
+        "cache 書きトークン",
+        "Cache write tokens",
+    ),
+    ("apiRequestCount", "リクエスト数", "Requests"),
+    (
+        "peakTotalInputTokens",
+        "最大の total input tokens",
+        "Max total input tokens",
+    ),
+    (
+        "totalInputTokens",
+        "total input tokens の和",
+        "Sum of total input tokens",
+    ),
+    (
+        "totalInputTokensPerRequest",
+        "1 リクエストあたりの total input tokens",
+        "Total input tokens per request",
+    ),
+];
 
 /// 使用量の表の見本の列。
 ///
@@ -557,6 +613,15 @@ fn fields() -> Vec<Field> {
             ..count("totalInputTokensPerRequest", "{token}")
         },
     ];
+    // 列の名（データソースが渡す物。圧縮の窓は、列の記述に書いてある）。
+    for (name, ja, en) in LABELS {
+        if let Some(field) = fields.iter_mut().find(|field| field.name == name) {
+            field.label = Text {
+                ja: Some(ja.to_owned()),
+                en: Some(en.to_owned()),
+            };
+        }
+    }
     // 名だけでは読み違えやすい列の 1 行の説明。
     let describe = |fields: &mut [Field], name: &str, ja: &str, en: &str| {
         if let Some(field) = fields.iter_mut().find(|field| field.name == name) {

@@ -123,7 +123,7 @@ align-why-spacing = Different scale
 align-why-unit = Different unit
 align-stretched = { " · " }{ $axis } stretched
 align-squashed = { " · " }{ $axis } squashed to { $ratio }
-align-squashed-price = Gaps along a squashed axis look small. Token prices differ by field (cache writes cost more than reads), so its effect on cost may not be small. Uncheck that axis to see its effect on cost.
+align-squashed-note = Gaps along a squashed axis look small. Uncheck that axis to see them.
 align-free = All axes stretched (not aligned)
 align-squash-free = Aligning would squash { $axis } to { $ratio }, so stretched
 align-none = Nothing to align (needs 2 same-unit axes)
@@ -137,28 +137,8 @@ legend-size-max = Largest in the point (not a sum)
 legend-size-min = Smallest in the point (not a sum)
 legend-size-far = Farther points are drawn smaller
 
-## 欄の名と、名の無い印
+## 名の無い印
 
-dim-time = Time
-dim-model = Model
-dim-role = Role
-dim-key = Task
-dim-session = Session
-dim-agent = Agent type
-dim-cost = Cost (USD)
-dim-cost-per-response = Cost/request (USD)
-dim-cache-read-cost = Cache read cost (USD)
-dim-cache-write-cost = Cache write cost (USD)
-dim-output-cost = Output cost (USD)
-dim-input-cost = Input cost (USD)
-dim-input-tokens = Input tokens
-dim-output-tokens = Output tokens
-dim-cache-read-tokens = Cache read tokens
-dim-cache-write-tokens = Cache write tokens
-dim-api-request-count = Requests
-dim-peak-total-input-tokens = Max total input tokens
-dim-total-input-tokens = Sum of total input tokens
-dim-total-input-tokens-per-request = Total input tokens per request
 name-none = (none)
 
 ## 散布図
@@ -178,16 +158,6 @@ unit-six-hours = 6 h
 unit-hour = 1 h
 unit-ten-minutes = 10 min
 unit-tenfold = ×10
-point-hover =
-    { $time }
-    { $model } · { $agent }
-    { $session } · { $role } · { $key }
-    { $cost } · requests { $api-request-count } · { $cost-per-response }/request
-    In { $input } · Out { $output }
-    Cache read { $cache-read } · write { $cache-write }
-    Cost: cache read { $cost-cache-read } · write { $cost-cache-write } · out { $cost-output } · in { $cost-input }
-    Max total input tokens { $context }
-    Sum of total input tokens { $total-input } · per request { $per-request }
 point-hover-line = { $name }: { $value }
 
 ## 空間

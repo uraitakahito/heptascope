@@ -67,17 +67,11 @@ test('#x・#y・#color・#size で欄の割り当てが替わる', async ({ page
   expect(problems).toEqual([]);
 });
 
-test('名を替えた列の前の id（turns・maxContext）の URL は、今の列で開く（t-m4kv）', async ({ page }) => {
+test('frame に無い列の id（前の版が読み替えていた turns など）は、知らない名と同じに読み飛ばす', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, '/#x=turns&y=maxContext&color=role&size=turns');
-  await expectSlots(page, 'apiRequestCount', 'peakTotalInputTokens', 'role', 'apiRequestCount');
+  await openReady(page, '/#x=turns&color=role');
+  await expectSlots(page, 'time', 'cost', 'role', 'outputTokens');
   await expectCounts(page, SAMPLE.month);
-
-  // 空間の既定の例の前の形（z=turns&size=turns）。
-  await page.goto('about:blank');
-  await openReady(page, '/#view=space&z=turns&size=maxContext');
-  await expect(body(page)).toHaveAttribute('data-z', 'apiRequestCount');
-  await expect(body(page)).toHaveAttribute('data-size', 'peakTotalInputTokens');
   expect(problems).toEqual([]);
 });
 
