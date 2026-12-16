@@ -1,5 +1,5 @@
 //! `GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表>]`: データソース（設定 `HEXASCOPE_SOURCES`）が返す
-//! 受け渡しの frame（`hexascope/1`）を、画面に中継する道の入口。
+//! 受け渡しの frame（`hexascope/1`）を、画面に中継するパスの入口。
 //!
 //! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEXASCOPE_DEFAULT_SOURCE`。無ければ `HEXASCOPE_SOURCES` の
 //!   初めの名）の中継（`sources.rs`）に渡す。知らない名は 404。`table`・`next` は、そのままデータソースに渡す。
@@ -24,7 +24,7 @@ use crate::config::Settings;
 use crate::errors::{Text, reply};
 use crate::sources::Sources;
 
-/// frame の道の path。
+/// frame のパス。
 pub(crate) const PATH: &str = "/api/frame";
 
 /// 1 度に聞ける期間の上限（日）。うるう年の 1 年。越える問いは 400。
@@ -83,7 +83,7 @@ impl Queue {
     }
 }
 
-/// frame の道が持つ物。
+/// frame のパスが持つ物。
 #[derive(Debug)]
 pub(crate) struct Relay {
     /// 既定のデータソース（`source` の無い問いが読む物）の名（設定 `HEXASCOPE_DEFAULT_SOURCE`）。

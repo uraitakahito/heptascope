@@ -1,4 +1,4 @@
-//! 画面を配る道: `/`（HTML）・`/app.css`・`/boot.js`・`/favicon.svg`・`/hexascope.js`・`/hexascope_bg.wasm`。
+//! 画面を配るパス: `/`（HTML）・`/app.css`・`/boot.js`・`/favicon.svg`・`/hexascope.js`・`/hexascope_bg.wasm`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
 //! - `Accept-Encoding: gzip` の問いには gzip で返す（`/api/frame` も）。守りの層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
@@ -19,7 +19,7 @@ use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
 
-/// 配る道と、その Content-Type。
+/// 配るパスと、その Content-Type。
 const ASSETS: [(&str, &str); 6] = [
     ("/", "text/html; charset=utf-8"),
     ("/app.css", "text/css; charset=utf-8"),

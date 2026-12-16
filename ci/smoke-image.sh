@@ -21,7 +21,7 @@ port=${SMOKE_PORT:-18814}
 url=http://127.0.0.1:$port
 tmp=${RUNNER_TEMP:-/tmp}
 here=$(cd "$(dirname "$0")" && pwd)
-# 偽のデータソース（e2e/frame-stub.mjs）の port・設定に書く名・道。
+# 偽のデータソース（e2e/frame-stub.mjs）の port・設定に書く名・パス。
 source_port=${SMOKE_SOURCE_PORT:-18815}
 source_name=records
 source_path=/records
@@ -71,7 +71,7 @@ jq -e '.status == "ok" and (.version | length > 0) and (.now | length > 0)' "$tm
 # 埋め込んだ画面が、build した物か（画面を作らずに build すると、代わりの物が埋め込まれ、ここが placeholder になる。その image は通さない）。
 jq -e '.web == "built"' "$tmp/healthz.json" >/dev/null || ng "/healthz の web が built でない（画面が埋め込まれていない image）: $(cat "$tmp/healthz.json")"
 
-# 守り: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（hexascope は書く道を持たない）。
+# 守り: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（hexascope は書くパスを持たない）。
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 test "$(code -H 'Host: evil.example' "$url/healthz")" = 403
 test "$(code -X POST -H 'Origin: https://evil.example' --data '{}' "$url/")" = 403
@@ -137,7 +137,7 @@ curl -fsS -o "$tmp/sources.json" "$url/api/sources"
 jq -e --arg name "$source_name" '.default == $name and ([.sources[].name] == [$name])' "$tmp/sources.json" >/dev/null ||
   ng "/api/sources が、設定の名 1 つと既定の名の形でない: $(cat "$tmp/sources.json")"
 
-# データソースを読む道（/api/frame）: source を書かない問いは、既定のデータソースへ中継する。container の外のデータソースに届く。
+# データソースを読むパス（/api/frame）: source を書かない問いは、既定のデータソースへ中継する。container の外のデータソースに届く。
 # 直近 1 日の窓。時刻の作り方は、GNU の date と BSD の date の両方で通る形にする。
 to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 from=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)
@@ -167,7 +167,7 @@ grep -q "hexascope .* listen=0.0.0.0:8080 agent_docs=- sources=$source_name defa
 grep -q 'signal SIGTERM' "$logs"
 rm -f "$logs"
 
-# データソースを止めても、hexascope は生きていると答え、入口は出る。データソースを読む道は 502（restJson1 の形の BadGateway）。
+# データソースを止めても、hexascope は生きていると答え、入口は出る。データソースを読むパスは 502（restJson1 の形の BadGateway）。
 stop_stub
 curl -fsS "$url/healthz" >/dev/null
 curl -fsS -o /dev/null "$url/"

@@ -1,4 +1,4 @@
-//! 画面に渡す設定の道 `/api/config` と、設定から組む CSP。
+//! 画面に渡す設定のパス `/api/config` と、設定から組む CSP。
 //! - `/api/config` は、agent type の解説の JSON の URL（`HEXASCOPE_AGENT_DOCS_URL`。無ければ `null`）を返すだけ。
 //!   前の版が読んだ `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` は読まない（`/api/four-keys` も無い）。
 //! - URL があれば、画面（HTML）の CSP の `connect-src` に、その URL だけを足す（画面が直に読むため）。無ければ今の CSP のまま。
@@ -65,7 +65,7 @@ async fn 設定の道は_four_keys_と_callboard_の欄を返さない() {
 
 #[tokio::test]
 async fn four_keys_の道は_無い() {
-    // four-keys に聞く先を書いても、`/api/four-keys` は無い道（404）。
+    // four-keys に聞く先を書いても、`/api/four-keys` は無いパス（404）。
     let (status, _, body) = send(
         &app_from(&OLD),
         get("/api/four-keys?from=2026-11-01T00:00:00Z&to=2026-11-08T00:00:00Z"),
@@ -100,7 +100,7 @@ async fn 入口の_csp_は_設定があれば_connect_src_に_その_url_だけ�
 
 #[tokio::test]
 async fn 設定の道も_守りの層を通る() {
-    // 外の Host は断る（ほかの道と同じ）。
+    // 外の Host は断る（ほかのパスと同じ）。
     let (status, _, _) = send(
         &app(Some(DOCS)),
         common::with_host("GET", "/api/config", "evil.example"),

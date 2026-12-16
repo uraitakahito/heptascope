@@ -1,20 +1,20 @@
 // データソースの代わり: 受け渡しの frame（hexascope/1）を返すデータソースを 3 つ（hexascope の設定 HEXASCOPE_SOURCES に書く）。
-// - 道 /records と /records-configured （データソースの名は records）: 使用量の見本。表は 3 つ（usage が既定の表。?table=usage・
+// - パス /records と /records-configured （データソースの名は records）: 使用量の見本。表は 3 つ（usage が既定の表。?table=usage・
 //   ?table=events・?table=work）。列と手がかり（表の一覧 tables・初めの割り当て defaults・主の量 primary・図 views・結び joined の
 //   usage-events と usage-work）は、AI の使用量の記録を持つデータソースが frame の口で返す形。行は、起きた時の「今」から 1 度だけ
 //   決め（下の「見本の行」）、問いの窓 [from, to) の内の行だけを返す。画面が数える数は tests/helpers.ts の SAMPLE。
 //   /records は、用語の項も値からの link も解説も持たない形。/records-configured は、同じ行に、列の用語の項（term）と、課題の列
 //   （key）の値からの link（links）と、agent type の解説の結び（hints.explain。docs は環境変数 FRAME_STUB_AGENT_DOCS_URL の字。
 //   無ければ書かない）を足した形（これらは hexascope の設定でなく、データソースの frame が持つ）。
-// - 道 / （データソースの名は e2e）: 既定の表は、使用量でない形（CI の回: 時刻・repo・分・回の数と、手がかり）。行は、問いの窓
+// - パス / （データソースの名は e2e）: 既定の表は、使用量でない形（CI の回: 時刻・repo・分・回の数と、手がかり）。行は、問いの窓
 //   [from, to) の中に置く（to の前の、区切りの揃った 1 時間の枠の中と、その 1 日前・2 日前）。時刻の列の枠は 1 時間・鍵は
 //   repo なので、同じ枠・同じ repo の初めの 2 行は 1 点にまとまる（5 行・4 点。tests/helpers.ts の STUB）。
 //   ?table=usage の表は、課題（entity: issue）を持つ使用量の形（時刻・課題・モデル・額。5 行。課題 A-1 が 2 行・A-2・
 //   課題のデータソースに無い B-9・課題の無い行）。
-// - 道 /tracker （データソースの名は tracker）: 既定の表は、課題の見積もり（時刻・課題・状態・見積もりの点数。4 行。課題 A-1・A-2・
+// - パス /tracker （データソースの名は tracker）: 既定の表は、課題の見積もり（時刻・課題・状態・見積もりの点数。4 行。課題 A-1・A-2・
 //   A-3 と、課題の無い行）。手がかりの joined で、自分の表と e2e の usage の表の結び issue-cost（課題で結び、この表の課題を
 //   みな残す）を述べる（受け渡しの定め: 結びは、その結びに入る表の frame が述べる）。tests/helpers.ts の JOINED。
-// 知らない道・知らない表・読めない from と to は 404。
+// 知らないパス・知らない表・読めない from と to は 404。
 // 待ち受ける所は、環境変数 FRAME_STUB_LISTEN（<host>:<port>。既定は 127.0.0.1:0）。port が 0 なら空いた port を取り、取った port を
 // 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。docs-stub.mjs と同じ形）。
 import { createServer } from 'node:http';
@@ -471,7 +471,7 @@ function issues({ base }) {
   };
 }
 
-/** 道と表の名 → 表を作る物（受けるのは、問いの窓の初め from・終わり to と、e2e・tracker の行の元 base。どれもミリ秒）。 */
+/** パスと表の名 → 表を作る物（受けるのは、問いの窓の初め from・終わり to と、e2e・tracker の行の元 base。どれもミリ秒）。 */
 const TABLES = {
   '/': { '': runs, usage },
   '/tracker': { '': issues },

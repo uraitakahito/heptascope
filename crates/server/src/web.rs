@@ -1,4 +1,4 @@
-//! 画面を配る道: `/`（HTML）・`/app.css`・`/boot.js`・`/favicon.svg`・`/hexascope.js`・`/hexascope_bg.wasm`。
+//! 画面を配るパス: `/`（HTML）・`/app.css`・`/boot.js`・`/favicon.svg`・`/hexascope.js`・`/hexascope_bg.wasm`。
 //!
 //! 配る file は、binary に埋め込む。HTML・CSS・起こす script・tab の印は `web-src/` の物。`hexascope.js` と `hexascope_bg.wasm` は、
 //! 画面の crate を build した物（`ci/build-web.sh` が `web/` に置く）で、無ければ `build.rs` が代わりの物を用意する（[`KIND`]）。
@@ -17,7 +17,7 @@ pub(crate) const KIND: &str = env!("HEXASCOPE_WEB");
 /// 配る file 1 つ。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Asset {
-    /// 道（`/app.css` など）。
+    /// パス（`/app.css` など）。
     pub(crate) path: &'static str,
     pub(crate) content_type: &'static str,
     pub(crate) body: &'static [u8],

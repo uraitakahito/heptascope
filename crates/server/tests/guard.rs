@@ -1,4 +1,4 @@
-//! 守りの層の振る舞い（castlist・pagetray・callboard の守りと同じ決まり）。どの道（入口・/healthz・無い道）の前でも効く。
+//! 守りの層の振る舞い（castlist・pagetray・callboard の守りと同じ決まり）。どのパス（入口・/healthz・無いパス）の前でも効く。
 //! - 断る答えは restJson1 の形（header `X-Amzn-Errortype` と、本文の JSON の `message`・`code`・`values`）。
 //!   種類は `Forbidden`（403）・`MethodNotAllowed`（405）・`PayloadTooLarge`（413）・`Unavailable`（503）。
 //! - Host と Origin・書く method・HEAD（GET と同じに答え、本文を捨てる）・本文の上限・時間切れ・どの答えにも付ける header。
@@ -74,7 +74,7 @@ fn write(method: &str, path: &str, origin: Option<&str>) -> Request<Body> {
 async fn origin_の付いた書く要求は_forbidden_の形で断り_読む要求は通す() {
     let app = app();
     for method in ["POST", "PUT", "DELETE", "PATCH"] {
-        // 自分の origin からでも断る（hexascope は書く道を持たない）。
+        // 自分の origin からでも断る（hexascope は書くパスを持たない）。
         for origin in ["http://127.0.0.1:8804", "http://evil.example", "null"] {
             let (status, headers, body) = send(&app, write(method, "/", Some(origin))).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{method} {origin}: {body}");
@@ -115,7 +115,7 @@ async fn 無い道は_404() {
         let (status, _, body) = send(&app, get(path)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
     }
-    // 守りは、無い道の前でも効く。
+    // 守りは、無いパスの前でも効く。
     let (status, _, _) = send(&app, with_host("GET", "/no/such", "evil.example")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
@@ -123,8 +123,8 @@ async fn 無い道は_404() {
 #[tokio::test]
 async fn head_は_get_と同じ状態と_header_で_本文なし() {
     let app = app();
-    // 3 つ目は、本文に今の時刻（/healthz の now）が入るか。時刻の字は長さが替わりうるので、その道では Content-Length が
-    // 有ることだけを見て、同じ長さは時刻の無い道で見る。
+    // 3 つ目は、本文に今の時刻（/healthz の now）が入るか。時刻の字は長さが替わりうるので、そのパスでは Content-Length が
+    // 有ることだけを見て、同じ長さは時刻の無いパスで見る。
     for (path, content_type, timed) in [
         ("/healthz", "application/json", true),
         ("/", "text/html; charset=utf-8", false),
@@ -154,7 +154,7 @@ async fn head_は_get_と同じ状態と_header_で_本文なし() {
             "{path}"
         );
     }
-    // 無い道の HEAD も、GET と同じ 404。
+    // 無いパスの HEAD も、GET と同じ 404。
     for method in ["HEAD", "GET"] {
         let (status, _, _) = send(&app, with_host(method, "/no/such", "127.0.0.1:8804")).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{method}");

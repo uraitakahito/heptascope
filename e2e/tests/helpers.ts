@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { inflateSync } from 'node:zlib';
 
-/** 既定のデータソース（どの hexascope でも、HEXASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs の道 /records）。 */
+/** 既定のデータソース（どの hexascope でも、HEXASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
 export const RECORDS = 'records';
 
 /** 見本の行を読める hexascope（baseURL と同じ。データソースは records の 1 つ）。 */
@@ -14,7 +14,7 @@ export const DOWN = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOWN_PORT}`;
 
 /**
  * agent type の解説の JSON の URL を設定した hexascope（playwright.config.ts の 5 つ目）。既定のデータソースは、列の用語の項・
- * 値からの link・解説の結びを frame が持つ見本（frame-stub.mjs の道 /records-configured。行は上と同じ）。
+ * 値からの link・解説の結びを frame が持つ見本（frame-stub.mjs のパス /records-configured。行は上と同じ）。
  */
 export const WITH_DOCS = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOCS_PORT}`;
 

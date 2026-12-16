@@ -1,6 +1,6 @@
 //! hexascope の server: 多次元のデータを見て探る画面を配る所。
 //!
-//! 今あるのは: 設定（[`config`]）・入口の守りの層（[`guard`]）・`/healthz`・画面を配る道（`/` と、その script・style・wasm・tab の印。
+//! 今あるのは: 設定（[`config`]）・入口の守りの層（[`guard`]）・`/healthz`・画面を配るパス（`/` と、その script・style・wasm・tab の印。
 //! `web.rs`）・画面と一緒に配る物の許しの文（`/licenses/<名>`。`licenses.rs`）と、API 3 つ:
 //! `/api/frame`（データソースが返す受け渡しの frame（`hexascope/1`）の中継。画面が読む。`?source=<名>` が無ければ既定のデータソース。
 //! 入口は `rows.rs`、聞く所は `sources.rs`）と、`/api/sources`（データソースの一覧。`sources.rs`）と、`/api/config`（画面に渡す設定。
@@ -44,7 +44,7 @@ pub fn csp(agent_docs: Option<&str>) -> String {
     }
 }
 
-/// 画面が設定を読む道。
+/// 画面が設定を読むパス。
 pub const CONFIG_PATH: &str = "/api/config";
 
 /// `GET /api/config` の答え: 画面に渡す設定。中継も読み込みもしない。
@@ -63,10 +63,10 @@ pub fn config_answer(settings: &Settings) -> Response {
         .into_response()
 }
 
-/// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかの道）。過ぎれば 503 `Unavailable` で返す（castlist・pagetray・callboard と同じ）。
+/// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス）。過ぎれば 503 `Unavailable` で返す（castlist・pagetray・callboard と同じ）。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// `/api/frame` の 1 つの問い合わせにかけてよい長さ。データソースの頁を辿るので、ほかの道より長い。
+/// `/api/frame` の 1 つの問い合わせにかけてよい長さ。データソースの頁を辿るので、ほかのパスより長い。
 /// データソースを読む全体にかけてよい長さ（[`SOURCE_BUDGET`]）より長くする（呼ぶ先を待つ長さは、自分の時間切れより短く）。
 pub const ROWS_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -104,10 +104,10 @@ pub const SOURCE_DRAIN: Duration = Duration::from_secs(5);
 /// 外のデータソースを読む順を、並んで待てる問いの数。これを超えた問いは、並ばせずに 503 で断る。
 pub const SOURCE_MAX_WAITING: usize = 8;
 
-/// 守りの層と、中継の道の上限の設定（既定は、それぞれの定数。試験は短く・小さくする）。
+/// 守りの層と、中継のパスの上限の設定（既定は、それぞれの定数。試験は短く・小さくする）。
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかの道。既定は [`REQUEST_TIMEOUT`]）。
+    /// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス。既定は [`REQUEST_TIMEOUT`]）。
     pub timeout: Duration,
     /// `/api/frame` の 1 つの問い合わせにかけてよい長さ（既定は [`ROWS_TIMEOUT`]）。
     pub rows_timeout: Duration,
@@ -148,7 +148,7 @@ pub fn app(settings: &Settings) -> Router {
     app_with(settings, Config::default())
 }
 
-/// 動かす Router（守りの層と、中継の道の上限の設定を渡す）。
+/// 動かす Router（守りの層と、中継のパスの上限の設定を渡す）。
 pub fn app_with(settings: &Settings, config: Config) -> Router {
     let relay = Arc::new(rows::Relay::new(settings, &config));
     let timeouts = guard::Timeouts::new(config.timeout).path(rows::PATH, config.rows_timeout);
@@ -182,7 +182,7 @@ pub fn app_with(settings: &Settings, config: Config) -> Router {
     }
     router
         .with_state(relay)
-        // 一番内に置く: 道の答え（画面の file・`/api/frame`・`/api/config` など）だけを、
+        // 一番内に置く: パスの答え（画面の file・`/api/frame`・`/api/config` など）だけを、
         // `Accept-Encoding: gzip` の問いに gzip で返す。
         // 守りの層が断る答えは縮めない。`HEAD` の本文を捨てる層（guard）より内なので、`HEAD` の header は `GET` と同じ。
         .layer(CompressionLayer::new())

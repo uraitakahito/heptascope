@@ -1,8 +1,8 @@
-//! 外のデータソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧の道 `GET /api/sources` と、`GET /api/frame` の中継（入口は `rows.rs`）。
+//! 外のデータソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame` の中継（入口は `rows.rs`）。
 //!
 //! 外のデータソースは、受け渡しの frame（`hexascope/1`）をそのまま返す物。hexascope は、聞かれるたびにデータソースを `GET` し、返った本文を
 //! [`Frame::parse`] で確かめてから、字を変えずに画面に返す。行は覚えない（控えも cache も持たない）。覚えるのは、データソースごとに
-//! 最後に読めた frame の題（`source.title`）と、frame が述べた表の一覧（手がかりの `tables`）だけで、一覧の道 `/api/sources` の
+//! 最後に読めた frame の題（`source.title`）と、frame が述べた表の一覧（手がかりの `tables`）だけで、一覧のパス `/api/sources` の
 //! `title` と `tables` に出す（起こし直すと消える）。
 //!
 //! 頁を辿る: 答えに `next`（頁の印）があれば、同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、列ごとに継いで 1 つの frame
@@ -54,7 +54,7 @@ use crate::errors::{Text, reply};
 use crate::rows::{Params, Queue, Refusal, Turn, json, utc, window};
 use crate::{Config, SOURCE_MAX_WAITING};
 
-/// データソースの一覧の道の path。
+/// データソースの一覧のパス。
 pub(crate) const PATH: &str = "/api/sources";
 
 /// `GET /api/sources` の答え: `{"sources": [{"name": …, "kind": "external"}, …], "default": "<既定のデータソースの名>"}`。
@@ -414,7 +414,7 @@ impl Upstream {
         None
     }
 
-    /// 聞く道と引数（`<path>?from=…&to=…[&table=…][&next=…]`）。時刻は UTC のミリ秒にそろえた字。
+    /// 聞くパスと引数（`<path>?from=…&to=…[&table=…][&next=…]`）。時刻は UTC のミリ秒にそろえた字。
     fn target(
         &self,
         from: OffsetDateTime,
@@ -488,7 +488,7 @@ impl Upstream {
             ),
             Fault::Type(_) => bad_gateway(&Text::new("errors.source.type")),
             // 問いの中身を断る番号（400・413・414・422）は、届いたデータソースが問いを断った（長い期間を断るデータソースがある）。
-            // 状態の番号だけを渡す（字は出さない）。404・410（道が無い。設定の URL が古い）・401・403（守り）・429（混み）などは、
+            // 状態の番号だけを渡す（字は出さない）。404・410（パスが無い。設定の URL が古い）・401・403（守り）・429（混み）などは、
             // 短い期間では直らないので、聞けない（upstream）のまま。
             Fault::Status(status) if refuses_query(*status) => {
                 bad_gateway(&Text::new("errors.source.refused").with_n(u64::from(status.as_u16())))

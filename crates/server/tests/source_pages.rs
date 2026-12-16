@@ -17,7 +17,7 @@ use hexascope_core::frame::{Column, Frame};
 use serde_json::Value;
 use tower::ServiceExt;
 
-/// 偽のデータソースの道。
+/// 偽のデータソースのパス。
 const PATH: &str = "/frames/ci";
 
 /// 偽のデータソースの名。

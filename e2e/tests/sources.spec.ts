@@ -108,7 +108,7 @@ test('#source= が前の名なら、今の名で開き、URL も今の名に書�
   await expect(body(page)).toHaveAttribute('data-source', STUB.name);
   await expectCounts(page, STUB.counts);
   await expect.poll(() => new URL(page.url()).hash).toBe('#source=e2e');
-  // 前の名の道は、server では読み替えない（画面だけが読み替える）。
+  // 前の名のパスは、server では読み替えない（画面だけが読み替える）。
   expect((await request.get(`${WITH_SOURCES}/api/frame?source=e2e-old`)).status()).toBe(404);
   // 一度読めたデータソースは、一覧に frame の題を持つ。
   const after = await (await request.get(`${WITH_SOURCES}/api/sources`)).json();
