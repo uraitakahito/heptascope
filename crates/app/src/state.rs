@@ -1377,7 +1377,7 @@ pub fn read(status: u16, body: &[u8]) -> Result<Frame, Failure> {
     }
 }
 
-/// agent type の解説（roster の docs の `agents.json`）の、読みの状態。hexascope は解説を持たず、開いている間だけ持つ。
+/// agent type の解説（roster の docs の `agents.json`）の、読みの状態。hexascope は解説を表示中だけ受け取り、手元には残さない。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Docs {
     /// 設定が無い（`/api/config` の `agentDocs` が `null`）か、まだ読み始めていない。解説を出さない。

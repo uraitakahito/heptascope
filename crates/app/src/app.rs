@@ -443,7 +443,7 @@ pub struct App {
     sheet: Sheet,
     /// 上の帯の、名（hexascope）の後ろから「読み直す」までの幅（前の枚で量った物。狭い窓で名を落とすかを決める）。
     top_rest: f32,
-    /// agent type の解説（roster の docs から、開いている間だけ読む。hexascope は持たない）。
+    /// agent type の解説（roster の docs から表示中だけ受け取り、手元には残さない）。
     docs: Docs,
     /// 解説を読み始めたか（開いて初めの 1 度）。
     docs_asked: bool,
