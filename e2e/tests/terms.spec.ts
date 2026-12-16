@@ -1,6 +1,6 @@
 // 列の用語の項（term）。項の URL は、データソースの frame が列に書く（hexascope の設定ではない）。
-// 相手は、term を持つ見本（e2e/frame-stub.mjs の道 /records-configured）を読む hexascope（playwright.config.ts の 5 つ目）と、
-// term の無い見本（道 /records）を読む hexascope（baseURL）。
+// 相手は、term を持つ見本（e2e/frame-stub.mjs のパス /records-configured）を読む hexascope（playwright.config.ts の 5 つ目）と、
+// term の無い見本（パス /records）を読む hexascope（baseURL）。
 // 用語集の道具は起こさない（画面は link を開くだけで、先を読まない）。
 import { expect, test } from '@playwright/test';
 import { HEXASCOPE, WITH_DOCS, body, collectProblems, openReady } from './helpers';

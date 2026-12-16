@@ -60,7 +60,7 @@ impl Drop for Fake {
 }
 
 impl Fake {
-    /// この道で起こす。
+    /// このパスで起こす。
     pub async fn start(routes: Router) -> Self {
         let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
         let record = seen.clone();
@@ -128,7 +128,7 @@ pub fn json(status: StatusCode, body: &str) -> Response {
         .into_response()
 }
 
-/// つながない所を聞く先にした、データソース 1 つ（名 [`SPARE`]）の設定の字。データソースを読まない道の試験が使う。
+/// つながない所を聞く先にした、データソース 1 つ（名 [`SPARE`]）の設定の字。データソースを読まないパスの試験が使う。
 pub const SPARE: &str = "spare";
 
 /// 環境変数 `HEXASCOPE_SOURCES` の字から読んだ設定（ほかは既定）。
@@ -136,7 +136,7 @@ pub fn settings(sources: &str) -> Settings {
     Settings::read(|name| (name == "HEXASCOPE_SOURCES").then(|| sources.to_owned())).unwrap()
 }
 
-/// データソースを読まない道（守りの層・入口・`/healthz`）の試験の Router。聞く先は書くだけで、つながない。
+/// データソースを読まないパス（守りの層・入口・`/healthz`）の試験の Router。聞く先は書くだけで、つながない。
 pub fn app() -> Router {
     app_with(hexascope::Config::default())
 }
@@ -151,10 +151,10 @@ pub const MINIMAL: &str = include_str!("../../../../docs/src/protocol/example-mi
 /// [`MINIMAL`] の `source.name`。
 pub const NAME: &str = "ci-runs";
 
-/// [`echo`] の偽のデータソースの道。
+/// [`echo`] の偽のデータソースのパス。
 pub const FRAMES: &str = "/frames/ci";
 
-/// 問いの `from`・`to` を書き込んだ [`MINIMAL`] を、`delay` 待ってから返す偽のデータソース（道は [`FRAMES`]）。
+/// 問いの `from`・`to` を書き込んだ [`MINIMAL`] を、`delay` 待ってから返す偽のデータソース（パスは [`FRAMES`]）。
 pub async fn echo(delay: Duration) -> Fake {
     let routes = Router::new().route(
         FRAMES,
@@ -171,7 +171,7 @@ pub async fn echo(delay: Duration) -> Fake {
     Fake::start(routes).await
 }
 
-/// 偽のデータソース 1 つ（道 [`FRAMES`]）を、名 [`NAME`] で書いた `HEXASCOPE_SOURCES` の字。
+/// 偽のデータソース 1 つ（パス [`FRAMES`]）を、名 [`NAME`] で書いた `HEXASCOPE_SOURCES` の字。
 pub fn listed(fake: &Fake) -> String {
     format!("{NAME}={}{FRAMES}", fake.url())
 }

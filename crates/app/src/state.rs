@@ -1387,7 +1387,7 @@ pub enum Docs {
     Loading,
     /// 読めた表。
     Ready(AgentDocs),
-    /// 読めなかった（設定の道・docs の JSON のどちらか）。解説を出さない（図を見るのは妨げない）。
+    /// 読めなかった（設定のパス・docs の JSON のどちらか）。解説を出さない（図を見るのは妨げない）。
     Failed,
 }
 

@@ -18,7 +18,7 @@
 //! `?`・`#`・`;`・`,`・空白・利用者の名は受けない。ブラウザが読む URL と字のまま同じになるよう、host の大文字・書かなくてよい port
 //! （`https` の `:443`・`http` の `:80`）・path の `.`・`..`・空の段（`//`）も受けない（受けると、画面の比べと CSP が黙って合わない）。
 //! データソースの聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。`http://<host>:<port>` に、
-//! 道（英数字と `/`・`-`・`_`・`.`・`~`。段に `.`・`..`・空（`//`）は置かない）を付けてよい形だけを受ける。
+//! パス（英数字と `/`・`-`・`_`・`.`・`~`。段に `.`・`..`・空（`//`）は置かない）を付けてよい形だけを受ける。
 //! 送る `Host` は、書かなければ聞く先の `<host>:<port>`。`Host` で名を確かめる先には、`HEXASCOPE_SOURCE_HOSTS` で、
 //! その先が受ける字（例 `127.0.0.1`）を書く。
 
@@ -47,7 +47,7 @@ pub struct Source {
     pub name: String,
     /// つなぐ先（`<host>:<port>`）。
     pub authority: String,
-    /// 聞く道（`/` で始まる。書かなければ `/`）。
+    /// 聞くパス（`/` で始まる。書かなければ `/`）。
     pub path: String,
     /// 送る `Host` の字（`HEXASCOPE_SOURCE_HOSTS`。書かなければ [`Source::authority`] と同じ）。
     pub host: String,
@@ -268,7 +268,7 @@ fn host_or_host_port(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
 }
 
-/// データソースの聞く先 `http://<host>:<port>[/<path>]` を、つなぐ先（`<host>:<port>`）と道（無ければ `/`）に分ける。
+/// データソースの聞く先 `http://<host>:<port>[/<path>]` を、つなぐ先（`<host>:<port>`）とパス（無ければ `/`）に分ける。
 /// host と port は [`host_port`] の決まり。path は英数字と `/`・`-`・`_`・`.`・`~` だけ（`?`・`#`・`%`・空白は受けない）で、
 /// 段に `.`・`..`・空（`//`）が無い。
 /// 利用者の名（`user@`）は host の字に入らないので、受けない。
@@ -281,7 +281,7 @@ fn parse_source_url(url: &str) -> Option<(String, String)> {
     let chars_ok = path
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~'));
-    // 段に `.`・`..`・空（`//`）を置かない（解説の JSON の URL と同じ決まり）。`/` だけの道と、後ろの `/` 1 つは受ける。
+    // 段に `.`・`..`・空（`//`）を置かない（解説の JSON の URL と同じ決まり）。`/` だけのパスと、後ろの `/` 1 つは受ける。
     let inner = &path[1..];
     let inner = inner.strip_suffix('/').unwrap_or(inner);
     let segments_ok = path == "/"

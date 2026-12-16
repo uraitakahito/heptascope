@@ -178,7 +178,7 @@ async fn api_frame_だけは長い時間切れ_ほかの道は今の時間切れ
     // データソースを読む全体の期限は、自分の時間切れより短い。
     assert!(hexascope::SOURCE_BUDGET < hexascope::ROWS_TIMEOUT);
 
-    // 短くした値で見る: ほかの道は 200 ms、/api/frame は 5 秒。データソースは、どの問いにも 600 ms かかる。
+    // 短くした値で見る: ほかのパスは 200 ms、/api/frame は 5 秒。データソースは、どの問いにも 600 ms かかる。
     let fake = echo(Duration::from_millis(600)).await;
     let app = self::app(
         &fake,
@@ -189,12 +189,12 @@ async fn api_frame_だけは長い時間切れ_ほかの道は今の時間切れ
         },
     );
     let day = frame(DAY.0, DAY.1);
-    // /api/frame は、ほかの道の時間切れ（200 ms）を超えても切れない。
+    // /api/frame は、ほかのパスの時間切れ（200 ms）を超えても切れない。
     let started = Instant::now();
     let got = ok(&app, &day).await;
     assert!(started.elapsed() >= Duration::from_millis(600));
     assert_eq!(got.rows(), 2);
-    // ほかの道（/healthz・無い道。前の /api/rows も無い道）は、200 ms で切れる。
+    // ほかのパス（/healthz・無いパス。前の /api/rows も無いパス）は、200 ms で切れる。
     for path in ["/healthz", "/no/such", "/api/frame/x", "/api/rows"] {
         let request = Request::get(path)
             .header(header::HOST, "127.0.0.1:8804")

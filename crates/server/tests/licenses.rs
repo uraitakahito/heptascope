@@ -2,7 +2,7 @@
 //! - 決めた名だけを、folder（image では `/licenses`）から読んで返す。ほかの名・path の形の名は 404。
 //! - file が無い時（image の外）も 404。
 //! - text は `text/plain`、Rust の std の HTML は `text/html` で、画面より狭い CSP を付ける。
-//! - 守りの層（Host の確かめ・nosniff）は、この道にも効く。
+//! - 守りの層（Host の確かめ・nosniff）は、このパスにも効く。
 // 試験の folder を、同期の道具で作って片付ける（clippy.toml の頭のとおり、試験の file の頭で断りを外す）。
 #![allow(clippy::disallowed_methods)]
 

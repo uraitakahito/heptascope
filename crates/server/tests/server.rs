@@ -1,5 +1,5 @@
 //! 受け入れの試験: 本物の binary（hexascope-server）を空いた port で起こし、生の HTTP/1.1 で叩く。
-//! データソースを読む道（`/api/frame`）の中身は、偽のデータソースを process の中に立てる道筋の試験（`frame.rs`・`sources.rs`・
+//! データソースを読むパス（`/api/frame`）の中身は、偽のデータソースを process の中に立てる道筋の試験（`frame.rs`・`sources.rs`・
 //! `source_pages.rs`）で見る。ここで見るのは、起きる・起きないと、起きた時の行と、記録の行。
 // 試験の道具は同期で書く（async の中ではないので、糸を塞いでも困らない）。
 #![allow(clippy::disallowed_methods)]
@@ -237,7 +237,7 @@ fn ctrl_c_の合図でも_自分から終わる() {
 #[test]
 fn 守りが断った要求を_記録に残す() {
     let server = Server::start();
-    // 守りが断った要求は、訳と Host と道を 1 行に残す。
+    // 守りが断った要求は、訳と Host とパスを 1 行に残す。
     let (status, _) = server.get("/x/y", "evil.example");
     assert_eq!(status, 403);
     let line = server.logged(&["refused", "evil.example"]);

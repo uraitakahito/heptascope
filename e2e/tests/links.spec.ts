@@ -1,7 +1,7 @@
 // 値からの link（列の links）。link の型は、データソースの frame が課題の列（key）に書く（hexascope の設定ではない）。
 // 画面は選んだ点の右の盤に、点の値を埋めた link を出す（data-links）。名の無い印「（無し）」の点には出さない。
-// 相手は、links を持つ見本（e2e/frame-stub.mjs の道 /records-configured）を読む hexascope（playwright.config.ts の 5 つ目）と、
-// links の無い見本（道 /records）を読む hexascope（baseURL）。
+// 相手は、links を持つ見本（e2e/frame-stub.mjs のパス /records-configured）を読む hexascope（playwright.config.ts の 5 つ目）と、
+// links の無い見本（パス /records）を読む hexascope（baseURL）。
 // 行き先（tracker.example）は起こさない（画面は link を開くだけで、先を読まない）。点は、絞りの字でセッションを選び分けてから、
 // 空間のいちばん手前の点（data-probe）を押して選ぶ（見本のセッションは e2e/frame-stub.mjs）。
 import { expect, test, type Page } from '@playwright/test';

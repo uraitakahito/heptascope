@@ -1,5 +1,5 @@
 # hexascope の image。build の段で、画面（WebAssembly）と、それを埋め込んだ静的な binary と、許しの文の一覧を作り、
-# 動かす段は空の image に binary 1 つと /licenses（配る時に添える許しの文。画面の分は server が /licenses/ の道でも返す）だけを置く。
+# 動かす段は空の image に binary 1 つと /licenses（配る時に添える許しの文。画面の分は server が /licenses/ のパスでも返す）だけを置く。
 # server は crates/server（package hexascope・binary hexascope-server）。image の中の path は /hexascope-server。
 # data は持たない（volume も付けない）。
 # build の段の Rust の版は rust-toolchain.toml と合わせる（合わないと、build の中で別の版を取りに行く）。

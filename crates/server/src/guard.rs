@@ -1,13 +1,13 @@
-//! 守りの層。どの道（入口・/healthz・/api/frame・/api/config・/licenses/・無い道）の前にも、外から順に掛ける（[`crate::app_with`]）:
+//! 守りの層。どのパス（入口・/healthz・/api/frame・/api/config・/licenses/・無いパス）の前にも、外から順に掛ける（[`crate::app_with`]）:
 //!
 //! 1. [`stamp`]: どの答えにも型の推し量りを止める header などを付ける（断った答えにも付く）。
 //! 2. [`guard`]: `Host`・`Origin`・method で断る。`HEAD` は `GET` と同じに答え、本文を捨てる。
-//! 3. [`timeout`]: 答えの頭までに時間がかかりすぎれば 503。長さは道ごとに決められる（[`Timeouts`]）。
+//! 3. [`timeout`]: 答えの頭までに時間がかかりすぎれば 503。長さはパスごとに決められる（[`Timeouts`]）。
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
 //! castlist・pagetray・callboard の守りと同じ決まり（hexascope も browser に画面を出す所なので、同じ守りを自分の入口に持つ）。
-//! 違いは 2 つ: hexascope は書く道を持たないので、`GET`・`HEAD` のほかの method は、道に届く前に断る。
-//! 時間切れの長さは、道ごとに決める（データソースの頁を辿る `/api/frame` だけ長い）。
+//! 違いは 2 つ: hexascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
+//! 時間切れの長さは、パスごとに決める（データソースの頁を辿る `/api/frame` だけ長い）。
 //! 断る答えは [`reply`] の形。[`guard`] が断った要求は、記録に 1 行残す（問い合わせごとの行は出さない。
 //! hexascope は volume を持たず、記録は stdout だけなので）。
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use crate::errors::{Text, reply};
 /// host（hexascope を動かす環境）の中からの、読む要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
 /// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば 403（browser の中のページからは書かせない）。
-/// - `GET`・`HEAD` のほかの要求は、`Origin` が無くても 405（書く道は無い。本文も読まない）。
+/// - `GET`・`HEAD` のほかの要求は、`Origin` が無くても 405（書くパスは無い。本文も読まない）。
 ///
 /// `HEAD` は `GET` にして通し、答えの本文を捨てる（状態と header は `GET` と同じ。縮めて流す答えでも）。
 pub async fn guard(mut request: Request, next: Next) -> Response {
@@ -107,7 +107,7 @@ impl http_body::Body for Unsized {
     }
 }
 
-/// 断った要求を、記録に 1 行残す（訳・method・道・`Host`・`Origin`）。問い合わせごとの行は出さないので、
+/// 断った要求を、記録に 1 行残す（訳・method・パス・`Host`・`Origin`）。問い合わせごとの行は出さないので、
 /// 「画面が 403 になる」時に訳を引けるのは、この行だけ。
 fn refused(reason: &str, request: &Request) {
     let header = |name| {
@@ -127,7 +127,7 @@ fn refused(reason: &str, request: &Request) {
     );
 }
 
-/// 道ごとの時間切れ。名指した道（path がちょうど同じ物）のほかは、どれも既定の長さ（無い道も）。
+/// パスごとの時間切れ。名指したパス（path がちょうど同じ物）のほかは、どれも既定の長さ（無いパスも）。
 #[derive(Clone, Debug)]
 pub struct Timeouts {
     default: Duration,
@@ -135,7 +135,7 @@ pub struct Timeouts {
 }
 
 impl Timeouts {
-    /// どの道も `default`。
+    /// どのパスも `default`。
     pub fn new(default: Duration) -> Self {
         Self {
             default,
@@ -143,7 +143,7 @@ impl Timeouts {
         }
     }
 
-    /// `path` の道だけ、`limit` にする。
+    /// `path` だけ、`limit` にする。
     pub fn path(mut self, path: &'static str, limit: Duration) -> Self {
         self.paths = self.paths.iter().copied().chain([(path, limit)]).collect();
         self
@@ -157,7 +157,7 @@ impl Timeouts {
     }
 }
 
-/// その道の長さ（[`Timeouts`]）の内に答えの頭を返せなければ、503 で返す（待っている物は捨てる）。
+/// そのパスの長さ（[`Timeouts`]）の内に答えの頭を返せなければ、503 で返す（待っている物は捨てる）。
 pub async fn timeout(State(limits): State<Timeouts>, request: Request, next: Next) -> Response {
     let limit = limits.of(request.uri().path());
     match tokio::time::timeout(limit, next.run(request)).await {
@@ -221,7 +221,7 @@ pub async fn stamp(State(csp): State<Arc<HeaderValue>>, request: Request, next: 
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
-    // 道が自分の CSP を付けた答え（`/licenses/` が返す、外から来た HTML。より狭い）は、そのままにする。
+    // パスが自分の CSP を付けた答え（`/licenses/` が返す、外から来た HTML。より狭い）は、そのままにする。
     if html && !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
         headers.insert(header::CONTENT_SECURITY_POLICY, (*csp).clone());
     }

@@ -1,4 +1,4 @@
-//! データソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧の道 `GET /api/sources` と、`GET /api/frame?source=<名>` の中継。
+//! データソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame?source=<名>` の中継。
 //! 偽のデータソース（frame をそのまま返す server）を process の中に立て、hexascope の Router を直に呼び、答えと、偽のデータソースが受けた要求
 //! （`fake.seen()`）の両方を見る。`source` の無い問い（既定のデータソース）と、問いの形の確かめは `frame.rs` で見る。
 mod common;
@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 /// いちばん小さい frame（本の「データソースを作る」の例）。改行と字下げも、そのまま画面に返るかを見る。
 const MINIMAL: &str = include_str!("../../../docs/src/protocol/example-minimal.json");
 
-/// 偽のデータソースの道。
+/// 偽のデータソースのパス。
 const PATH: &str = "/frames/ci";
 
 /// 偽のデータソースの名（[`MINIMAL`] の `source.name` と同じ）。
@@ -52,7 +52,7 @@ fn read(pairs: &[(&str, &str)]) -> Settings {
     .unwrap()
 }
 
-/// この答えを返す偽のデータソース（道は [`PATH`]）。
+/// この答えを返す偽のデータソース（パスは [`PATH`]）。
 async fn source(reply: fn() -> Response) -> Fake {
     Fake::start(Router::new().route(PATH, route(move || async move { reply() }))).await
 }
@@ -283,7 +283,7 @@ async fn 一覧は_前の名の設定があれば_前の名から今の名への
             "aliases": {"castlist-cache": "request-intervals"},
         })
     );
-    // 前の名は一覧の道の字だけで、中継は今の名だけを受ける（前の名を読み替えるのは画面）。
+    // 前の名は一覧のパスの字だけで、中継は今の名だけを受ける（前の名を読み替えるのは画面）。
     let (status, _, body) = send(
         &hexascope::app_with(&settings, Config::default()),
         get(&frame("castlist-cache")),
@@ -746,7 +746,7 @@ async fn データソースの答えが_frame_として読めない_版が違う
                 .into_response()
         }),
         ("204", || StatusCode::NO_CONTENT.into_response()),
-        // 道が無い・守り・混みの 4xx は、短い期間では直らないので、断った訳を付けない。
+        // パスが無い・守り・混みの 4xx は、短い期間では直らないので、断った訳を付けない。
         ("404", || json(StatusCode::NOT_FOUND, MINIMAL)),
         ("403", || StatusCode::FORBIDDEN.into_response()),
         ("429", || StatusCode::TOO_MANY_REQUESTS.into_response()),
