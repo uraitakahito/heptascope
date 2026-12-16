@@ -1,4 +1,4 @@
-# 多次元のデータを見て探る画面と、それを配るサーバー（hexascope-server）。server は crates/server、
+# 多次元のデータの可視化ツールの画面と、それを配るサーバー（hexascope-server）。server は crates/server、
 # 画面（egui。WebAssembly にして server が配る）は crates/app、答えの形と純な計算（server と画面の両方が使う）は crates/core。
 # データは、設定に書いたデータソース（frame を返す HTTP の口）から読む。
 [workspace]
