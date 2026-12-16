@@ -3,7 +3,7 @@
 hexascope は、どのデータソースの行でも、同じ形で受け取って描く。この頁は、その形（以下「frame」）と、データソースに聞くパスの決まりを定める。データソースを作る人向けの手引きは [データソースを作る](sources.md)。
 
 > [!IMPORTANT]
-> **hexascope はデータを持たない**（[概要](index.md) の頭の決まり）。値と、その意味（項目の名・単位・まとめ方）と、見せ方の手がかりは、データソース（持ち主）が frame に書いて渡す。hexascope は、開いている間だけ読んで描き、覚えない。
+> **hexascope はデータを持たない**（[概要](index.md) の頭の決まり）。値と、その意味（項目の名・単位・まとめ方）と、見せ方の手がかりは、データソース（持ち主）が frame に書いて渡す。hexascope は、表示中だけ受け取って描き、手元には残さない。
 
 - 版: `hexascope/1`（frame の `protocol` の欄）。決まりの変え方は、下の「版」。
 - 形を機械で確かめる JSON Schema: [`protocol/hexascope-1.schema.json`](protocol/hexascope-1.schema.json)。
