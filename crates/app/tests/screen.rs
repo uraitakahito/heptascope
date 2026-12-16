@@ -231,6 +231,8 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては既定(
             y: "cost".to_owned(),
             color: "model".to_owned(),
             size: "outputTokens".to_owned(),
+            shape: String::new(),
+            shape_steps: String::new(),
             z: "".to_owned(),
             x_scale: "",
             // 列をまだ知らないので、刻み方は出さない（初めの答えが届いてから）。
@@ -386,6 +388,8 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             y: "cost".to_owned(),
             color: "model".to_owned(),
             size: "outputTokens".to_owned(),
+            shape: String::new(),
+            shape_steps: String::new(),
             z: "".to_owned(),
             x_scale: "",
             y_scale: "log",
@@ -990,6 +994,7 @@ fn 空間には_z_軸の選びが在り_既定の割り当ては_モデルと役
             z: "outputTokens".into(),
             color: "cost".into(),
             size: "apiRequestCount".into(),
+            shape: None,
             spacing: Spacings::default(),
             align: Aligns::default(),
         }
@@ -1062,6 +1067,8 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             y: "role".to_owned(),
             color: "cost".to_owned(),
             size: "apiRequestCount".to_owned(),
+            shape: String::new(),
+            shape_steps: String::new(),
             z: "outputTokens".to_owned(),
             x_scale: "",
             y_scale: "",
@@ -1531,6 +1538,9 @@ fn 空間でも_行が_0_の時はその旨の字_知らせの帯も出す() {
     assert!(shown(&harness, "X: モデル"));
 }
 
+/// 描き手が受けた点の、形の番号（形を選んでいなければ無い）・半径・絵が入る円の半径。
+type Solids = (Option<Vec<u8>>, Vec<f32>, Vec<f32>);
+
 /// 描き手が受けた 1 枚。
 #[derive(Clone, Debug)]
 struct Drawn {
@@ -1539,11 +1549,13 @@ struct Drawn {
     distance: f32,
     /// 点を受けた枚だけ、その点の位置。
     fresh: Option<Vec<[f32; 3]>>,
+    /// 点を受けた枚だけ、その点の形と大きさ。
+    solid: Option<Solids>,
 }
 
-/// 受けた枚を控えるだけの描き手（GPU の描き手の代わり。点は描かない）。
+/// 受けた枚と、手放すように言われた回数を控えるだけの描き手（GPU の描き手の代わり。点は描かない）。
 #[derive(Clone, Debug, Default)]
-struct Recorder(Arc<Mutex<Vec<Drawn>>>);
+struct Recorder(Arc<Mutex<Vec<Drawn>>>, Arc<Mutex<usize>>);
 
 impl Renderer for Recorder {
     fn draw(&mut self, _painter: &egui::Painter, scene: Scene<'_>) {
@@ -1552,7 +1564,14 @@ impl Renderer for Recorder {
             matrix: scene.matrix,
             distance: scene.distance,
             fresh: scene.fresh.map(|dots| dots.at.clone()),
+            solid: scene
+                .fresh
+                .map(|dots| (dots.form.clone(), dots.radius.clone(), dots.reach.clone())),
         });
+    }
+
+    fn release(&mut self) {
+        *self.1.lock().unwrap() += 1;
     }
 }
 
@@ -5699,4 +5718,346 @@ fn 収まる窓では_左の盤は動かない() {
     let before = size_title(&harness);
     scroll_side(&mut harness);
     assert_eq!(size_title(&harness), before);
+}
+
+// ---- 形 ----
+
+const SHAPE: &str = "形";
+const NO_SHAPE: &str = "（なし）";
+const SHAPE_ONLY_SPACE: &str = "形は空間（3D）だけで使えます";
+/// 見本の点は、出力トークンの小さい順に 1・3・0・2（800・900・1,500・4,000）。4 つの段に 1 つずつ入る。
+const SHAPED: &str = "#view=space&shape=outputTokens";
+
+/// 形の欄と、段ごとの点の数の字（`data-shape`・`data-shape-steps`）。
+fn shape(harness: &Harness<'_, App>) -> (String, String) {
+    let status = harness.state().status();
+    (status.shape, status.shape_steps)
+}
+
+/// 今の期間を読み直し、`next` を渡す。
+fn reload(harness: &mut Harness<'_, App>, next: &Frame) {
+    press(harness, RELOAD);
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    harness.state_mut().loaded(next);
+    harness.run();
+}
+
+#[test]
+fn 形を選ぶと_段ごとの値の幅と点の数を凡例に出し_なしに戻すと消える() {
+    let mut harness = space(answer(sample()));
+    assert_eq!(shape(&harness), (String::new(), String::new()));
+    let title = "形: 出力トークン";
+    assert!(!shown(&harness, title));
+    choose(&mut harness, SHAPE, "出力トークン");
+    assert_eq!(
+        shape(&harness),
+        ("outputTokens".to_owned(), "1,1,1,1".to_owned())
+    );
+    for text in [title, "800", "900", "1,500", "4,000"] {
+        assert!(shown(&harness, text), "凡例の「{text}」");
+    }
+    // 凡例の並びは、形・色・大きさ。
+    let top = |label: &str| harness.get_by_label_contains(label).rect().top();
+    assert!(top(title) < top("色: "));
+    assert!(top("色: ") < top("大きさ: "));
+    choose(&mut harness, SHAPE, NO_SHAPE);
+    assert!(!shown(&harness, title));
+    assert_eq!(shape(&harness), (String::new(), String::new()));
+}
+
+#[test]
+fn 形の選びには_数の列だけが出る() {
+    let mut harness = space(answer(sample()));
+    harness.get_by_role_and_label(Role::ComboBox, SHAPE).click();
+    harness.run();
+    // 開いた一覧の外にも同じ字の部品が在るので、数で見る（一覧に在れば 1 つ増える）。
+    let count = |harness: &Harness<'_, App>, label: &str| harness.query_all_by_label(label).count();
+    let open = ["最大の total input tokens", "モデル", "時刻"].map(|label| count(&harness, label));
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    let shut = ["最大の total input tokens", "モデル", "時刻"].map(|label| count(&harness, label));
+    assert_eq!(open[0], shut[0] + 1, "数の列は出る");
+    assert_eq!(open[1..], shut[1..], "名の列と時刻の列は出ない");
+}
+
+#[test]
+fn 形だけを替えても_目と選んだ点は保ち_空間の欄も替えると目は既定に戻る() {
+    let mut harness = space(answer(sample()));
+    let eye = turned(&mut harness);
+    let at = spot(&harness, 2);
+    click_at(&mut harness, at);
+    for item in ["出力トークン", "金額 (USD)", NO_SHAPE, "出力トークン"] {
+        // 右の盤（選んだ点の中身）にも同じ字が在るので、一覧の項目（押せる部品）を名指す。
+        harness.get_by_role_and_label(Role::ComboBox, SHAPE).click();
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::Button, item)
+            .scroll_to_me();
+        harness.run();
+        harness.get_by_role_and_label(Role::Button, item).click();
+        harness.run();
+        assert_eq!(harness.state().eye(), eye, "{item}");
+        assert_eq!(harness.state().status().selected, KEY_2, "{item}");
+        assert_eq!(spot(&harness, 2), at, "{item}");
+    }
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    choose(&mut harness, "Z 軸", "最大の total input tokens");
+    assert_eq!(harness.state().eye(), Eye::default());
+    assert_eq!(shape(&harness).1, "1,1,1,1", "形は残る");
+}
+
+#[test]
+fn 形の段は_絞りと時の窓では替わらず_読み直しと期間の替わりで決め直す() {
+    let mut harness = started(&format!("{SHAPED}&window={NOV_28}"));
+    assert_eq!(harness.state().status().inside, 2);
+    assert_eq!(shape(&harness).1, "1,1,1,1");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().inside, 4, "窓を外した");
+    type_filter(&mut harness, "haiku");
+    assert_eq!(harness.state().status().listed, 1, "絞った");
+    assert_eq!(shape(&harness).1, "1,1,1,1");
+    // 点が 1 つ（出力 70）増えた答え: 70・800・900・1,500 と 4,000。
+    reload(&mut harness, &with_new_row_first());
+    assert_eq!(shape(&harness).1, "1,1,1,2");
+    assert!(shown(&harness, "1,500 〜 4,000"));
+    press(&mut harness, "7 日");
+    assert!(harness.state_mut().poll(NOW + 2000).is_some());
+    harness.state_mut().loaded(&without_row(3));
+    harness.run();
+    assert_eq!(shape(&harness).1, "1,1,1");
+}
+
+#[test]
+fn 散布図では_形の欄は押せず訳を出し_選びは覚えている() {
+    let mut harness = started(SHAPED);
+    let disabled = |harness: &Harness<'_, App>| {
+        harness
+            .get_by_role_and_label(Role::ComboBox, SHAPE)
+            .accesskit_node()
+            .is_disabled()
+    };
+    assert_eq!(
+        (disabled(&harness), shown(&harness, SHAPE_ONLY_SPACE)),
+        (false, false)
+    );
+    press(&mut harness, "散布図");
+    assert_eq!(
+        (disabled(&harness), shown(&harness, SHAPE_ONLY_SPACE)),
+        (true, true)
+    );
+    assert!(!shown(&harness, "形: 出力トークン"), "凡例は出さない");
+    assert_eq!(shape(&harness), (String::new(), String::new()));
+    // 選びは URL にも残る。
+    assert_eq!(url(&harness), "#shape=outputTokens");
+    press(&mut harness, "空間");
+    assert_eq!(shape(&harness).1, "1,1,1,1");
+    assert!(shown(&harness, "形: 出力トークン"));
+}
+
+#[test]
+fn 並べた時は_散布図を触っても空間の形は残り_凡例と欄だけが散布図の物になる() {
+    let mut harness = started("#shape=outputTokens");
+    split_side_by_side(&mut harness);
+    assert!(shown(&harness, "形: 出力トークン"));
+    let scatter = axis_node(&harness, "横: 時刻").rect().center_top() - vec2(0.0, 60.0);
+    click_at(&mut harness, scatter);
+    assert_eq!(harness.state().screen(), Screen::Scatter);
+    assert!(shown(&harness, SHAPE_ONLY_SPACE));
+    assert!(!shown(&harness, "形: 出力トークン"));
+    assert_eq!(shape(&harness).1, "1,1,1,1", "空間は見えている");
+}
+
+#[test]
+fn 値の無い点は段に数えず_凡例の終わりに輪の行を出し_色を見る印には使わない() {
+    let hash = "#view=space&x=host&y=host&z=bytes&color=host&size=bytes&shape=latency";
+    let frame = hosts().replace("[12.0,30.0,7.5]", "[null,30.0,null]");
+    assert_ne!(frame, hosts());
+    let harness = framed(hash, &frame, Lang::Ja);
+    assert_eq!(shape(&harness), ("latency".to_owned(), "1/2".to_owned()));
+    assert!(shown(&harness, "値の無い点"));
+    let at = spot(&harness, 1);
+    assert_eq!(
+        // 時刻の列の無い frame の点は、窓の外の側の印に出る。
+        harness.state().status().probe_outside,
+        format!("{:.1},{:.1}", at.x, at.y),
+        "値の在る、ただ 1 つの点"
+    );
+    // 値の無い点が無ければ、輪の行は出さない。
+    let harness = framed(hash, &hosts(), Lang::Ja);
+    assert_eq!(shape(&harness).1, "1,1,1");
+    assert!(!shown(&harness, "値の無い点"));
+}
+
+#[test]
+fn 読み直した答えに形の列が無ければ_形を外し_目は保つ() {
+    let hash = "#view=space&x=host&y=host&z=latency&color=host&size=latency&shape=spend";
+    let mut harness = framed(hash, &hosts(), Lang::Ja);
+    assert_eq!(shape(&harness).0, "spend");
+    let eye = turned(&mut harness);
+    let next = hosts().replace("\"spend\"", "\"spent\"");
+    reload(&mut harness, &Frame::parse(&next).unwrap());
+    assert_eq!(shape(&harness), (String::new(), String::new()));
+    assert_eq!(harness.state().eye(), eye);
+}
+
+/// 点 `i` の右下へ、写した所から `away`（画面の点の単位）だけ離れた所。
+fn beside(harness: &Harness<'_, App>, i: usize, away: f32) -> Pos2 {
+    spot(harness, i) + vec2(away, away) / std::f32::consts::SQRT_2
+}
+
+#[test]
+fn 形を選ぶと_立体の角まで押して選べ_その外と_時の窓の外と_絞りで隠した点は選べない() {
+    // 点 1 は、いちばん小さい点で、四面体（半径 4 の 1.54 倍まで角が届く）。遊びは 4 画素。
+    let mut harness = started(SHAPED);
+    let scale = harness.state().eye().apparent(1.0, depth(&harness, 1));
+    let (solid, round) = (4.0 * 1.54 * scale + 4.0, 2.5 * scale + 4.0);
+    let press_at = |harness: &mut Harness<'_, App>, away: f32| {
+        harness.key_press(egui::Key::Escape);
+        harness.run();
+        let at = beside(harness, 1, away);
+        click_at(harness, at);
+        harness.state().status().selected
+    };
+    assert_eq!(press_at(&mut harness, solid - 0.5), KEY_1, "角の近く");
+    assert_eq!(press_at(&mut harness, solid + 1.0), "", "角と遊びの外");
+    // 丸の時は、同じ所は外。
+    choose(&mut harness, SHAPE, NO_SHAPE);
+    assert!(solid - 0.5 > round);
+    assert_eq!(press_at(&mut harness, solid - 0.5), "", "丸の外");
+
+    // 時の窓の外の点 0 と、絞りで隠した点 0。
+    let mut harness = started(&format!("{SHAPED}&window={NOV_28}"));
+    let at = spot(&harness, 0);
+    click_at(&mut harness, at);
+    assert_eq!(harness.state().status().selected, "", "窓の外");
+    let mut harness = started(&format!("{SHAPED}&filter=haiku"));
+    let at = spot(&harness, 0);
+    click_at(&mut harness, at);
+    assert_eq!(harness.state().status().selected, "", "絞りで隠した");
+}
+
+/// [`jobs`] の初めの 2 点を、空間の同じ所に同じ大きさで重ねた画面（名と時刻の軸は使わない。形は `minutes`。初めの点の値は `first`）。
+fn stacked(first: Value) -> Harness<'static, App> {
+    let mut frame: Value = serde_json::from_str(&jobs(json!(null))).unwrap();
+    let values = &mut frame["values"];
+    values[3] = json!([first, 40.0, 12.0]);
+    values[4] = json!([2.0, 2.0, 0.1]);
+    values[5] = json!([1, 1, 0]);
+    let hash = "#view=space&x=retries&y=spend&z=retries&color=lane&size=spend&shape=minutes";
+    let harness = framed(hash, &frame.to_string(), Lang::Ja);
+    assert_eq!(spot(&harness, 0), spot(&harness, 1), "重なる");
+    harness
+}
+
+/// `at` を押して選ばれる点の鍵（前の選びは外しておく）。
+fn pressed_at(harness: &mut Harness<'_, App>, at: Pos2) -> String {
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    click_at(harness, at);
+    harness.state().status().selected
+}
+
+#[test]
+fn 輪の穴を押すと_穴に見えている点を選び_輪を押すと輪を選ぶ() {
+    let mut harness = stacked(json!(null));
+    assert_eq!(shape(&harness).1, "1,1/1");
+    let center = spot(&harness, 0);
+    assert_eq!(pressed_at(&mut harness, center), JOBS[1], "穴");
+    // 輪の帯のどこかは、初めの点（同じ深さなら先の点）。
+    let picked: Vec<String> = (1..20)
+        .map(|k| pressed_at(&mut harness, center + vec2(k as f32, 0.0)))
+        .collect();
+    assert!(picked.iter().any(|key| key == JOBS[0]), "{picked:?}");
+}
+
+#[test]
+fn 四面体の角の脇を押すと_そこに見えている奥の点を選ぶ() {
+    let mut harness = stacked(json!(5.0));
+    assert_eq!(shape(&harness).1, "1,1,1");
+    let center = spot(&harness, 0);
+    assert_eq!(pressed_at(&mut harness, center), JOBS[0], "四面体の真ん中");
+    // 中心から同じ長さ（半径 15.5 の少し内）の所を 1 周すると、四面体の上と、四面体の脇に見えている点の上が在る。
+    let away = 14.0 * harness.state().eye().apparent(1.0, depth(&harness, 0));
+    let picked: Vec<String> = (0..16)
+        .map(|k| {
+            let turn = egui::Vec2::angled(std::f32::consts::TAU * k as f32 / 16.0);
+            pressed_at(&mut harness, center + turn * away)
+        })
+        .collect();
+    for key in [JOBS[0], JOBS[1]] {
+        assert!(picked.iter().any(|picked| picked == key), "{picked:?}");
+    }
+}
+
+#[test]
+fn 描き手には_形を選んだ時だけ段の番号と角まで入る半径を渡し_空間が見えなくなったら手放させる() {
+    let recorder = Recorder::default();
+    let mut harness = handed(&recorder);
+    let solid = || {
+        let drawn = recorder.0.lock().unwrap();
+        drawn.iter().rev().find_map(|d| d.solid.clone()).unwrap()
+    };
+    let (form, radius, reach) = solid();
+    assert_eq!(form, None);
+    assert_eq!(radius, reach, "丸は、円のまま");
+    recorder.take();
+    choose(&mut harness, SHAPE, "出力トークン");
+    let (form, solid_radius, reach) = solid();
+    assert_eq!(form, Some(vec![2, 0, 3, 1]));
+    assert!(reach.iter().zip(&solid_radius).all(|(a, b)| a > b));
+    // いちばん小さい点だけが大きくなり、いちばん大きい点は替わらない。
+    assert_eq!((radius[1], solid_radius[1]), (2.5, 4.0));
+    assert_eq!(radius[2], solid_radius[2]);
+    assert_eq!(recorder.take().1, vec![4], "点を送るのは、替えた時の 1 度");
+    choose(&mut harness, SHAPE, NO_SHAPE);
+    assert_eq!(solid().0, None, "外すと丸に戻る");
+    assert_eq!(*recorder.1.lock().unwrap(), 0, "見えている間は手放さない");
+    press(&mut harness, "散布図");
+    assert!(*recorder.1.lock().unwrap() > 0);
+    // 空間のまま、行の無い答えに替わった時も手放し、行が戻れば点を送り直す。
+    press(&mut harness, "空間");
+    recorder.take();
+    *recorder.1.lock().unwrap() = 0;
+    reload(&mut harness, &empty());
+    assert!(*recorder.1.lock().unwrap() > 0, "行が無い");
+    reload(&mut harness, &answer(sample()));
+    assert_eq!(recorder.take().1, vec![4], "行が戻った");
+}
+
+#[test]
+fn url_の_shape_で開き_選ぶと書き_選ばなければ書かない() {
+    let mut harness = started(SHAPED);
+    assert_eq!(url(&harness), SHAPED);
+    assert_eq!(harness.state().url_base(), Some(SHAPED));
+    choose(&mut harness, SHAPE, NO_SHAPE);
+    assert_eq!(url(&harness), "#view=space");
+    choose(&mut harness, SHAPE, "金額 (USD)");
+    assert_eq!(url(&harness), "#view=space&shape=cost");
+    // 無い列と名の列は読み飛ばす。前の版の列の名は、今の名に直す。
+    for hash in ["#view=space&shape=nothing", "#view=space&shape=model"] {
+        let harness = started(hash);
+        assert_eq!(shape(&harness).0, "", "{hash}");
+        assert_eq!(url(&harness), "#view=space", "{hash}");
+    }
+    let harness = started("#view=space&shape=turns");
+    assert_eq!(url(&harness), "#view=space&shape=apiRequestCount");
+    assert_eq!(harness.state().url_base(), None, "すぐ書き替える");
+    // リクエスト数は 4・2・6・2。同じ値の点は、同じ段。
+    assert_eq!(shape(&harness).1, "2,1,1");
+}
+
+#[test]
+fn 形を選んだ低い窓でも_左の盤を巻いて_下の凡例まで読める() {
+    let mut harness = started(SHAPED);
+    harness.set_size(vec2(1280.0, 480.0));
+    harness.run();
+    assert!(size_title(&harness).top() > 480.0, "初めは窓の下に隠れる");
+    scroll_side(&mut harness);
+    let after = size_title(&harness);
+    assert!(
+        after.top() > 40.0 && after.bottom() < 480.0,
+        "巻くと見える: {after:?}"
+    );
 }

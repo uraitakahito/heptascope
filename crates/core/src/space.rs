@@ -260,16 +260,21 @@ pub fn pick(
     radii: &[f32],
     at: [f32; 2],
 ) -> Option<usize> {
-    pick_by(eye, rect, points, radii, at, |_| true)
+    pick_by(eye, rect, points, radii, at, |_, _| true, |_| true)
 }
 
 /// [`pick`] と同じ決まりで、`keep` が真の番号の点だけから選ぶ（時の窓の外の点を、指で選ばない）。
+///
+/// 丸でない点は、`radii` に絵がすっぽり入る円の半径を渡し、`covers` で、その円の中の描いた所だけを「覆っている」とみなす
+/// （円の中の何も描いていない所に見えている、奥の点を先に選ぶ）。`covers` が受けるのは、点の番号と、点の中心から指までの長さ
+/// （右・上。`radii` と同じく、目の距離の所での画面の長さ）。描いていない所も、遊びの内としては選べる。
 pub fn pick_by(
     eye: &Eye,
     rect: Rect,
     points: &[[f32; 3]],
     radii: &[f32],
     at: [f32; 2],
+    covers: impl Fn(usize, [f32; 2]) -> bool,
     keep: impl Fn(usize) -> bool,
 ) -> Option<usize> {
     let m = eye.matrix(rect.aspect());
@@ -288,8 +293,10 @@ pub fn pick_by(
         let r = if r.is_finite() { r.max(0.0) } else { 0.0 };
         let drawn = eye.apparent(r, s.depth);
         // 数でない指では、比べが偽になって選ばない。
-        let gap = (at[0] - s.x).hypot(at[1] - s.y);
-        if gap <= drawn {
+        let off = [at[0] - s.x, s.y - at[1]];
+        let gap = off[0].hypot(off[1]);
+        let near = eye.apparent(1.0, s.depth);
+        if gap <= drawn && covers(i, off.map(|x| x / near)) {
             if closer(under, s.depth) {
                 under = Some((i, s.depth));
             }
@@ -1276,14 +1283,49 @@ mod tests {
         // どちらも枠の中心に写る。2 つ目が目に近い。
         let points = [[0.0, 0.0, 0.0], scaled(f, -1.0)];
         let radii = [5.0, 5.0];
+        let all = |_: usize, _: [f32; 2]| true;
         assert_eq!(
             (
-                pick_by(&eye, WIDE, &points, &radii, c, |_| true),
-                pick_by(&eye, WIDE, &points, &radii, c, |i| i != 1),
-                pick_by(&eye, WIDE, &points, &radii, c, |_| false),
+                pick_by(&eye, WIDE, &points, &radii, c, all, |_| true),
+                pick_by(&eye, WIDE, &points, &radii, c, all, |i| i != 1),
+                pick_by(&eye, WIDE, &points, &radii, c, all, |_| false),
             ),
             (Some(1), Some(0), None)
         );
+    }
+
+    #[test]
+    fn 選びは_円の中の描いていない所では_見えている奥の点を選び_無ければ遊びの内として選ぶ() {
+        let eye = Eye::default();
+        let f = forward(&eye);
+        let c = WIDE.center();
+        // 2 つ目（目に近い）は、右半分だけを描いた大きい点。
+        let points = [[0.0, 0.0, 0.0], scaled(f, -1.0)];
+        let radii = [20.0, 20.0];
+        let covers = |i: usize, off: [f32; 2]| i != 1 || off[0] > 0.0;
+        let at = |x: f32, keep: &dyn Fn(usize) -> bool| {
+            pick_by(&eye, WIDE, &points, &radii, [c[0] + x, c[1]], covers, keep)
+        };
+        assert_eq!(at(3.0, &|_| true), Some(1), "描いた所");
+        assert_eq!(at(-3.0, &|_| true), Some(0), "描いていない所");
+        assert_eq!(at(-3.0, &|i| i == 1), Some(1), "下に何も無い");
+        // 渡す長さは、目の距離の所での長さ（近い点では、画面の長さより短い）で、上が正。
+        let seen = std::cell::Cell::new([0.0; 2]);
+        let note = |_: usize, off| {
+            seen.set(off);
+            true
+        };
+        pick_by(
+            &eye,
+            WIDE,
+            &points[1..],
+            &radii,
+            [c[0], c[1] - 6.0],
+            note,
+            |_| true,
+        );
+        let [x, y] = seen.get();
+        assert!(x.abs() < 1e-3 && 0.0 < y && y < 6.0, "{x} {y}");
     }
 
     /// 位置がどれも箱の内か。

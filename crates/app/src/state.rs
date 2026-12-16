@@ -306,7 +306,7 @@ pub(crate) fn renames(hash: &str) -> bool {
             // 頭の付いた欄（`<画面の id>.<欄>`）も、欄として見る。
             let name = name.split_once('.').map_or(name, |(_, rest)| rest);
             match name {
-                "x" | "y" | "z" | "color" | "size" => old(value),
+                "x" | "y" | "z" | "color" | "size" | "shape" => old(value),
                 "sort" => old(value.strip_prefix('-').unwrap_or(value)),
                 _ => false,
             }
@@ -316,6 +316,13 @@ pub(crate) fn renames(hash: &str) -> bool {
 /// `view` の選び（[`View::choices`]）に在る列の id か。
 fn chosen(view: &View, id: &str) -> bool {
     view.choices().iter().any(|c| view.fields()[*c].name == id)
+}
+
+/// `view` の、点の形に選べる列（[`View::shape_choices`]）の id か。
+fn shapable(view: &View, id: &str) -> bool {
+    view.shape_choices()
+        .iter()
+        .any(|c| view.fields()[*c].name == id)
 }
 
 /// 置き場の欄（列の id）を、手がかりの列 `hinted`（frame の列の番号）の id にする。`view` の選びに無い列（隠した列）と、
@@ -423,7 +430,7 @@ impl Slots {
     }
 }
 
-/// 空間の欄の割り当て（X 軸・Y 軸・Z 軸・色・大きさの列の id）。
+/// 空間の欄の割り当て（X 軸・Y 軸・Z 軸・色・大きさ・形の列の id）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpaceSlots {
     pub x: String,
@@ -431,6 +438,8 @@ pub struct SpaceSlots {
     pub z: String,
     pub color: String,
     pub size: String,
+    /// 形の列の id（数の列。選んでいなければ無く、点は丸）。ほかの置き場と違って既定の列を持たず、frame の手がかりも当てない。
+    pub shape: Option<String>,
     /// X・Y・Z 軸の刻み方。
     pub spacing: Spacings,
     /// X・Y・Z 軸のそろえる軸のチェック。
@@ -447,6 +456,7 @@ impl Default for SpaceSlots {
             z,
             color,
             size,
+            shape: None,
             spacing: Spacings::default(),
             align: Aligns::default(),
         }
@@ -475,6 +485,16 @@ impl SpaceSlots {
     /// 欄の id を `view` の列に合わせる（[`Slots::fit`] と同じ決まり）。どれかを替えたら真。
     pub fn fit(&mut self, view: &View) -> bool {
         self.each(|k, id| fit(view, id, Self::DEFAULTS[k]))
+    }
+
+    /// 形の列が、`view` の形に選べる列（[`View::shape_choices`]）に無ければ外す。外したら真（点の位置は変わらないので、
+    /// [`SpaceSlots::fit`] とは別に返す。呼ぶ側は目の向きを保つ）。
+    pub fn fit_shape(&mut self, view: &View) -> bool {
+        let gone = self.shape.as_deref().is_some_and(|id| !shapable(view, id));
+        if gone {
+            self.shape = None;
+        }
+        gone
     }
 
     /// frame の手がかりの初めの割り当て `hint` を、入口の URL が決めていない置き場（`pinned` が偽。X・Y・Z・色・大きさの順）に
@@ -548,14 +568,15 @@ impl Start {
     /// 在っても無くてもよい）を読む。`hours` と `days` は期間の長さ（`hours=1`、`days=1`・`7`・`31`・`90`・`365`。同じ置き場なので、両方在れば後に書いた読める物）、`view` は開く画面の id（`scatter`・`space`）、
     /// `x`・`y`・`z`・`color`・`size` は欄の id（`view` の選び（[`View::choices`]）に在る列の id。無い id は知らない値。名を替えた
     /// 列の前の id は、今の id で読む（[`RENAMED`]））。`x`・`y`・`color`・`size` は、`view` で開く画面の割り当てに効く
-    /// （並びは問わない）。`z` は、空間の割り当てに効く（散布図には Z が無い）。`xscale`・`yscale`・`zscale` は軸の刻み方の
+    /// （並びは問わない）。`z` は、空間の割り当てに効く（散布図には Z が無い）。`shape` は点の形の欄の id で、`z` と同じく
+    /// いつも空間に効く。数の列（[`View::shape_choices`]）だけを読む。`xscale`・`yscale`・`zscale` は軸の刻み方の
     /// id（`log`・`linear`）で、欄の引数と同じ画面に効く。欄が決まった後に当てる（`#yscale=linear&y=cost` のように前に
     /// 書いても効く）。数でない欄の軸には効かない。`align` はそろえる軸のチェックの字（`xy`・`xyz` など。空はどれも
     /// チェックしない）で、`view` で開く画面に効き（散布図では `z` を読み飛ばす）、人が選んだとみなす（答えで既定に戻さない）。
     /// 知らない字は読み飛ばす。欄の前に書いても効く。
     /// 欄・刻み方・そろえの名の頭に画面の id を付けた物（`space.x`・`scatter.color`・`space.align` など）は、`view` に依らず
     /// その画面に効く（開かない方の図の割り当て。[`Start::hash`] が書く）。頭の無い物と同じ置き場なら、後に書いた方。
-    /// `space.z` は `z` と同じ。`scatter.z` と知らない頭は読み飛ばす。
+    /// `space.z` は `z` と、`space.shape` は `shape` と同じ。`scatter.z`・`scatter.shape` と知らない頭は読み飛ばす。
     /// `source` は入口のデータソースの名（英小文字・数字・`-`）。在るデータソースか・既定のデータソースかは、ここでは見ない（画面が
     /// `/api/sources` の一覧で見て、無い名なら既定のデータソースに落とし、既定の名なら無いのと同じにする。[`crate::App::sources_loaded`]）。
     /// `points` は入口の点の種類の結びの id（英小文字で始まり、英小文字・数字・`-`）。在る結びかは、ここでは見ない（画面が
@@ -582,22 +603,21 @@ impl Start {
             let Some((name, value)) = pair.split_once('=') else {
                 continue;
             };
-            // 頭の付いた引数（`<画面の id>.<名>`）は、その画面の控えに入れる。`z`・`zscale` は、頭に依らず空間に効く。
+            // 頭の付いた引数（`<画面の id>.<名>`）は、その画面の控えに入れる。空間にしか無い物（[`SPACE_ONLY`]）は、頭に依らず
+            // 空間に効く。
             let headed_name = name.contains('.');
             let (marks, name) = match name.split_once('.') {
                 Some((head, rest)) => {
                     let Some(screen) = Screen::ALL.into_iter().find(|s| s.id() == head) else {
                         continue;
                     };
-                    if screen == Screen::Scatter && matches!(rest, "z" | "zscale") {
+                    if screen == Screen::Scatter && SPACE_ONLY.contains(&rest) {
                         continue;
                     }
                     (&mut headed[screen as usize], rest)
                 }
-                None => match name {
-                    "z" | "zscale" => (&mut headed[Screen::Space as usize], name),
-                    _ => (&mut plain, name),
-                },
+                None if SPACE_ONLY.contains(&name) => (&mut headed[Screen::Space as usize], name),
+                None => (&mut plain, name),
             };
             if marks.read(seq, name, value, view) {
                 continue;
@@ -700,6 +720,7 @@ impl Start {
             put(&mut slots.z, z);
             put(&mut slots.color, color);
             put(&mut slots.size, size);
+            slots.shape = space.shape().map(str::to_owned);
             start.pinned.space = [x, y, z, color, size].map(|id| id.is_some());
         }
         // 刻み方とそろえは、欄の id を `view` の列に合わせてから当てる（既定の欄が `view` に無ければ、代わりの欄に効く。
@@ -738,7 +759,8 @@ impl Start {
     ///
     /// 欄は決めた置き場（[`Pinned`]）だけ、刻み方は選んだ軸だけ、そろえは人が触った画面だけを書く（書かない置き場は、読み直すと
     /// 今どおり frame の手がかりか既定で埋まる）。開く画面の物は頭を付けず、もう片方の画面の物は画面の id を頭に付ける
-    /// （`space.x=model`）。`z`・`zscale` は、いつも頭を付けない（どの画面で開いても空間に効く）。点の種類が在れば `source` は
+    /// （`space.x=model`）。`z`・`zscale`・`shape` は、いつも頭を付けない（どの画面で開いても空間に効く）。`shape` は形を
+    /// 選んだ時だけ書く。点の種類が在れば `source` は
     /// 書かない（読む時に読み飛ばす）。`play` は書かない（読み込み直すと止まって開く）。
     pub fn hash(&self, lang: Option<&str>) -> String {
         let mut pairs: Vec<String> = Vec::new();
@@ -759,9 +781,12 @@ impl Start {
             } else {
                 format!("{}.", screen.id())
             };
-            let named = |name: &str| match name {
-                "z" | "zscale" => name.to_owned(),
-                _ => format!("{head}{name}"),
+            let named = |name: &str| {
+                if SPACE_ONLY.contains(&name) {
+                    name.to_owned()
+                } else {
+                    format!("{head}{name}")
+                }
             };
             let (ids, pinned, spacing, align, axes) = match screen {
                 Screen::Scatter => {
@@ -795,6 +820,9 @@ impl Start {
                 if let (Some(id), true) = (ids[k], pinned[k]) {
                     pairs.push(format!("{}={id}", named(name)));
                 }
+            }
+            if let (Screen::Space, Some(id)) = (screen, &self.space.shape) {
+                pairs.push(format!("shape={id}"));
             }
             for (k, name) in SCALE_NAMES.iter().enumerate().take(axes) {
                 if let Some(s) = spacing.0[k] {
@@ -971,6 +999,9 @@ pub fn eye_of(marks: [i32; 3]) -> Eye {
 /// 欄の引数の名（X・Y・Z・色・大きさの順）。
 const DIM_NAMES: [&str; 5] = ["x", "y", "z", "color", "size"];
 
+/// 空間にしか無い引数の名。画面の id の頭を付けずに書き、どの画面で開いても空間に効く。
+const SPACE_ONLY: [&str; 3] = ["z", "zscale", "shape"];
+
 /// 字を URL の `#` の値に書ける形にする（[`unescape`] の逆）。英数字と `-`・`.`・`_`・`~`・`:`・`/` のほかの byte は、
 /// `%` の形にする（UTF-8 の byte ごと。`&`・`=`・`#`・`%`・`+`・空白も）。
 fn escape(text: &str) -> String {
@@ -1060,6 +1091,8 @@ impl Rewrite {
 struct Marks<'a> {
     /// 欄の id（X・Y・Z・色・大きさの順）。`view` の選びに在る id だけ。
     dims: [Option<(usize, &'a str)>; 5],
+    /// 形の欄の id。`view` の形に選べる id だけ。
+    shape: Option<(usize, &'a str)>,
     /// 刻み方（X・Y・Z の順）。
     scales: [Option<(usize, Spacing)>; 3],
     /// そろえる軸のチェック（X・Y・Z の順）。
@@ -1076,6 +1109,13 @@ impl<'a> Marks<'a> {
             let value = renamed(value);
             if chosen(view, value) {
                 self.dims[k] = Some((seq, value));
+            }
+            return true;
+        }
+        if name == "shape" {
+            let value = renamed(value);
+            if shapable(view, value) {
+                self.shape = Some((seq, value));
             }
             return true;
         }
@@ -1102,6 +1142,7 @@ impl<'a> Marks<'a> {
     fn merged(&self, other: &Self) -> Self {
         Self {
             dims: std::array::from_fn(|k| later(self.dims[k], other.dims[k])),
+            shape: later(self.shape, other.shape),
             scales: std::array::from_fn(|k| later(self.scales[k], other.scales[k])),
             align: later(self.align, other.align),
         }
@@ -1110,6 +1151,11 @@ impl<'a> Marks<'a> {
     /// 欄の id（X・Y・Z・色・大きさの順）。
     fn dims(&self) -> [Option<&'a str>; 5] {
         self.dims.map(|d| d.map(|(_, id)| id))
+    }
+
+    /// 形の欄の id。
+    fn shape(&self) -> Option<&'a str> {
+        self.shape.map(|(_, id)| id)
     }
 
     /// 軸 `k` の刻み方。
@@ -1577,6 +1623,11 @@ pub struct Status {
     pub y: String,
     pub color: String,
     pub size: String,
+    /// 空間の形の欄の id（`data-shape`）。選んでいない時と、散布図の時は空。
+    pub shape: String,
+    /// 形の段ごとの点の数（`data-shape-steps`。面の少ない形から `,` でつなぎ、値の無い点が在れば、終わりに `/` とその数を
+    /// 付ける。例 `499,500,499,500/3`）。`shape` が空の時は空。
+    pub shape_steps: String,
     /// 空間の Z 軸の欄の id。散布図の時は空。
     pub z: String,
     /// X・Y 軸の刻み方の id（`log`・`linear`。今の画面の割り当て）。数でない欄の軸は空。
@@ -1597,7 +1648,7 @@ pub struct Status {
     /// 選んだ点の鍵の字（[`Chosen::text`]）。選んでいない時と、散布図の時は空。
     pub selected: String,
     /// 今の画面の割り当ての欄のうち、用語の項（列の `term`）の在る物（`<置き場>=<URL>` を空白で並べる。置き場は
-    /// `x`・`y`・`z`・`color`・`size` の順）。無ければ空。
+    /// `x`・`y`・`z`・`color`・`size`・`shape` の順）。無ければ空。
     pub terms: String,
     /// 選んだ点の、右の盤に出す欄の値からの link（列の `links` の型に点の値を埋めた物）を `<列の id>=<URL>` で空白に並べた物
     /// （欄は右の盤の並び、同じ欄の link は書かれた順）。選んでいない時と、link が無い時は空。
@@ -2141,6 +2192,7 @@ mod tests {
                 z: "outputTokens".into(),
                 color: "cost".into(),
                 size: "apiRequestCount".into(),
+                shape: None,
                 spacing: Spacings::default(),
                 align: Aligns::default(),
             }
@@ -2185,6 +2237,7 @@ mod tests {
                 z: "apiRequestCount".into(),
                 color: "model".into(),
                 size: "cost".into(),
+                shape: None,
                 spacing: Spacings::default(),
                 align: Aligns::default(),
             })
@@ -2313,6 +2366,7 @@ mod tests {
             "#sort=-actor",
             "#sort=actorId",
             "#x=turns",
+            "#shape=turns",
         ] {
             assert!(renames(hash), "{hash}");
         }
@@ -3001,6 +3055,9 @@ mod tests {
             "#align=",
             "#view=space&x=role&z=cost&align=xz",
             "#view=space&z=cost&zscale=linear",
+            "#view=space&shape=outputTokens",
+            "#shape=cost",
+            "#view=space&z=cost&shape=cost&zscale=linear",
             "#color=role&space.x=role&space.size=cost&space.align=xyz",
             "#view=space&y=session&scatter.x=model&scatter.yscale=linear&scatter.align=y",
             "#z=cost",
@@ -3083,7 +3140,15 @@ mod tests {
             Start::parse("#z=cost&space.z=role", usage()).space.z,
             "role"
         );
+        // shape も同じ（空間だけの置き場）。
+        assert_eq!(
+            Start::parse("#space.shape=cost", usage()),
+            Start::parse("#shape=cost", usage())
+        );
         for hash in [
+            "#scatter.shape=cost",
+            "#shape=model",
+            "#shape=nothing",
             "#scatter.z=cost",
             "#scatter.zscale=linear",
             "#plot.x=role",

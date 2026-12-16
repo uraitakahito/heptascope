@@ -170,7 +170,12 @@ pub fn ramp(t: f32) -> Rgb {
 
 /// 点の半径（0 が [`RADIUS_MIN`]、1 が [`RADIUS_MAX`]。外は端に寄せる）。小さい値の差を潰さないよう、緩い曲線で上げる。
 pub fn radius(t: f32) -> f32 {
-    RADIUS_MIN + (RADIUS_MAX - RADIUS_MIN) * unit(t).powf(1.6)
+    radius_from(RADIUS_MIN, t)
+}
+
+/// 点の半径（[`radius`] の、下の限りを `least` にした物。大きさの順は同じ）。
+pub fn radius_from(least: f32, t: f32) -> f32 {
+    least + (RADIUS_MAX - least) * unit(t).powf(1.6)
 }
 
 /// カテゴリの列 1 本の並び。
@@ -610,6 +615,13 @@ impl View {
         (0..self.fields.len())
             .filter(|c| !self.fields[*c].hidden)
             .collect()
+    }
+
+    /// 点の形に選べる列: [`View::choices`] のうち、数の列（名と時刻には大小が無いか、段に分ける物でないので、選べない）。
+    pub fn shape_choices(&self) -> Vec<usize> {
+        let mut choices = self.choices();
+        choices.retain(|c| self.kind(*c) == Some(Kind::Number));
+        choices
     }
 
     /// 列の種類（列の値の形から: 時刻の列は時刻・字の列はカテゴリ・数の列は数）。無い列は無い。
@@ -1064,9 +1076,14 @@ impl View {
 
     /// 点 `i` の、列での半径（[`radius`]。列の既定の刻み方での、幅の内の位置）。無い列は、下の限り。
     pub fn radius(&self, column: impl ColumnRef, i: usize) -> f32 {
+        self.radius_from(RADIUS_MIN, column, i)
+    }
+
+    /// 点 `i` の、列での半径（[`View::radius`] の、下の限りを `least` にした物）。
+    pub fn radius_from(&self, least: f32, column: impl ColumnRef, i: usize) -> f32 {
         column
             .column(self)
-            .map_or(RADIUS_MIN, |c| radius(self.position(c, i)))
+            .map_or(least, |c| radius_from(least, self.position(c, i)))
     }
 }
 
