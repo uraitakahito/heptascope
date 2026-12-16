@@ -11,11 +11,13 @@ use std::sync::Arc;
 use egui::{Color32, FontId, Galley, Pos2, RichText, Sense, Shape, Stroke, pos2, vec2};
 use hexascope_core::space::{LABEL_GAP, Plane, banded, bands, painted};
 use hexascope_core::{
-    AgentDocs, Axes, Eye, Kind, Label, Matrix, PALETTE, Rect, View, Window, align, edges,
-    even_step, labels, origin, pick_by, positions_in, project, scales_in, ticks_by,
+    AgentDocs, Axes, Eye, Kind, LEVELS, Label, Levels, Matrix, PALETTE, RADIUS_MIN, Rect, View,
+    Window, align, edges, even_step, labels, levels, origin, pick_by, positions_in, project,
+    scales_in, ticks_by,
 };
 
 use crate::app::{Explainer, fits_within, listed, mute, text_width, tooltip, unit};
+use crate::form;
 use crate::i18n::{self, t, t_args};
 use crate::state::{Chosen, SpaceSlots};
 use crate::theme::{
@@ -96,6 +98,14 @@ pub const FILL: f32 = 0.88;
 /// 点の縁の色（白の 3 割。`Color32::WHITE.gamma_multiply(0.3)` と同じ値）。縁は、塗りの円の外側に、太さ 1（画面の点の単位）で描く。
 pub const EDGE: Color32 = Color32::from_rgba_premultiplied(77, 77, 77, 77);
 
+/// 形を選んだ時の、いちばん小さい点の半径（丸の時の [`RADIUS_MIN`] では、立体の形がつぶれて見分けられない）。
+const SOLID_MIN: f32 = 4.0;
+
+/// いちばん小さい点の半径（`solid` は、形を選んでいるか）。
+pub(crate) fn least(solid: bool) -> f32 {
+    if solid { SOLID_MIN } else { RADIUS_MIN }
+}
+
 /// 時の窓の見方。窓の外の点は灰で描き（[`OUTSIDE`]）、指で選ばない。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Lens {
@@ -131,6 +141,10 @@ pub struct Dots {
     pub at: Vec<[f32; 3]>,
     /// 目の距離の所での半径（画面の点の単位。2D の点と同じ決まり。遠近は [`Eye::apparent`]）。
     pub radius: Vec<f32>,
+    /// 見えている絵がすっぽり入る円の半径（[`Dots::radius`] に、形の角の分を足した物）。指で選ぶ円と、枠に使う。
+    pub reach: Vec<f32>,
+    /// 形の番号（段の番号か、値の無い点の輪）。形を選んでいなければ無い（みな丸）。
+    pub form: Option<Vec<u8>>,
     /// 塗りの色（欄の色に [`FILL`] を掛けた物）。
     pub fill: Vec<Color32>,
     /// 時刻（期間の初めからの秒）。GPU が、窓の内外を、点を送り直さずに決める。時刻の無い点（時刻の列の無い frame）は
@@ -143,14 +157,36 @@ pub struct Dots {
 }
 
 impl Dots {
-    fn new(view: &View, slots: &SpaceSlots, lens: Lens, matched: &[bool], edges: [f32; 3]) -> Self {
+    /// `levels` は、形の欄の値を段に分けた物（形を選んでいなければ無い）。
+    fn new(
+        view: &View,
+        slots: &SpaceSlots,
+        levels: Option<&Levels>,
+        lens: Lens,
+        matched: &[bool],
+        edges: [f32; 3],
+    ) -> Self {
         let n = view.len();
         let (size, color) = (
             view.axis(slots.size.as_str()),
             view.axis(slots.color.as_str()),
         );
+        let form: Option<Vec<u8>> =
+            levels.map(|levels| levels.of.iter().map(|step| form::of(*step) as u8).collect());
+        let least = least(form.is_some());
+        let radius: Vec<f32> = (0..n)
+            .map(|i| view.radius_from(least, size.column, i))
+            .collect();
         Self {
             edges,
+            reach: match &form {
+                Some(form) => radius
+                    .iter()
+                    .zip(form)
+                    .map(|(r, form)| r * form::reach(usize::from(*form)))
+                    .collect(),
+                None => radius.clone(),
+            },
             shown: (0..n)
                 .map(|i| matched.get(i).copied().unwrap_or(true))
                 .collect(),
@@ -158,11 +194,19 @@ impl Dots {
                 .map(|i| view.t_ms(i).map_or(f32::MIN, |t| lens.seconds(t)))
                 .collect(),
             at: positions_in(view, slots.axes(view), edges),
-            radius: (0..n).map(|i| view.radius(size.column, i)).collect(),
+            radius,
+            form,
             fill: (0..n)
                 .map(|i| theme::color(view.color(color.column, i)).gamma_multiply(FILL))
                 .collect(),
         }
+    }
+
+    /// 点 `i` が輪（形を選んでいて、値の無い点）か。真ん中が抜けているので、色を見る印（[`Room::probe`]）には使えない。
+    fn hollow(&self, i: usize) -> bool {
+        self.form
+            .as_ref()
+            .is_some_and(|form| form.get(i).copied().map(usize::from) == Some(form::RING))
     }
 }
 
@@ -185,16 +229,21 @@ pub struct Scene<'a> {
 pub trait Renderer: std::fmt::Debug {
     /// 1 枚の点を描く（`painter` に描く物を足す）。空間を描く枚ごとに 1 度呼ぶ。
     fn draw(&mut self, painter: &egui::Painter, scene: Scene<'_>);
+
+    /// 空間を見せていない。次に描くまで要らない大きな物（枠と同じ大きさの絵など）を手放してよい。
+    fn release(&mut self) {}
 }
 
 /// 点の値。無ければ作る。返す真偽は、いま作ったか（描き手に点を送り直すか）。
 /// 点を作り直すのは、答えか割り当てが替わった時と、箱の辺 `edges` が替わった時（そろえの替わり）だけ（[`Room::answered`]・
 /// [`Room::reassigned`] が点の値を捨てる）。絞りが
 /// 替わった時は、見せる点だけを替えて送り直す（[`Room::refiltered`]）。時の窓が替わっても作り直さず、送り直さない。
+#[allow(clippy::too_many_arguments)]
 fn dots<'a>(
     kept: &'a mut Option<Dots>,
     view: &View,
     slots: &SpaceSlots,
+    levels: Option<&Levels>,
     lens: Lens,
     matched: &[bool],
     edges: [f32; 3],
@@ -206,7 +255,7 @@ fn dots<'a>(
     // 作り直した時と、見せる点（絞り）を替えた時に送り直す。
     let fresh = kept.is_none() | std::mem::take(resend);
     (
-        kept.get_or_insert_with(|| Dots::new(view, slots, lens, matched, edges)),
+        kept.get_or_insert_with(|| Dots::new(view, slots, levels, lens, matched, edges)),
         fresh,
     )
 }
@@ -277,6 +326,9 @@ pub(crate) struct Room {
     pub(crate) eye: Eye,
     /// 選んだ点の鍵と、今の答えでの、その点の番号。
     pub(crate) chosen: Option<(Chosen, usize)>,
+    /// 形の欄の値を段に分けた物（形を選んでいなければ無い）。凡例・点・`data-shape-steps` が、みなこれを読む。期間の全体の点で
+    /// 分けるので、絞り・時の窓・再生では替わらない。
+    pub(crate) levels: Option<Levels>,
     /// 点ごとの値。無ければ、描く前に作る。
     dots: Option<Dots>,
     /// 最後に描いた枠と目の行列（点の画面の上の位置は、これで写して引く）。
@@ -335,6 +387,34 @@ impl Room {
         self.dots = None;
     }
 
+    /// 空間の枚が見えていない（描き手は、次に見せるまで要らない物を手放す）。
+    pub(crate) fn hide(&mut self) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.release();
+        }
+    }
+
+    /// 形の欄が替わった（段を分け直し、点の値を作り直す。目と選びは保つ）。
+    pub(crate) fn reshaped(&mut self, view: &View) {
+        self.dots = None;
+        self.levels = self.slots.shape.as_deref().map(|id| {
+            let values: Vec<_> = (0..view.len()).map(|i| view.number(id, i)).collect();
+            levels(&values, LEVELS)
+        });
+    }
+
+    /// 形の段ごとの点の数の字（`data-shape-steps`。値の無い点が在れば、終わりに `/` とその数）。形を選んでいなければ空。
+    pub(crate) fn shape_steps(&self) -> String {
+        let Some(levels) = &self.levels else {
+            return String::new();
+        };
+        let counts: Vec<String> = levels.steps.iter().map(|s| s.count.to_string()).collect();
+        match levels.missing() {
+            0 => counts.join(","),
+            missing => format!("{}/{missing}", counts.join(",")),
+        }
+    }
+
     /// 絞りが替わった（点の値を作り直し、描き手に送り直す）。選びは保つ。
     pub(crate) fn refiltered(&mut self, matched: &[bool]) {
         // 位置と色は作り直さず、見せる点だけを替えて、描き手に送り直す。
@@ -348,7 +428,7 @@ impl Room {
 
     /// 新しい答え。目は保ち、選んだ点は鍵で引き直す（無くなっていれば選びを外す）。
     pub(crate) fn answered(&mut self, view: &View) {
-        self.dots = None;
+        self.reshaped(view);
         self.chosen = self
             .chosen
             .take()
@@ -579,6 +659,7 @@ impl Room {
             &mut self.dots,
             view,
             &self.slots,
+            self.levels.as_ref(),
             lens,
             matched,
             edges,
@@ -632,7 +713,7 @@ impl Room {
                 &now.eye,
                 now.area,
                 &dots.at,
-                &dots.radius,
+                &dots.reach,
                 [now.at.x, now.at.y],
                 hit,
             )
@@ -643,17 +724,17 @@ impl Room {
         if response.clicked() && !double {
             let pressed = response
                 .interact_pointer_pos()
-                .and_then(|at| pick_by(&eye, area, &dots.at, &dots.radius, [at.x, at.y], hit));
+                .and_then(|at| pick_by(&eye, area, &dots.at, &dots.reach, [at.x, at.y], hit));
             if let Some(key) = pressed.and_then(|i| Chosen::of(view, i).map(|key| (key, i))) {
                 self.chosen = Some(key);
                 // 表（と散布図の枠）に効くのは次の枚なので、すぐ描き直す。
                 ui.ctx().request_repaint();
             }
         }
-        // 点 `i` を写した所と、描いた半径。
+        // 点 `i` を写した所と、描いた絵がすっぽり入る円の半径。
         let seen = |i: usize| {
             let s = project(&m, *dots.at.get(i)?, area)?;
-            Some((pos2(s.x, s.y), eye.apparent(dots.radius[i], s.depth)))
+            Some((pos2(s.x, s.y), eye.apparent(dots.reach[i], s.depth)))
         };
         // 選んだ点の枠は、絞りで隠した点には描かない（選びは保つ）。
         if let Some((at, r)) = self
@@ -685,6 +766,9 @@ fn count(m: &Matrix, area: Rect, dots: &Dots, inside: impl Fn(usize) -> bool) ->
         }
         if let Some(s) = project(m, *p, area) {
             drawn += 1;
+            if dots.hollow(i) {
+                continue;
+            }
             let best = &mut nearest[usize::from(!inside(i))];
             if best.is_none_or(|(d, _)| s.depth < d) {
                 *best = Some((s.depth, pos2(s.x, s.y)));
@@ -743,7 +827,7 @@ fn paint(
         drawn
             .iter()
             .rev()
-            .find(|d| inside(d.1) == want)
+            .find(|d| inside(d.1) == want && !dots.hollow(d.1))
             .map(|d| d.2)
     };
     (drawn.len(), near(true), near(false))
@@ -1263,6 +1347,7 @@ mod tests {
                 &mut room.dots,
                 &view,
                 &room.slots,
+                None,
                 Lens::default(),
                 &[],
                 hexascope_core::space::EXTENT,
@@ -1293,6 +1378,7 @@ mod tests {
                 &mut room.dots,
                 &view,
                 &room.slots,
+                None,
                 Lens::default(),
                 &[],
                 squeezed,
@@ -1323,7 +1409,7 @@ mod tests {
             window: None,
         };
         let edges = hexascope_core::space::EXTENT;
-        let dots = Dots::new(&timeless, &SpaceSlots::default(), lens, &[], edges);
+        let dots = Dots::new(&timeless, &SpaceSlots::default(), None, lens, &[], edges);
         assert_eq!(dots.t, [f32::MIN; 2]);
         // どの窓の始めの秒よりも前なので、GPU の窓の内外の決め（始めより前は外）で、窓が在れば窓の外に描く
         // （CPU の決め（時刻の無い点は窓の外）と同じ）。
@@ -1331,6 +1417,7 @@ mod tests {
         let dots = Dots::new(
             &View::from_frame(&hexascope_core::usage_frame(&answer(), None)),
             &SpaceSlots::default(),
+            None,
             lens,
             &[],
             edges,

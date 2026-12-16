@@ -19,12 +19,16 @@
 //!   深さを書かないので、重なった点の見え方は、点を描く順に依らない（手前の点の芯の下の、奥の点だけが隠れる）。
 //!   見た目（塗りの濃さ・白の縁）は Painter と同じ。違いは 1 つ: 手前の点の塗り（88%）の下の奥の点は、Painter では 12% 透けて
 //!   見えるが、GPU では隠れる。
+//! - 形を選んでいる時（[`Dots::form`] が在る時）は、点を形の番号の順に並べて送り、[`crate::solid`] が立体で描く。上の丸の道は通らない。
 use std::sync::Arc;
 
 use eframe::egui_wgpu::{self, wgpu};
+use egui::mutex::RwLock;
 use hexascope_core::Matrix;
 use hexascope_core::space::NEAR;
 
+use crate::form::FORMS;
+use crate::solid::{Parts, Solid};
 use crate::space::{Dots, EDGE, Renderer, Scene};
 use crate::theme::{OUTSIDE, OUTSIDE_FADE};
 
@@ -34,7 +38,7 @@ pub(crate) const DEPTH_BITS: u8 = 24;
 /// 点 1 つ（instance 1 つ）。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-struct Instance {
+pub(crate) struct Instance {
     /// 箱の中の位置。
     at: [f32; 3],
     /// 目の距離の所での半径（画面の点の単位）。
@@ -48,11 +52,11 @@ struct Instance {
 /// 毎枚送る値。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-struct Uniform {
+pub(crate) struct Uniform {
     /// 芯の目の行列（行ごと）。
-    matrix: Matrix,
+    pub(crate) matrix: Matrix,
     /// 描く枠の幅と高さ（画面の点の単位）・画面の点あたりの画素の数・目の距離。
-    frame: [f32; 4],
+    pub(crate) frame: [f32; 4],
     /// 縁の色（premultiplied。0〜1）。
     edge: [f32; 4],
     /// 写す深さの手前の限り（芯の `NEAR`）・縁の太さ（画面の点の単位）・使わない・使わない。
@@ -65,6 +69,39 @@ struct Uniform {
 
 // uniform は 16 byte ごとに並ぶ（WGSL の vec4 と mat4x4 の並び）。
 const _: () = assert!(size_of::<Uniform>().is_multiple_of(16));
+
+impl Uniform {
+    /// 時の窓が在るか。
+    pub(crate) fn windowed(&self) -> bool {
+        self.window[2] > 0.5
+    }
+}
+
+/// 描く先の形 `format` に合う、fragment shader の入口の名。
+pub(crate) fn fragment(format: wgpu::TextureFormat) -> &'static str {
+    if format.is_srgb() {
+        "fs_linear"
+    } else {
+        "fs_gamma"
+    }
+}
+
+/// 色を linear にする WGSL（丸と立体の shader の後ろに足す）。
+pub(crate) const TO_LINEAR: &str = r#"
+fn linear(c: vec3<f32>) -> vec3<f32> {
+    let low = c / 12.92;
+    let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
+    return select(high, low, c < vec3<f32>(0.04045));
+}
+
+// 描く先が sRGB の形の時（GPU が gamma に戻す）。premultiplied のまま、色を linear にして出す。
+fn to_linear(c: vec4<f32>) -> vec4<f32> {
+    if (c.a <= 0.0) {
+        return c;
+    }
+    return vec4<f32>(linear(c.rgb / c.a) * c.a, c.a);
+}
+"#;
 
 const SHADER: &str = r#"
 struct U {
@@ -154,20 +191,6 @@ fn fs_gamma_outside(i: Out) -> @location(0) vec4<f32> {
     return shade(i);
 }
 
-fn linear(c: vec3<f32>) -> vec3<f32> {
-    let low = c / 12.92;
-    let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(high, low, c < vec3<f32>(0.04045));
-}
-
-// 描く先が sRGB の形の時（GPU が gamma に戻す）。premultiplied のまま、色を linear にして出す。
-fn to_linear(c: vec4<f32>) -> vec4<f32> {
-    if (c.a <= 0.0) {
-        return c;
-    }
-    return vec4<f32>(linear(c.rgb / c.a) * c.a, c.a);
-}
-
 @fragment
 fn fs_linear(i: Out) -> @location(0) vec4<f32> {
     only(i, false);
@@ -195,6 +218,10 @@ struct Resources {
     /// GPU に在る点の数と、その版（[`Gpu::version`] と同じなら、送り直さない）。
     count: u32,
     version: u64,
+    /// egui の枠の色の形。
+    format: wgpu::TextureFormat,
+    /// 立体の描き（初めて形を選んだ時に作る。形を選ばなければ作らない）。
+    solid: Option<Solid>,
 }
 
 /// 初めに取る、点の buffer の大きさ（点の数）。足りなければ、2 の冪で取り直す。
@@ -211,10 +238,25 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
 
 /// GPU の描き手。点の値（CPU の側）を持ち、替わるたびに版を進める。GPU に送るのは、版が替わった枚の callback だけ
 /// （egui が枚を捨てて描き直しても、点は描き手に残るので、次の枚で送る）。
-#[derive(Debug)]
 pub(crate) struct Gpu {
     points: Arc<Vec<Instance>>,
     version: u64,
+    /// 形を選んでいれば、形ごとの、点の並びの初めと数（点は形の番号の順に並ぶ）。
+    parts: Option<Parts>,
+    /// egui の描き手（[`Resources`] の置き場）。
+    renderer: Arc<RwLock<egui_wgpu::Renderer>>,
+    /// 立体の絵（枠と同じ大きさ）を GPU に持たせているか。
+    holding: bool,
+}
+
+impl std::fmt::Debug for Gpu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Gpu")
+            .field("points", &self.points.len())
+            .field("version", &self.version)
+            .field("parts", &self.parts)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Gpu {
@@ -223,7 +265,7 @@ impl Gpu {
         let device = &state.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hexascope の点"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(format!("{SHADER}{TO_LINEAR}").into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hexascope の点"),
@@ -245,11 +287,7 @@ impl Gpu {
         });
         let attributes =
             wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32];
-        let (fragment, fragment_outside) = if state.target_format.is_srgb() {
-            ("fs_linear", "fs_linear_outside")
-        } else {
-            ("fs_gamma", "fs_gamma_outside")
-        };
+        let fragment = fragment(state.target_format);
         // 点の pipeline。`entry` は fragment の入口、`write_depth` は深さを書くか、`colors` は色を書くか。
         let make = |label: &str, entry: &str, write_depth: bool, colors: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -306,7 +344,12 @@ impl Gpu {
         };
         let depth = make("hexascope の点の深さ", "fs_depth", true, false);
         let pipeline = make("hexascope の点", fragment, false, true);
-        let outside = make("hexascope の窓の外の点", fragment_outside, false, true);
+        let outside = make(
+            "hexascope の窓の外の点",
+            &format!("{fragment}_outside"),
+            false,
+            true,
+        );
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hexascope の目"),
             size: size_of::<Uniform>() as u64,
@@ -331,38 +374,58 @@ impl Gpu {
             capacity: FIRST_CAPACITY,
             count: 0,
             version: 0,
+            format: state.target_format,
+            solid: None,
         });
         Self {
             points: Arc::default(),
             version: 0,
+            parts: None,
+            renderer: Arc::clone(&state.renderer),
+            holding: false,
         }
     }
 
-    /// 点の値を、instance の並びにする（絞りに合う点だけ）。
-    fn instances(dots: &Dots) -> Vec<Instance> {
-        dots.at
-            .iter()
-            .zip(&dots.radius)
-            .zip(&dots.fill)
-            .zip(&dots.t)
-            .zip(&dots.shown)
-            // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
-            .filter(|(_, shown)| **shown)
-            .map(|((((at, radius), fill), t), _)| Instance {
-                at: *at,
-                radius: *radius,
-                fill: fill.to_array(),
-                t: *t,
-            })
-            .collect()
+    /// 点の値を、instance の並びにする（絞りに合う点だけ）。形を選んでいれば、形の番号の順に並べ、形ごとの初めと数も返す。
+    fn instances(dots: &Dots) -> (Vec<Instance>, Option<Parts>) {
+        // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
+        let shown = (0..dots.at.len()).filter(|&i| dots.shown[i]);
+        let instance = |i: usize| Instance {
+            at: dots.at[i],
+            radius: dots.radius[i],
+            fill: dots.fill[i].to_array(),
+            t: dots.t[i],
+        };
+        let Some(form) = &dots.form else {
+            return (shown.map(instance).collect(), None);
+        };
+        let mut order: Vec<usize> = shown.collect();
+        order.sort_by_key(|&i| form[i]);
+        let mut parts: Parts = [(0, 0); FORMS];
+        for &i in &order {
+            parts[usize::from(form[i])].1 += 1;
+        }
+        let mut start = 0;
+        for part in &mut parts {
+            part.0 = start;
+            start += part.1;
+        }
+        (order.into_iter().map(instance).collect(), Some(parts))
     }
 }
 
 impl Renderer for Gpu {
     fn draw(&mut self, painter: &egui::Painter, scene: Scene<'_>) {
         if let Some(dots) = scene.fresh {
-            self.points = Arc::new(Self::instances(dots));
+            let (points, parts) = Self::instances(dots);
+            self.points = Arc::new(points);
+            self.parts = parts;
             self.version += 1;
+        }
+        if self.parts.is_some() {
+            self.holding = true;
+        } else {
+            self.release();
         }
         let edge = EDGE.to_normalized_gamma_f32();
         let uniform = Uniform {
@@ -387,8 +450,23 @@ impl Renderer for Gpu {
                 uniform,
                 points: Arc::clone(&self.points),
                 version: self.version,
+                parts: self.parts,
+                rect: scene.rect,
             },
         ));
+    }
+
+    fn release(&mut self) {
+        if std::mem::take(&mut self.holding)
+            && let Some(r) = self
+                .renderer
+                .write()
+                .callback_resources
+                .get_mut::<Resources>()
+            && let Some(solid) = &mut r.solid
+        {
+            solid.release();
+        }
     }
 }
 
@@ -397,6 +475,8 @@ struct Draw {
     uniform: Uniform,
     points: Arc<Vec<Instance>>,
     version: u64,
+    parts: Option<Parts>,
+    rect: egui::Rect,
 }
 
 impl egui_wgpu::CallbackTrait for Draw {
@@ -404,14 +484,13 @@ impl egui_wgpu::CallbackTrait for Draw {
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        _screen: &egui_wgpu::ScreenDescriptor,
-        _encoder: &mut wgpu::CommandEncoder,
+        screen: &egui_wgpu::ScreenDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
         let Some(r) = resources.get_mut::<Resources>() else {
             return Vec::new();
         };
-        queue.write_buffer(&r.uniform, 0, bytemuck::bytes_of(&self.uniform));
         // 点を送るのは、版が替わった時だけ。
         if r.version != self.version {
             if self.points.len() > r.capacity {
@@ -423,6 +502,30 @@ impl egui_wgpu::CallbackTrait for Draw {
             }
             r.count = u32::try_from(self.points.len()).unwrap_or(u32::MAX);
             r.version = self.version;
+        }
+        if let Some(parts) = &self.parts {
+            // egui が callback の枠を画素に直すのと同じ計算（重ねる絵を、画素ごとに合わせる）。
+            let frame = egui::PaintCallbackInfo {
+                viewport: self.rect,
+                clip_rect: self.rect,
+                pixels_per_point: screen.pixels_per_point,
+                screen_size_px: screen.size_in_pixels,
+            }
+            .viewport_in_pixels();
+            let size = [frame.width_px, frame.height_px].map(|x| u32::try_from(x).unwrap_or(0));
+            r.solid
+                .get_or_insert_with(|| Solid::new(device, queue, r.format))
+                .prepare(
+                    device,
+                    queue,
+                    encoder,
+                    self.uniform,
+                    size,
+                    &r.instances,
+                    parts,
+                );
+        } else {
+            queue.write_buffer(&r.uniform, 0, bytemuck::bytes_of(&self.uniform));
         }
         Vec::new()
     }
@@ -437,6 +540,12 @@ impl egui_wgpu::CallbackTrait for Draw {
             return;
         };
         if r.count == 0 {
+            return;
+        }
+        if self.parts.is_some() {
+            if let Some(solid) = &r.solid {
+                solid.paint(pass);
+            }
             return;
         }
         pass.set_bind_group(0, &r.bind, &[]);

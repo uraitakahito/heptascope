@@ -261,6 +261,18 @@ fn 英語の字は_左の盤と上の帯からはみ出さない() {
             width,
         );
         fits(&harness, width, false, &format!("名の長い欄・{width}"));
+        // 形の凡例（8 桁の数の幅と点の数。散布図では、空間だけで使える旨）。
+        let mut long = sample();
+        long["rows"]["agent"] = json!([0, 1, 1, 0, 0]);
+        long["rows"]["cacheReadTokens"] =
+            json!([10_000_001, 12_345_678, 23_456_789, 87_654_321, 98_765_432]);
+        let harness = english("#view=space&shape=cacheReadTokens", long.clone(), width);
+        assert!(has(&harness, "87,654,321 – 98,765,432"));
+        assert!(has(&harness, "2 pts"));
+        fits(&harness, width, true, &format!("形・{width}"));
+        let harness = english("#shape=cacheReadTokens", long, width);
+        assert!(has(&harness, "Shape works in Space (3D) only"));
+        fits(&harness, width, false, &format!("形・散布図・{width}"));
     }
 }
 

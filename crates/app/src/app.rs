@@ -20,13 +20,14 @@ use hexascope_core::frame::{Agg, Explain, Joined, Text};
 use hexascope_core::join::{self, Join, JoinError, Measure};
 use hexascope_core::view::{cell, grouped, number_text};
 use hexascope_core::{
-    AgentDocs, Axis, Bars, Cut, Eye, Frame, Kind, Matcher, RADIUS_MAX, RADIUS_MIN, Spacing, Span,
-    Unit, View, Window, ramp,
+    AgentDocs, Axis, Bars, Cut, Eye, Frame, Kind, Levels, Matcher, RADIUS_MAX, Spacing, Span, Unit,
+    View, Window, level_texts, ramp,
 };
 
+use crate::form;
 use crate::i18n::{self, Lang, t, t_args};
 use crate::panes::{Layout, Pane};
-use crate::space::{Lens, Raw, Renderer, Room};
+use crate::space::{Lens, Raw, Renderer, Room, least};
 use crate::state::{
     Aligned, Aligns, Chosen, Docs, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request,
     Screen, Slots, SpaceSlots, Spacings, Start, Status, blank, eye_marks, eye_of, letters, renames,
@@ -741,6 +742,8 @@ impl App {
         if self.room.slots.fit(&view) || hinted || reread {
             self.room.reassigned();
         }
+        // 形の欄が答えの frame に無ければ、形を外す（目は保つ。段は、下の `answered` が分け直す）。
+        self.room.slots.fit_shape(&view);
         // 入口の URL の表の並べ・選んだ点・空間の目は、開いて初めの答えで 1 度だけ当てる（割り当てが決まり、目が初めに
         // 戻った後。選んだ点は、下の引き直しの道で探し、無ければ選ばない。並べは、表が並べる時に列が無ければ初めの並べ）。
         if !self.opened {
@@ -1500,6 +1503,11 @@ impl App {
         // 空間の印（Z 軸・選んだ点・描き手・描いた点）は、空間の枚が見えている時に書く（右の盤と同じ決まり）。
         let seen = self.layout.visible().contains(&Pane::Space);
         let aligned = self.aligned();
+        let shape = if seen {
+            self.room.slots.shape.clone().unwrap_or_default()
+        } else {
+            String::new()
+        };
         let terms = terms(
             view,
             [
@@ -1508,6 +1516,7 @@ impl App {
                 ("z", if seen { self.room.slots.z.as_str() } else { "" }),
                 ("color", slots.color.as_str()),
                 ("size", slots.size.as_str()),
+                ("shape", shape.as_str()),
             ],
         );
         Status {
@@ -1526,6 +1535,12 @@ impl App {
             y: slots.y,
             color: slots.color,
             size: slots.size,
+            shape,
+            shape_steps: if seen {
+                self.room.shape_steps()
+            } else {
+                String::new()
+            },
             truncated: match loaded.and_then(|l| l.cut) {
                 Some(Cut::Pages) => "pages",
                 Some(Cut::Time) => "time",
@@ -1714,6 +1729,9 @@ impl App {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(10.0))
             .show(ui, |ui| self.center(ui));
+        if !self.layout.visible().contains(&Pane::Space) {
+            self.room.hide();
+        }
         // この枚で押された link の URL を、入口が取り出す所へ移す（[`term_link`]・[`queue_open`]）。
         if let Some(urls) = ui
             .ctx()
@@ -2007,6 +2025,11 @@ impl App {
                 align_box(ui, &mut s.align, view, &axes);
                 slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
                 slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
+                // 形は空間だけ。選びは見せたまま、押せなくする（空間に戻れば、そのまま効く）。
+                ui.add_enabled_ui(false, |ui| {
+                    shape_slot(ui, screen, view, &mut self.room.slots.shape);
+                });
+                ui.label(mute(&t("slot-shape-space")));
                 self.pinned.touch_scatter(&before, &self.slots);
                 // 点の値は、そろえには依らない。
                 if (Slots {
@@ -2055,25 +2078,44 @@ impl App {
                 align_box(ui, &mut s.align, view, &axes);
                 slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
                 slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
+                shape_slot(ui, screen, view, &mut s.shape);
                 let after = self.room.slots.clone();
                 self.pinned.touch_space(&before, &after);
-                // 刻み方とそろえを前のままにした割り当て（これが前と違えば、欄が替わった）。
+                // 形を替えただけなら、目は動かさない（点の位置は変わらない）。
+                let reshaped = after.shape != before.shape;
+                let same_shape = SpaceSlots {
+                    shape: before.shape.clone(),
+                    ..after.clone()
+                };
+                // 刻み方とそろえも前のままにした割り当て（これが前と違えば、欄が替わった）。
                 let same_spacing = SpaceSlots {
                     spacing: before.spacing,
                     align: before.align,
-                    ..after.clone()
+                    ..same_shape.clone()
                 };
                 if same_spacing != before {
                     // 空間の欄を替えたら、目は既定に戻す。
                     self.room.reassigned();
-                } else if after != before {
+                } else if same_shape != before {
                     // 刻み方かそろえだけを替えたら、回した向きは保つ（同じ欄を別の物差しで見比べる）。
                     self.room.respaced();
+                }
+                if reshaped {
+                    self.room.reshaped(view);
                 }
                 (after.color, after.size)
             }
         };
         ui.separator();
+        // 形の凡例は、形が見えている空間の時だけ。
+        let shape = match (screen, &self.room.slots.shape, &self.room.levels) {
+            (Screen::Space, Some(shape), Some(levels)) => Some((shape.as_str(), levels)),
+            _ => None,
+        };
+        if let Some((column, levels)) = shape {
+            shape_legend(ui, view, column, levels);
+            ui.add_space(4.0);
+        }
         color_legend(
             ui,
             view,
@@ -2081,7 +2123,13 @@ impl App {
             loaded.explainer(self.docs.table()),
         );
         ui.add_space(4.0);
-        size_legend(ui, screen, view, view.axis(size.as_str()).column);
+        size_legend(
+            ui,
+            screen,
+            view,
+            view.axis(size.as_str()).column,
+            least(shape.is_some()),
+        );
     }
 
     /// 左の盤の頭: データソースの切り替え（データソースが 2 つ以上の時だけ。名は `/api/sources` の名）。今のデータソースでない名を押すと、そのデータソースで
@@ -2627,6 +2675,45 @@ fn slot(
     }
 }
 
+/// 形の欄の選び（数の列と「（なし）」の 1 列）。[`slot`] と同じ作りで、違うのは、選ばないことができる所。
+fn shape_slot(ui: &mut egui::Ui, screen: Screen, view: &View, chosen: &mut Option<String>) {
+    let name = t("slot-shape");
+    let none = t("slot-shape-none");
+    let label = ui
+        .horizontal(|ui| {
+            let label = ui.label(RichText::new(&name).strong().size(12.5));
+            if let Some(column) = chosen.as_deref() {
+                let popup = egui::Id::unique(("term-info", screen.id(), "shape"));
+                term_info(ui, &name, popup, view, column);
+            }
+            label
+        })
+        .inner;
+    let shown = match chosen.as_deref() {
+        Some(column) => i18n::label(view, column),
+        None => none.clone(),
+    };
+    let response = egui::ComboBox::from_id_salt((screen.id(), "shape"))
+        .width(200.0)
+        .height(440.0)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(chosen, None, none);
+            for c in view.shape_choices() {
+                let choice = Some(view.fields()[c].name.clone());
+                let item = ui.selectable_value(chosen, choice, i18n::label(view, c));
+                if let Some(text) = i18n::description(view, c) {
+                    item.on_hover_text(text);
+                }
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    if let Some(text) = chosen.as_deref().and_then(|c| i18n::description(view, c)) {
+        response.on_hover_text(text);
+    }
+}
+
 /// 欄の名の横の ℹ。押すと、欄の名・説明（在れば）・用語の項への link と host（無ければ「用語なし」）を小さな枠に出す。
 /// 左の盤の欄の選び（[`slot`]）と、右の盤の用語の在る欄（`space.rs` の `detail`）が使う。読み上げの名は「<`name`> の説明」。
 /// 枠の id（`popup`）は、呼ぶ側が欄ごとに決まる物から作る。
@@ -2675,7 +2762,7 @@ pub(crate) fn queue_open(ctx: &egui::Context, url: String) {
 
 /// 割り当ての欄（置き場の id と列の id。空の列の id は無い欄）のうち、用語の項の在る物を `<置き場>=<URL>` で空白に並べる
 /// （`data-terms`）。
-fn terms(view: &View, slots: [(&str, &str); 5]) -> String {
+fn terms(view: &View, slots: [(&str, &str); 6]) -> String {
     slots
         .iter()
         .filter_map(|(slot, column)| {
@@ -2965,8 +3052,54 @@ fn color_legend(ui: &mut egui::Ui, view: &View, column: usize, explainer: Option
     }
 }
 
-/// 大きさの凡例（列 `column`）: 小さい点と大きい点と、両端の字。
-fn size_legend(ui: &mut egui::Ui, screen: Screen, view: &View, column: usize) {
+/// 形の凡例（列 `column`）: 段ごとに、形の絵・値の幅・点の数を 1 行。値の無い点が在れば、終わりに輪の行を足す。
+fn shape_legend(ui: &mut egui::Ui, view: &View, column: &str, levels: &Levels) {
+    let Some(field) = view.field(column) else {
+        return;
+    };
+    let dim = i18n::label(view, column);
+    let title = ui.label(RichText::new(t_args("legend-shape", &[("dim", dim.into())])).strong());
+    if let Some(text) = i18n::description(view, column) {
+        title.on_hover_text(text);
+    }
+    let texts = level_texts(field, &levels.steps);
+    for (k, (step, text)) in levels.steps.iter().zip(texts).enumerate() {
+        let range = match text.high {
+            Some(high) => t_args(
+                "legend-range",
+                &[("low", text.low.into()), ("high", high.into())],
+            ),
+            None => text.low,
+        };
+        shape_row(ui, k, &range, step.count);
+    }
+    if levels.missing() > 0 {
+        shape_row(ui, form::RING, &t("legend-shape-missing"), levels.missing());
+    }
+}
+
+/// 形の凡例の 1 行: 形 `form` の絵・字・点の数（横に入らなければ、点の数は字の下）。
+fn shape_row(ui: &mut egui::Ui, form: usize, text: &str, count: usize) {
+    const RADIUS: f32 = 8.0;
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+        form::paint(ui.painter(), form, rect.center(), RADIUS, MUTE);
+        let text = mute(text);
+        let count = mute(&t_args("table-count", &[("count", count.into())]));
+        let rows = |ui: &mut egui::Ui| {
+            ui.label(text.clone());
+            ui.label(count.clone());
+        };
+        if fits_within(ui, &text, ui.available_width() - text_width(ui, &count)) {
+            rows(ui);
+        } else {
+            ui.vertical(rows);
+        }
+    });
+}
+
+/// 大きさの凡例（列 `column`）: 小さい点（半径 `least`）と大きい点と、両端の字。
+fn size_legend(ui: &mut egui::Ui, screen: Screen, view: &View, column: usize, least: f32) {
     let dim = i18n::label(view, column);
     let title = ui.label(RichText::new(t_args("legend-size", &[("dim", dim.into())])).strong());
     if let Some(text) = i18n::description(view, column) {
@@ -2976,7 +3109,7 @@ fn size_legend(ui: &mut egui::Ui, screen: Screen, view: &View, column: usize) {
         ui.label(mute(&note));
     }
     let (low, high) = view.ends(column);
-    for (radius, text) in [(RADIUS_MIN, low), (RADIUS_MAX, high)] {
+    for (radius, text) in [(least, low), (RADIUS_MAX, high)] {
         ui.horizontal(|ui| {
             let (rect, _) =
                 ui.allocate_exact_size(vec2(RADIUS_MAX * 2.0, radius * 2.0), Sense::hover());
