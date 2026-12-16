@@ -136,7 +136,7 @@ pub fn settings(sources: &str) -> Settings {
     Settings::read(|name| (name == "HEXASCOPE_SOURCES").then(|| sources.to_owned())).unwrap()
 }
 
-/// データソースを読まないパス（守りの層・入口・`/healthz`）の試験の Router。聞く先は書くだけで、つながない。
+/// データソースを読まないパス（アクセス制御の層・入口・`/healthz`）の試験の Router。聞く先は書くだけで、つながない。
 pub fn app() -> Router {
     app_with(hexascope::Config::default())
 }

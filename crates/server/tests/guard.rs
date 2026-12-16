@@ -1,4 +1,4 @@
-//! 守りの層の振る舞い（castlist・pagetray・callboard の守りと同じ決まり）。どのパス（入口・/healthz・無いパス）の前でも効く。
+//! アクセス制御の層の振る舞い（castlist・pagetray・callboard のアクセス制御と同じ決まり）。どのパス（入口・/healthz・無いパス）の前でも効く。
 //! - 断る答えは restJson1 の形（header `X-Amzn-Errortype` と、本文の JSON の `message`・`code`・`values`）。
 //!   種類は `Forbidden`（403）・`MethodNotAllowed`（405）・`PayloadTooLarge`（413）・`Unavailable`（503）。
 //! - Host と Origin・書く method・HEAD（GET と同じに答え、本文を捨てる）・本文の上限・時間切れ・どの答えにも付ける header。
@@ -115,7 +115,7 @@ async fn 無い道は_404() {
         let (status, _, body) = send(&app, get(path)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{path}: {body}");
     }
-    // 守りは、無いパスの前でも効く。
+    // アクセス制御は、無いパスの前でも効く。
     let (status, _, _) = send(&app, with_host("GET", "/no/such", "evil.example")).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }

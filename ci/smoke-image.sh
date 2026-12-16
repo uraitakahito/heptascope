@@ -71,7 +71,7 @@ jq -e '.status == "ok" and (.version | length > 0) and (.now | length > 0)' "$tm
 # 埋め込んだ画面が、build した物か（画面を作らずに build すると、代わりの物が埋め込まれ、ここが placeholder になる。その image は通さない）。
 jq -e '.web == "built"' "$tmp/healthz.json" >/dev/null || ng "/healthz の web が built でない（画面が埋め込まれていない image）: $(cat "$tmp/healthz.json")"
 
-# 守り: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（hexascope は書くパスを持たない）。
+# アクセス制御: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（hexascope は書くパスを持たない）。
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 test "$(code -H 'Host: evil.example' "$url/healthz")" = 403
 test "$(code -X POST -H 'Origin: https://evil.example' --data '{}' "$url/")" = 403

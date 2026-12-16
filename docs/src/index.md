@@ -11,7 +11,7 @@
 今あるのは:
 
 - 画面（`GET /`）: 選んだ 4 つの項目（X 軸・Y 軸・色・大きさ）の 2D の散布図と、5 つの項目（X 軸・Y 軸・Z 軸・色・大きさ）の回せる 3D の空間（点は GPU で描く）・タイムライン（時の窓と再生）・点の表と字の絞り（[画面](ui.md)）。
-- 入口の守り（下の「セキュリティ」）。
+- アクセス制御（下の「セキュリティ」）。
 - 生きているかを答えるパス（`GET /healthz`。`{"status":"ok","version":…,"now":…,"web":…}`。`web` は、埋め込んだ画面が build した物（`built`）か、代わりの物（`placeholder`）か）。
 - `GET /api/frame`（データソースの frame の中継。画面が読む。`?source=<名>` でデータソースを選び（無ければ既定のデータソース）、`?table=<表の名>` で表を選ぶ。下の「`/api/frame`」）。
 - `GET /api/sources`（データソースの一覧と、既定のデータソースの名と、読めた frame の題・表の一覧と、前の名。画面が開いた時に読み、データソースが 2 つ以上なら左の盤でデータソースを切り替えられる。下の「`/api/sources`」）。
@@ -30,7 +30,7 @@
 - 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・解説の結び（`hints.explain`）は、みなデータソースの frame が持つ（hexascope の設定では足さない）。`hints.explain` の `docs` は、設定 `HEXASCOPE_AGENT_DOCS_URL` の URL と同じ時だけ画面が使う（[受け渡し](protocol.md) の「手がかり」）。
 - 知らないデータソースの名は 404 `NotFound`（`code` は `errors.source.unknown`。データソースに聞かない。引数の誤りより先に見る）。設定 `HEXASCOPE_SOURCE_ALIASES` の前の名も、知らない名（server は前の名を今の名に読み替えない。読み替えるのは画面）。
 - 引数の誤り（`from`・`to` が無い・RFC 3339 として読めない・UTC に直すと年が 0〜9999 に収まらない・366 日を超える）は 400 `ValidationException`。`table` が英小文字・数字・`-` の名でなければ 400（`errors.source.table`）。どちらもデータソースには聞かない。
-- データソースに聞けない時（つながらない・期限までに読み終えない（1 頁目で期限が来ても、並んだ長さの方が長ければ 503。下の「上限」）・`200` でない答え。404・410・401・403・429 などの 4xx も）は 502 `BadGateway`（`code` は `errors.source.upstream`）、データソースが問いの中身を断る番号（400・413・414・422）で答えれば、問いを断ったとして 502（`errors.source.refused`。`values.n` はデータソースの答えた状態の番号。長い期間を断るデータソースがある。パスが無い・守り・混みの 4xx は、短い期間では直らないので含めない）、答えが大きすぎれば 502（`errors.source.tooLarge`）、型が `application/json` でなければ 502（`errors.source.type`）、frame として読めなければ 502（`errors.source.invalid`）、問いと合わなければ 502（`errors.source.mismatch`）。訳は記録に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
+- データソースに聞けない時（つながらない・期限までに読み終えない（1 頁目で期限が来ても、並んだ長さの方が長ければ 503。下の「上限」）・`200` でない答え。404・410・401・403・429 などの 4xx も）は 502 `BadGateway`（`code` は `errors.source.upstream`）、データソースが問いの中身を断る番号（400・413・414・422）で答えれば、問いを断ったとして 502（`errors.source.refused`。`values.n` はデータソースの答えた状態の番号。長い期間を断るデータソースがある。パスが無い・アクセス制御・混みの 4xx は、短い期間では直らないので含めない）、答えが大きすぎれば 502（`errors.source.tooLarge`）、型が `application/json` でなければ 502（`errors.source.type`）、frame として読めなければ 502（`errors.source.invalid`）、問いと合わなければ 502（`errors.source.mismatch`）。訳は記録に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
 - 画面は、データソースを直に読まない（読むのは server）。だから CSP は変わらない。
 - 前のパス `GET /api/rows` は無い（404）。
 
@@ -88,7 +88,7 @@
 
 ## セキュリティ
 
-castlist・pagetray・callboard と同じ守りを、hexascope の入口に持つ。
+castlist・pagetray・callboard と同じアクセス制御を、hexascope の入口に持つ。
 
 - `Host` が `127.0.0.1`・`localhost`（port は問わない）でない要求は 403（外の site が名前を付け替えて届ける要求を断る物）。
 - hexascope は書くパスを持たない。`GET`・`HEAD` のほかの要求は、`Origin` が付いていれば 403（browser で開いたほかのページからの書き込みを断る物）、付いていなくても 405。

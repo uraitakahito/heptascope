@@ -1,6 +1,6 @@
 //! 画面を配るパス: `/`（HTML）・`/app.css`・`/boot.js`・`/favicon.svg`・`/hexascope.js`・`/hexascope_bg.wasm`。
 //! - どれも、決まった Content-Type・`Cache-Control: no-cache`・中身の写しの `ETag`（`If-None-Match` が合えば 304）。
-//! - `Accept-Encoding: gzip` の問いには gzip で返す（`/api/frame` も）。守りの層が断る答えは、そのまま。
+//! - `Accept-Encoding: gzip` の問いには gzip で返す（`/api/frame` も）。アクセス制御の層が断る答えは、そのまま。
 //! - `HEAD` の答えの header は、`GET` と同じ。
 //!
 //! 画面（wasm と、それを読む JavaScript）は、build した物（`ci/build-web.sh`）が在ればそれ、無ければ代わりの物が
@@ -262,7 +262,7 @@ async fn accept_encoding_gzip_の問いには_配る_file_を_gzip_で返し_無
                 "{path}: {accept}"
             );
             assert_eq!(gunzip(&body), plain, "{path}");
-            // 型・写し・守りの header は、そのまま。
+            // 型・写し・アクセス制御の header は、そのまま。
             assert_eq!(
                 text(&headers, &header::CONTENT_TYPE),
                 Some(content_type),

@@ -1,4 +1,4 @@
-# hexascope の server。多次元のデータを見る画面を配る所（入口の守り・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources・画面に渡す設定 /api/config）。
+# hexascope の server。多次元のデータを見る画面を配る所（アクセス制御・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources・画面に渡す設定 /api/config）。
 # data は持たない。
 # binary は hexascope-server（src/main.rs）。
 [package]
@@ -19,7 +19,7 @@ path = "src/main.rs"
 hexascope-core = { path = "../core" }
 # query は、/api/frame の引数（from・to）を読むため。
 axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio"] }
-# 守りの層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。外のデータソースの答えの本文を、上限まで数えながら読む。
+# アクセス制御の層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。外のデータソースの答えの本文を、上限まで数えながら読む。
 http-body = "1"
 http-body-util = "0.1"
 # 外のデータソースに聞く HTTP/1.1 の client（1 度ごとにつなぐ。TLS は無い）。どちらも lock に前からある版（axum が使う物）。hyper の client の features は、ここでだけ入れる。
@@ -31,7 +31,7 @@ serde_urlencoded = "0.7"
 sha2 = "0.11"
 # /api/frame の引数の形。
 serde = { version = "1", features = ["derive"] }
-# /healthz と、守りの層が断る答えと、/api/frame・/api/config の答えの JSON。
+# /healthz と、アクセス制御の層が断る答えと、/api/frame・/api/config の答えの JSON。
 serde_json = { version = "1", features = ["raw_value"] }
 # /healthz の今の時刻と、/api/frame の引数の時刻（RFC 3339）。
 time = { version = "0.3", features = ["formatting", "parsing"] }
