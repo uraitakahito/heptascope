@@ -68,7 +68,7 @@ test('時の窓を引いている間は書かず、離すと窓を書く（3D �
   const problems = collectProblems(page);
   await openReady(page, '/');
   await expect(body(page)).toHaveAttribute('data-window', '');
-  // 時の帯（中央の下、高さ 72）の棒の所を、窓の無い所から右へ引く。
+  // タイムライン（中央の下、高さ 72）の棒の所を、窓の無い所から右へ引く。
   const box = (await page.locator('#screen').boundingBox())!;
   const y = box.y + box.height - 20;
   const from = box.x + 400;

@@ -60,7 +60,7 @@ test('canvas は窓の幅と、下の link の行を除いた高さで、絵が�
   expect(problems).toEqual([]);
 });
 
-// 0.17.0 から 0.19.0 まで、link は canvas の右下の隅に重ねてあり、時の帯の棒（散布図）や右の盤（空間）に重なっていた（t-xkc3）。
+// 0.17.0 から 0.19.0 まで、link は canvas の右下の隅に重ねてあり、タイムラインの棒（散布図）や右の盤（空間）に重なっていた（t-xkc3）。
 // canvas の下の行に置くので、画面のどの部品にも重ならない。散布図と空間、広い窓と狭い窓で見る。
 for (const [view, width, height] of [
   ['scatter', 1280, 800],
@@ -83,7 +83,7 @@ for (const [view, width, height] of [
     expect(box.y + box.height).toBeLessThanOrEqual(height);
     expect(box.x + box.width).toBeGreaterThan(width - 10);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
-    // 時の帯（中央の下）は canvas の内に描くので、link とは重ならない。
+    // タイムライン（中央の下）は canvas の内に描くので、link とは重ならない。
     expect(canvas.y + canvas.height).toBe(height - LICENSES_LINE);
   });
 }

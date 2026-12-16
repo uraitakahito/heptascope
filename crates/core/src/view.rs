@@ -52,7 +52,7 @@ const RAMP: [[f32; 3]; 5] = [
     [255.0, 110.0, 70.0],
 ];
 
-/// 主の量を、この倍の整数にして足す（カテゴリの並びと時の帯の棒。100 万分の 1 の単位。金額なら µ$）。
+/// 主の量を、この倍の整数にして足す（カテゴリの並びとタイムラインの棒。100 万分の 1 の単位。金額なら µ$）。
 /// 浮動小数の足し算の順で、同じ額の並びや棒が揺れないよう、点ごとに整数に丸めてから足す。
 const AMOUNT_SCALE: f64 = 1e6;
 
@@ -634,7 +634,7 @@ impl View {
             .is_some_and(|a| self.is_log(a.column, a.spacing))
     }
 
-    /// 主の量の列（手がかりの `primary`。数の列だけ）。無ければ、時の帯の棒とカテゴリの並びは点の数で量る。
+    /// 主の量の列（手がかりの `primary`。数の列だけ）。無ければ、タイムラインの棒とカテゴリの並びは点の数で量る。
     pub fn primary(&self) -> Option<usize> {
         self.primary
     }
@@ -2732,7 +2732,7 @@ mod tests {
         assert_eq!(view.categories(0), ["a", "b"]);
         close(view.value((2, Spacing::Linear), 1), 30.0);
         close(view.value((3, Spacing::Log), 1), 2000f64.log10());
-        // 時の帯の棒には、時刻の無い点を数えない。
+        // タイムラインの棒には、時刻の無い点を数えない。
         let span =
             crate::timeline::Span::parse("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z").unwrap();
         assert!(view.bars(span).cost_micro_usd.iter().all(|v| *v == 0));

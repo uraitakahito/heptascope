@@ -1,4 +1,4 @@
-// 時の帯（docs/src/ui.md の「時の帯」）。canvas の中の帯は DOM から引けないので、入口の URL の `#window`・`#play` で開き、
+// タイムライン（docs/src/ui.md の「タイムライン」）。canvas の中の帯は DOM から引けないので、入口の URL の `#window`・`#play` で開き、
 // 再生を止めるのは Space の鍵で見る。
 import { expect, test, type Page } from '@playwright/test';
 import { OUTSIDE_SEEN, SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColor, probeColors } from './helpers';
