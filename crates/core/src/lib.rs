@@ -15,6 +15,7 @@
 //! - [`space`] は、3D の空間の計算。目（[`Eye`]）と、その行列・点を画面に写す（[`project`]）・指に近い点を選ぶ（[`pick`]）・
 //!   点の 3D の位置（[`positions`]）・軸の写し（[`Scale`]）と目盛りの字の間引き（[`labels`]）・そろえた軸の箱の辺（[`edges`]）と、
 //!   刻みを決めた目盛り（[`ticks_by`]）。
+//! - [`shape`] は、点の形の段。値を、点の数がほぼ同じになる段に分け（[`levels`]）、段の値の幅を凡例の字にする（[`level_texts`]）。
 //! - `sample` は、試験の見本の frame の作り手（試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。
 pub mod agent_docs;
 pub mod align;
@@ -24,6 +25,7 @@ pub mod join;
 pub mod points;
 #[cfg(any(test, feature = "sample"))]
 pub mod sample;
+pub mod shape;
 pub mod space;
 pub mod timeline;
 pub mod view;
@@ -34,6 +36,7 @@ pub use frame::{Cut, Frame, FrameError};
 pub use points::{Merged, MergedColumn, NO_NAME};
 #[cfg(any(test, feature = "sample"))]
 pub use sample::{Answer, Columns, Event, Events, events_frame, usage_frame};
+pub use shape::{LEVELS, Level, LevelText, Levels, level_texts, levels};
 pub use space::{
     Axes, EDGE_MIN, Eye, Label, Matrix, ORIGIN, Rect, Scale, Spot, Tick, edges, even_step, labels,
     origin, pick, pick_by, positions, positions_in, project, scales, scales_in, spread, ticks,

@@ -77,41 +77,62 @@ pub fn human(x: f64) -> String {
 /// 10〜14 を 0.5 ごとに置く時の `10.5`・150,000〜150,300 を 50 ごとに置く時の `150.05k`）。刻みが数でない・0 より
 /// 大きくない時は [`human`] と同じ。
 pub fn stepped(x: f64, step: f64) -> String {
-    let a = x.abs();
-    let (div, unit) = if a >= 999_950_000.0 {
-        (1e9, "B")
-    } else if a >= 999_950.0 {
-        (1e6, "M")
-    } else if a >= 999.5 {
-        (1e3, "k")
-    } else {
-        (1.0, "")
-    };
-    // 単位ごとの、ふだんの小数の桁の数。
-    let usual = if !unit.is_empty() {
-        1
-    } else if a >= 10.0 {
-        0
-    } else if a >= 1.0 {
-        1
-    } else if a > 0.0 {
-        // 1 より小さい数の頭の数字の桁（0.0015 なら -3）から、3 桁目までの小数の桁の数（3 から 14 の内）。
-        (2 - a.log10().floor().clamp(-12.0, -1.0) as i32) as usize
-    } else {
-        // 0 と、数でない値。
-        3
-    };
+    let short = Short::of(x);
     // 刻みを書き分ける小数の桁の数（刻みは 1・2・5 か 10 の冪なので、頭の数字の桁で足りる。0 から 14 の内）。
     let need = if step.is_finite() && step > 0.0 {
-        (-(step / div).log10().floor()).clamp(0.0, 14.0) as usize
+        (-(step / short.div).log10().floor()).clamp(0.0, 14.0) as usize
     } else {
         0
     };
-    let text = format!("{}{unit}", trimmed(a / div, usual.max(need)));
-    if x < 0.0 && text != "0" {
-        format!("-{text}")
-    } else {
-        text
+    short.text(x, short.digits.max(need))
+}
+
+/// 数の短い字（[`human`]）の、単位と小数の桁の数。
+struct Short {
+    /// 単位の大きさ（`k` なら 1,000）。
+    div: f64,
+    /// 単位の字（無ければ空）。
+    unit: &'static str,
+    /// ふだんの小数の桁の数。
+    digits: usize,
+}
+
+impl Short {
+    fn of(x: f64) -> Self {
+        let a = x.abs();
+        let (div, unit) = if a >= 999_950_000.0 {
+            (1e9, "B")
+        } else if a >= 999_950.0 {
+            (1e6, "M")
+        } else if a >= 999.5 {
+            (1e3, "k")
+        } else {
+            (1.0, "")
+        };
+        let digits = if !unit.is_empty() {
+            1
+        } else if a >= 10.0 {
+            0
+        } else if a >= 1.0 {
+            1
+        } else if a > 0.0 {
+            // 1 より小さい数の頭の数字の桁（0.0015 なら -3）から、3 桁目までの小数の桁の数（3 から 14 の内）。
+            (2 - a.log10().floor().clamp(-12.0, -1.0) as i32) as usize
+        } else {
+            // 0 と、数でない値。
+            3
+        };
+        Self { div, unit, digits }
+    }
+
+    /// `x` を、この単位で小数 `digits` 桁まで書いた字。
+    fn text(&self, x: f64, digits: usize) -> String {
+        let text = format!("{}{}", trimmed(x.abs() / self.div, digits), self.unit);
+        if x < 0.0 && text != "0" {
+            format!("-{text}")
+        } else {
+            text
+        }
     }
 }
 
@@ -1093,18 +1114,72 @@ fn symbol(field: &Field) -> Option<String> {
 /// 数の列の値 `x` の字（通貨の印は付けない。決まりは [`View::text`]）。
 fn written(field: &Field, x: f64) -> String {
     match field.decimals {
-        Some(Decimals::Fixed(digits)) => format!("{x:.digits$}", digits = usize::from(digits)),
-        Some(Decimals::Range { min, max }) => {
+        Some(decimals) => format!("{x:.digits$}", digits = digits(decimals, x)),
+        // 整数の列の値は整数（2^53 を超えれば丸まる）。
+        None if field.kind == FieldType::Integer => grouped(x.round() as i64),
+        None => human(x),
+    }
+}
+
+/// 値 `x` を書く小数の桁の数（[`Decimals`] の決まり）。
+fn digits(decimals: Decimals, x: f64) -> usize {
+    match decimals {
+        Decimals::Fixed(digits) => usize::from(digits),
+        Decimals::Range { min, max } => {
             let mut digits = min;
             // `10^-桁` は 1 ÷ 10^桁（10^桁 は丸めの無い整数で、割り算は正しく丸まる。0.01 などの字の値と同じ）。
             while digits < max && x != 0.0 && x.abs() < 1.0 / 10f64.powi(i32::from(digits)) {
                 digits = (digits + 2).min(max);
             }
-            format!("{x:.digits$}", digits = usize::from(digits))
+            usize::from(digits)
         }
-        // 整数の列の値は整数（2^53 を超えれば丸まる）。
-        None if field.kind == FieldType::Integer => grouped(x.round() as i64),
-        None => human(x),
+    }
+}
+
+/// 数の列の値を、[`number_text`] より細かくも書ける字（となりの値と書き分ける時に使う）。
+pub(crate) struct Fine {
+    /// 字（通貨の列は頭に通貨の印）。
+    pub text: String,
+    /// 字の表す数（丸めた後の値）。
+    pub value: f64,
+    /// 小数点の後の桁の数（`12.3k` は 1 - 3 = -2）。大きいほど細かい。
+    pub place: i32,
+}
+
+/// 数の列 `field` の値 `x` の字を、[`number_text`] の桁に小数を `extra` 桁足して書く（0 なら [`number_text`] と同じ字）。
+pub(crate) fn fine(field: &Field, x: f64, extra: usize) -> Fine {
+    let short = match field.decimals {
+        Some(decimals) => Short {
+            div: 1.0,
+            unit: "",
+            digits: digits(decimals, x),
+        },
+        None if field.kind == FieldType::Integer => Short {
+            div: 1.0,
+            unit: "",
+            digits: 0,
+        },
+        None => Short::of(x),
+    };
+    let digits = short.digits + extra;
+    let text = if extra == 0 {
+        number_text(field, x)
+    } else {
+        let text = if field.decimals.is_some() || field.kind == FieldType::Integer {
+            format!("{x:.digits$}")
+        } else {
+            short.text(x, digits)
+        };
+        format!("{}{text}", symbol(field).unwrap_or_default())
+    };
+    // 書いた桁で丸めた数（書いた字を読み戻すので、字の大小と同じ並びになる）。
+    let value = format!("{:.digits$}", x / short.div)
+        .parse()
+        .map_or(x, |rounded: f64| rounded * short.div);
+    Fine {
+        text,
+        value,
+        place: digits as i32 - short.div.log10().round() as i32,
     }
 }
 
