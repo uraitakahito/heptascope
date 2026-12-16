@@ -26,22 +26,28 @@ async fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "使い方: hexascope-server（環境変数 HEXASCOPE_LISTEN・HEXASCOPE_SOURCES・HEXASCOPE_DEFAULT_SOURCE・HEXASCOPE_AGENT_DOCS_URL で起きる）";
+const USAGE: &str = "使い方: hexascope-server（環境変数 HEXASCOPE_LISTEN・HEXASCOPE_SOURCES・HEXASCOPE_DEFAULT_SOURCE で起きる）";
 
-/// 前の版（0.31.0 まで）が読み、今は読まない設定の名。
-const UNREAD: [&str; 3] = [
-    "HEXASCOPE_CASTLIST_URL",
-    "HEXASCOPE_CASTLIST_GLOSSARY_URL",
-    "HEXASCOPE_CASTLIST_LINKS",
+/// 前の版が読み、今は読まない設定の名と、その訳（読まなくなった版と、代わり）。
+const UNREAD: [(&str, &str); 4] = [
+    ("HEXASCOPE_CASTLIST_URL", SOURCES_SINCE),
+    ("HEXASCOPE_CASTLIST_GLOSSARY_URL", SOURCES_SINCE),
+    ("HEXASCOPE_CASTLIST_LINKS", SOURCES_SINCE),
+    (
+        "HEXASCOPE_AGENT_DOCS_URL",
+        "0.34.0 から。値の解説は、データソースが数に添えた物を出す",
+    ),
 ];
+
+const SOURCES_SINCE: &str = "0.32.0 から。データソースは HEXASCOPE_SOURCES に書く";
 
 /// 起きて、止める合図まで受け続ける。
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let settings = Settings::from_env()?;
     // 前の版が読んだ名が環境に残っていれば、読まないことを 1 行ずつ知らせる（起きるのは止めない）。
-    for name in UNREAD {
+    for (name, why) in UNREAD {
         if std::env::var_os(name).is_some() {
-            eprintln!("{name} は読まない（0.32.0 から。データソースは HEXASCOPE_SOURCES に書く）");
+            eprintln!("{name} は読まない（{why}）");
         }
     }
     // container の中では PID 1 になる。PID 1 は、受け口を作らないと止める合図を無視する。
@@ -72,10 +78,9 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect();
     tracing::info!(
-        "hexascope {} listen={} agent_docs={} sources={} default={}",
+        "hexascope {} listen={} sources={} default={}",
         env!("CARGO_PKG_VERSION"),
         listener.local_addr()?,
-        settings.agent_docs.as_deref().unwrap_or("-"),
         sources.join(","),
         settings.default_source,
     );

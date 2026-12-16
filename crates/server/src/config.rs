@@ -7,16 +7,10 @@
 //! | `HEXASCOPE_DEFAULT_SOURCE` | 既定のデータソース（`source` の無い問いが読む物）の名（`HEXASCOPE_SOURCES` に在る物） | `HEXASCOPE_SOURCES` の初めの名 |
 //! | `HEXASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEXASCOPE_SOURCES` に在る物） | 無い（どのデータソースにも、聞く先の `<host>:<port>` のまま送る） |
 //! | `HEXASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（今の名は `HEXASCOPE_SOURCES` に在る物）。画面は、URL の前の名を今の名と読む | 無い（別名は無い） |
-//! | `HEXASCOPE_AGENT_DOCS_URL` | agent type の解説の JSON（roster の docs の `agents.json`）の URL | 無い（解説を出さない） |
 //!
 //! ここに無い名（前の版が読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS`・
-//! `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` など）は読まない（書いてあっても、読めない値でも起きる）。
+//! `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL`・`HEXASCOPE_AGENT_DOCS_URL` など）は読まない（書いてあっても、読めない値でも起きる）。
 //!
-//! 解説の JSON の URL は、画面（ブラウザ）が直に読む先で、CSP の `connect-src` にもそのまま書く。だから字を限る:
-//! `https://<host>[:<port>]/<path>`（試験のために `http://127.0.0.1:<port>/<path>`・`http://localhost:<port>/<path>` も）で、
-//! path は英数字と `/`・`-`・`_`・`.`・`~` だけ・`/` で終わらない（CSP の source は、`/` で終わらない path ならその URL だけに当たる）。
-//! `?`・`#`・`;`・`,`・空白・利用者の名は受けない。ブラウザが読む URL と字のまま同じになるよう、host の大文字・書かなくてよい port
-//! （`https` の `:443`・`http` の `:80`）・path の `.`・`..`・空の段（`//`）も受けない（受けると、画面の比べと CSP が黙って合わない）。
 //! データソースの聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。`http://<host>:<port>` に、
 //! パス（英数字と `/`・`-`・`_`・`.`・`~`。段に `.`・`..`・空（`//`）は置かない）を付けてよい形だけを受ける。
 //! 送る `Host` は、書かなければ聞く先の `<host>:<port>`。`Host` で名を確かめる先には、`HEXASCOPE_SOURCE_HOSTS` で、
@@ -29,8 +23,6 @@ pub const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub listen: String,
-    /// agent type の解説の JSON の URL（[`parse_docs_url`] で確かめた字）。無ければ、画面は解説を出さない。
-    pub agent_docs: Option<String>,
     /// データソース（`HEXASCOPE_SOURCES`。書いた順）。1 つは在る。
     pub sources: Vec<Source>,
     /// 既定のデータソース（`source` の無い問いが読む物）の名（`HEXASCOPE_DEFAULT_SOURCE`。無ければ [`Settings::sources`] の
@@ -69,10 +61,6 @@ impl Settings {
     /// 名から値を引く関数で読む（試験は環境変数を使わずに呼ぶ）。空の値は、無いのと同じ。
     pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let get = |name: &str| get(name).filter(|v| !v.is_empty());
-        let name = "HEXASCOPE_AGENT_DOCS_URL";
-        let agent_docs = get(name)
-            .map(|value| parse_docs_url(&value).map_err(|rule| format!("{name} は {rule}")))
-            .transpose()?;
         let mut sources = get("HEXASCOPE_SOURCES")
             .map(|value| parse_sources(&value))
             .transpose()?
@@ -96,7 +84,6 @@ impl Settings {
         }
         Ok(Self {
             listen: get("HEXASCOPE_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
-            agent_docs,
             aliases: get("HEXASCOPE_SOURCE_ALIASES")
                 .map(|value| parse_aliases(&sources, &value))
                 .transpose()?
@@ -104,51 +91,6 @@ impl Settings {
             sources,
             default_source,
         })
-    }
-}
-
-/// 解説の JSON の URL を確かめる（字の決まりは、この file の頭）。確かめた字をそのまま返す（CSP に書く字と、画面に渡す字）。
-pub fn parse_docs_url(url: &str) -> Result<String, String> {
-    let rule = || {
-        format!(
-            "https://<host>/<path> の形で、host は小文字、path は英数字と / - _ . ~ だけ・/ で終わらない・. と .. と空の段が無い（{url}）"
-        )
-    };
-    let (rest, loopback_only) = if let Some(rest) = url.strip_prefix("https://") {
-        (rest, false)
-    } else if let Some(rest) = url.strip_prefix("http://") {
-        (rest, true)
-    } else {
-        return Err(rule());
-    };
-    let (authority, path) = rest.split_once('/').ok_or_else(rule)?;
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (authority, None),
-    };
-    let host_ok = !host.is_empty()
-        && host
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'));
-    let default_port = if loopback_only { "80" } else { "443" };
-    let port_ok = port.is_none_or(|p| {
-        p != default_port
-            && !p.is_empty()
-            && p.bytes().all(|b| b.is_ascii_digit())
-            && p.parse::<u16>().is_ok_and(|p| p > 0)
-    });
-    // 試験のための http は、host の中（loopback）で、port を書いた時だけ。
-    let scheme_ok = !loopback_only || (matches!(host, "127.0.0.1" | "localhost") && port.is_some());
-    let path_ok = !path.is_empty()
-        && !path.ends_with('/')
-        && path.split('/').all(|seg| !matches!(seg, "" | "." | ".."))
-        && path
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~'));
-    if host_ok && port_ok && scheme_ok && path_ok {
-        Ok(url.to_owned())
-    } else {
-        Err(rule())
     }
 }
 
@@ -327,7 +269,6 @@ mod tests {
         let settings = read(&[ONE]).unwrap();
         assert_eq!(settings.listen, "0.0.0.0:8080");
         assert_eq!(DEFAULT_LISTEN, "0.0.0.0:8080");
-        assert_eq!(settings.agent_docs, None);
         assert_eq!(settings.default_source, "one");
         assert_eq!(settings.aliases, []);
     }
@@ -390,66 +331,6 @@ mod tests {
                 format!("HEXASCOPE_DEFAULT_SOURCE の名 {name} は、HEXASCOPE_SOURCES に無い"),
                 "{name}"
             );
-        }
-    }
-
-    #[test]
-    fn 解説の_json_の_url_は_書かなければ無く_書けば確かめた字() {
-        assert_eq!(read(&[ONE]).unwrap().agent_docs, None);
-        assert_eq!(
-            read(&[ONE, ("HEXASCOPE_AGENT_DOCS_URL", "")])
-                .unwrap()
-                .agent_docs,
-            None
-        );
-        for value in [
-            "https://uraitakahito.github.io/roster/agents.json",
-            "https://docs.example:8443/a/b-c_d.e~f",
-            "http://127.0.0.1:18899/agents.json",
-            "http://localhost:18899/x/agents.json",
-        ] {
-            assert_eq!(
-                read(&[ONE, ("HEXASCOPE_AGENT_DOCS_URL", value)])
-                    .unwrap()
-                    .agent_docs
-                    .as_deref(),
-                Some(value)
-            );
-        }
-    }
-
-    #[test]
-    fn 解説の_json_の_url_の形が違えば_名と値を書いて断る() {
-        for value in [
-            "http://uraitakahito.github.io/roster/agents.json",
-            "http://127.0.0.1/agents.json",
-            "https://uraitakahito.github.io",
-            "https://uraitakahito.github.io/",
-            "https://uraitakahito.github.io/roster/",
-            "https://uraitakahito.github.io/roster/agents.json?x=1",
-            "https://uraitakahito.github.io/roster/agents.json#a",
-            "https://uraitakahito.github.io/a;b",
-            "https://uraitakahito.github.io/a,b",
-            "https://uraitakahito.github.io/a b",
-            "https://uraitakahito.github.io/a'b",
-            "https://user@uraitakahito.github.io/agents.json",
-            "https://Uraitakahito.github.io/roster/agents.json",
-            "https://uraitakahito.github.io:443/roster/agents.json",
-            "http://127.0.0.1:80/agents.json",
-            "https://uraitakahito.github.io/a/../agents.json",
-            "https://uraitakahito.github.io/./agents.json",
-            "https://uraitakahito.github.io//agents.json",
-            "https://uraitakahito.github.io:0/agents.json",
-            "https://:443/agents.json",
-            "javascript:alert(1)",
-            "なんでも",
-        ] {
-            let error = read(&[ONE, ("HEXASCOPE_AGENT_DOCS_URL", value)]).unwrap_err();
-            assert!(
-                error.starts_with("HEXASCOPE_AGENT_DOCS_URL は https://<host>/<path> の形"),
-                "{value}: {error}"
-            );
-            assert!(error.ends_with(&format!("（{value}）")), "{value}: {error}");
         }
     }
 
@@ -581,6 +462,14 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(settings, read(&[ONE]).unwrap());
+    }
+
+    #[test]
+    fn 前の版の_値の解説の名は_読めない値でも読まない() {
+        for value in ["https://docs.example/notes.json", "なんでも"] {
+            let settings = read(&[ONE, ("HEXASCOPE_AGENT_DOCS_URL", value)]).unwrap();
+            assert_eq!(settings, read(&[ONE]).unwrap(), "{value}");
+        }
     }
 
     #[test]

@@ -6,11 +6,10 @@
 // 見本の行は、frame-stub.mjs が、起きた時の「今」から作る（パス /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
 // hexascope は 5 つ起こす。どれも HEXASCOPE_SOURCES の初め（既定のデータソース）が records:
-//   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も agent type の解説も無い）
+//   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も値の解説も無い）
 //   - だれも待ち受けていない port（127.0.0.1:1）に向けた物（データソースに届かない時の画面を見る。tests/unreachable.spec.ts）
-//   - 見本の /records-configured（列の用語の項・値からの link・解説の結びを frame が持つ。行き先は起こさない）に向け、解説の JSON の
-//     URL（docs の代わりの docs-stub.mjs）を HEXASCOPE_AGENT_DOCS_URL に設定した物（tests/docs.spec.ts・tests/terms.spec.ts・
-//     tests/links.spec.ts）
+//   - 見本の /records-configured（列の用語の項・値からの link・値の解説を frame が持つ。行き先は起こさない）に向けた物
+//     （tests/notes.spec.ts・tests/terms.spec.ts・tests/links.spec.ts）
 //   - records に続けて、使用量でない形のデータソース（frame-stub.mjs のパス /。名は e2e。前の名 e2e-old を HEXASCOPE_SOURCE_ALIASES に）を
 //     書いた物（tests/sources.spec.ts）
 //   - records に続けて、frame-stub.mjs の 2 つのデータソース（e2e と tracker。tracker の表が、e2e の usage の表との結びを述べる）を
@@ -28,8 +27,6 @@ const nowhere = 'http://127.0.0.1:1';
 const server = process.env.HEXASCOPE_E2E_SERVER;
 const build = server ? `exec "${server}"` : 'cargo build --locked --bin hexascope-server && exec ../target/debug/hexascope-server';
 
-// 解説の JSON の URL（docs-stub.mjs。port は、起こす時の shell が読む）。
-const AGENT_DOCS = 'http://127.0.0.1:$HEXASCOPE_E2E_DOCS_STUB_PORT/agents.json';
 // データソースの代わり（frame-stub.mjs）のパスの URL（port は、起こす時の shell が読む）。
 const stub = (path: string) => `http://127.0.0.1:$HEXASCOPE_E2E_FRAME_STUB_PORT${path}`;
 // hexascope-server を起こす命令（HEXASCOPE_SOURCES に、名=URL を並びの順に書く。初めが既定のデータソース）。先に起きた物の port
@@ -64,18 +61,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      // roster の docs の代わり（agent type の解説の JSON を、GitHub Pages と同じく CORS を許して返す）。データソースの代わりに URL を
-      // 渡すので、先に起こす。
-      command: 'exec node docs-stub.mjs',
-      wait: listening('hexascope_e2e_docs_stub_port'),
-      timeout: 60_000,
-      reuseExistingServer: false,
-    },
-    {
       // データソースの代わり（受け渡しの frame を返す。使用量の見本の records と、使用量でない形の e2e と、課題の tracker）。
-      // /records-configured の frame が述べる解説の JSON の URL は、下の「設定した hexascope」の HEXASCOPE_AGENT_DOCS_URL と同じ値
-      // （違えば、画面は解説を取りに行けない。CSP の connect-src）。
-      command: `export FRAME_STUB_AGENT_DOCS_URL="${AGENT_DOCS}" && exec node frame-stub.mjs`,
+      command: 'exec node frame-stub.mjs',
       env: { FRAME_STUB_LISTEN: '127.0.0.1:0' },
       wait: listening('hexascope_e2e_frame_stub_port'),
       timeout: 60_000,
@@ -99,11 +86,10 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // 用語の項・値からの link・解説の結びを持つ見本を読み、解説の JSON の URL を設定した hexascope（CSP の connect-src に、その URL
-      // だけが足される）。
-      command: hexascope([`records=${stub('/records-configured')}`], { HEXASCOPE_AGENT_DOCS_URL: AGENT_DOCS }),
+      // 用語の項・値からの link・値の解説を持つ見本を読む hexascope。
+      command: hexascope([`records=${stub('/records-configured')}`]),
       env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_docs_port'),
+      wait: listening('hexascope_e2e_configured_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },

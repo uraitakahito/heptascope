@@ -15,8 +15,9 @@
 //! - 捨てる: 知らない欄（後の版で足す欄）と、手がかり（`hints`）のうち、知らない語・無い列・役の合わない列を指す物。
 //!   列の `entity` のうち、名の欄でない列・字か整数でない列・形の違う名・同じ名の 2 つ目の物（`entity` だけ）。手がかりの `joined` の
 //!   うち、形の悪い結びと、自分の表を含まない結びと、中身の違う同じ `id` の結び（その結びだけ）。
+//!   列の `valueNotes`（値の解説）は、どの形の違いも誤りにしない（形の合わない 1 件・受ける形でない link・[`MAX_NOTES`] を越えた分だけを捨てる）。
 //!   `bucket` の暦の長さ（週・月・年）は、決めるまで受けず、`bucket` の無い列として読む。
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use serde::de::{self, Deserialize, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
@@ -149,6 +150,8 @@ pub struct Field {
     pub term: Option<Term>,
     /// 値から記録へ結ぶ link の型（4 つまで）。受ける形でない項は捨ててある。
     pub links: Vec<Link>,
+    /// 値の解説。1 件も使えなければ無い。
+    pub value_notes: Option<ValueNotes>,
     /// 単位（UCUM の字）。
     pub unit: Option<String>,
     /// 金額の通貨（ISO 4217）。`unit` と両方は持たない。
@@ -192,6 +195,30 @@ pub struct Link {
     /// link を出さない値の字（置き字のどれかの値が、これと同じなら出さない）。
     pub except: Vec<String>,
 }
+
+/// 列の値の解説（`valueNotes`）。字も link もデータソースが書いた物で、画面はそのまま出す。1 件より多い。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValueNotes {
+    /// 解説の全体の頁（受ける形でない URL は捨ててある）。
+    pub page: Option<Term>,
+    /// 値の字で引く解説。
+    pub items: BTreeMap<String, ValueNote>,
+}
+
+/// 値 1 つの解説。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValueNote {
+    /// 1 行の解説（日英のどちらかは在る。[`MAX_NOTE`] 字まで）。
+    pub text: Text,
+    /// 詳しい頁（受ける形でない URL は捨ててある）。
+    pub link: Option<Term>,
+}
+
+/// 1 つの列の、値の解説の数の上限（越えた分は捨てる）。
+pub const MAX_NOTES: usize = 500;
+
+/// 値の解説の字の数の上限（越えれば切って `…` を足す。崩れた答えでも吹き出しを広げすぎない）。
+pub const MAX_NOTE: usize = 200;
 
 /// 1 つの列の link の数の上限（越えた分は、並びの後ろから捨てる）。
 pub const MAX_LINKS: usize = 4;
@@ -322,8 +349,6 @@ pub struct Hints {
     pub space: Slots,
     /// 主の量（隠していない `measure` の列の番号）。
     pub primary: Option<usize>,
-    /// 名の欄に結ぶ解説。
-    pub explain: Option<Explain>,
     /// 出してよい画面。無ければ両方。
     pub views: Option<Vec<ViewName>>,
     /// 名を付けた結び（形の悪い物と、自分の表を含まない物は捨ててある）。同じ `id` の結びは片づけず、書かれたまま持つ
@@ -366,22 +391,6 @@ pub struct Slots {
     pub color: Option<usize>,
     /// 大きさ。
     pub size: Option<usize>,
-}
-
-/// 名の欄（`dimension` の列）に結ぶ解説。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Explain {
-    /// 名の欄の列の番号。
-    pub field: usize,
-    /// 解説の JSON の URL（データソースが書いたまま）。
-    pub docs: String,
-}
-
-impl Explain {
-    /// 解説の URL が、hexascope の設定で許した URL と同じか（字がそのまま同じ時だけ。設定が無ければ使わない）。
-    pub fn allowed(&self, configured: Option<&str>) -> bool {
-        configured == Some(self.docs.as_str())
-    }
 }
 
 /// 名を付けた結び（手がかりの `joined` の 1 つ）。形は確かめてある。結ぶ計算は [`crate::join`]。
@@ -863,6 +872,28 @@ impl Serialize for SourceOut<'_> {
     }
 }
 
+impl ValueNotes {
+    /// 列の `valueNotes` の JSON（無い欄は書かない）。
+    fn json(&self) -> Value {
+        let items: Object = self
+            .items
+            .iter()
+            .map(|(name, note)| {
+                let mut item = serde_json::json!({"text": TextOut(&note.text)});
+                if let Some(link) = &note.link {
+                    item["url"] = Value::String(link.url.clone());
+                }
+                (name.clone(), item)
+            })
+            .collect();
+        let mut notes = serde_json::json!({"items": items});
+        if let Some(page) = &self.page {
+            notes["page"] = Value::String(page.url.clone());
+        }
+        notes
+    }
+}
+
 impl Text {
     /// 日本語も英語も無いか。
     pub fn is_empty(&self) -> bool {
@@ -948,6 +979,9 @@ impl Serialize for FieldOut<'_> {
                 })
                 .collect();
             map.serialize_entry("links", &links)?;
+        }
+        if let Some(notes) = &field.value_notes {
+            map.serialize_entry("valueNotes", &notes.json())?;
         }
         if let Some(unit) = &field.unit {
             map.serialize_entry("unit", unit)?;
@@ -1143,14 +1177,6 @@ impl Serialize for HintsOut<'_> {
         }
         if let Some(primary) = name(hints.primary) {
             map.serialize_entry("primary", primary)?;
-        }
-        if let Some(explain) = &hints.explain
-            && let Some(field) = name(Some(explain.field))
-        {
-            map.serialize_entry(
-                "explain",
-                &serde_json::json!({"field": field, "docs": explain.docs}),
-            )?;
         }
         if let Some(views) = &hints.views {
             let views: Vec<&str> = views
@@ -1399,6 +1425,7 @@ fn drafts(fields: &[Value]) -> Result<Vec<Draft>, FrameError> {
                 });
             }
         };
+        let value_notes = get(obj, "valueNotes").and_then(value_notes);
         // 何の鍵か。名の欄で、字か整数の列の、形の合う名だけ（ほかは entity だけを捨てる）。
         let entity = match get(obj, "entity") {
             Some(Value::String(e))
@@ -1462,6 +1489,7 @@ fn drafts(fields: &[Value]) -> Result<Vec<Draft>, FrameError> {
                 description,
                 term,
                 links,
+                value_notes,
                 unit,
                 currency,
                 log,
@@ -1492,6 +1520,7 @@ impl Draft {
                 description: Text::default(),
                 term: None,
                 links: Vec::new(),
+                value_notes: None,
                 unit: None,
                 currency: None,
                 log: false,
@@ -1781,15 +1810,6 @@ fn hints(value: Option<&Value>, fields: &[Field], source: &str, table: Option<&s
         }
         slots
     };
-    let explain = match obj.get("explain") {
-        Some(Value::Object(explain)) => find(explain.get("field"), Some(Role::Dimension))
-            .zip(explain.get("docs").and_then(Value::as_str))
-            .map(|(field, docs)| Explain {
-                field,
-                docs: docs.to_owned(),
-            }),
-        _ => None,
-    };
     let views = match obj.get("views") {
         Some(Value::Array(names)) => {
             let mut views = Vec::new();
@@ -1813,7 +1833,6 @@ fn hints(value: Option<&Value>, fields: &[Field], source: &str, table: Option<&s
         space: slots("space", true),
         // 主の量は、隠していない measure の列（タイムライン・カテゴリの並び・表の並べ替えが同じ列を使う。表に出ない列で並べない）。
         primary: find(obj.get("primary"), Some(Role::Measure)).filter(|i| !fields[*i].hidden),
-        explain,
         views,
         joined: match obj.get("joined") {
             // 同じ id の結びは、ここでは片づけない（ほかの frame の結びと合わせて、集める時に 1 度だけ片づける）。
@@ -2057,6 +2076,54 @@ pub(crate) fn link(value: &Value) -> Option<Link> {
     })
 }
 
+/// 列の `valueNotes` を読む。形の合わない 1 件と、受ける形でない link（[`term`]）だけを捨て、使える解説が無ければ `None`。
+fn value_notes(value: &Value) -> Option<ValueNotes> {
+    let obj = value.as_object()?;
+    let link = |obj: &Object, key: &str| term(get(obj, key)?.as_str()?);
+    let items: BTreeMap<String, ValueNote> = get(obj, "items")?
+        .as_object()?
+        .iter()
+        .filter_map(|(name, item)| {
+            let item = item.as_object()?;
+            let text = note_text(get(item, "text")?.as_object()?)?;
+            let link = link(item, "url");
+            Some((name.clone(), ValueNote { text, link }))
+        })
+        .take(MAX_NOTES)
+        .collect();
+    (!items.is_empty()).then(|| ValueNotes {
+        page: link(obj, "page"),
+        items,
+    })
+}
+
+/// 値の解説の字（`ja`・`en` の片方でよい。空の字は無いのと同じ）。字でない値が在るか、どちらも無ければ `None`。
+fn note_text(obj: &Object) -> Option<Text> {
+    let part = |key: &str| match get(obj, key) {
+        None => Some(None),
+        Some(Value::String(s)) => Some(Some(one_line(s)).filter(|s| !s.is_empty())),
+        Some(_) => None,
+    };
+    let text = Text {
+        ja: part("ja")?,
+        en: part("en")?,
+    };
+    (!text.is_empty()).then_some(text)
+}
+
+/// 改行と制御の字を空白にして 1 行にし、[`MAX_NOTE`] 字で切る（切った時は `…` を足す）。
+fn one_line(text: &str) -> String {
+    let flat = text
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    match flat.char_indices().nth(MAX_NOTE) {
+        Some((end, _)) => format!("{}…", &flat[..end]),
+        None => flat,
+    }
+}
+
 /// 見せる字の欄（任意。`ja`・`en`）。
 fn text(obj: &Object, key: &str, at: &str) -> Result<Text, FrameError> {
     let Some(text) = object(obj, key, at)? else {
@@ -2167,7 +2234,6 @@ mod tests {
     use serde_json::{Value, json};
 
     const EXAMPLE: &str = include_str!("../../../docs/src/protocol/example-usage.json");
-    const DOCS: &str = "https://uraitakahito.github.io/roster/agents.json";
 
     fn read(v: Value) -> Result<Frame, FrameError> {
         Frame::parse(&v.to_string())
@@ -2249,6 +2315,10 @@ mod tests {
         // セッションは id で束ね（画面には出さない）、名は遅い行の物を見せる。
         assert!(at("sessionId").hidden);
         assert!(!at("session").hidden);
+        // 値の解説は、付けた列だけが持つ。
+        let notes = at("agent").value_notes.as_ref().unwrap();
+        assert!(notes.page.is_some() && notes.items.contains_key("main"));
+        assert_eq!(at("model").value_notes, None);
         for name in ["role", "key", "session"] {
             assert!(!at(name).key, "{name}");
             assert_eq!(at(name).agg, Agg::Latest, "{name}");
@@ -2332,13 +2402,6 @@ mod tests {
             }
         );
         assert_eq!(frame.hints.primary, i("cost"));
-        assert_eq!(
-            frame.hints.explain,
-            Some(Explain {
-                field: i("agent").unwrap(),
-                docs: DOCS.into()
-            })
-        );
         assert_eq!(
             frame.hints.views,
             Some(vec![ViewName::Scatter, ViewName::Space])
@@ -2478,6 +2541,128 @@ mod tests {
         }
         for &url in TERMS_NG {
             assert!(!re.is_match(url), "Schema が受けてしまう: {url:?}");
+        }
+    }
+
+    /// 列 `repo` に `valueNotes` を書いた frame を読んだ、その解説。
+    fn notes_of(notes: Value) -> Option<ValueNotes> {
+        let mut v = minimal();
+        v["fields"][1]["valueNotes"] = notes;
+        read(v).unwrap().fields[1].value_notes.clone()
+    }
+
+    /// 日本語だけの解説の項。
+    fn note_ja(text: &str) -> Value {
+        json!({"text": {"ja": text}})
+    }
+
+    #[test]
+    fn 値の解説を読み_片方の言葉と_無い_link_と_null_を受け_読み戻せる() {
+        let mut v = minimal();
+        v["fields"][1]["valueNotes"] = json!({
+            "page": "https://docs.example/notes/",
+            "items": {
+                "a": {"text": {"ja": "甲", "en": "A"}, "url": "https://docs.example/notes/#a"},
+                "b": {"text": {"ja": null, "en": "B"}, "url": null},
+            }
+        });
+        let frame = read(v).unwrap();
+        let notes = frame.fields[1].value_notes.as_ref().unwrap();
+        assert_eq!(notes.page, term("https://docs.example/notes/"));
+        assert_eq!(
+            notes.items["a"],
+            ValueNote {
+                text: Text {
+                    ja: Some("甲".into()),
+                    en: Some("A".into())
+                },
+                link: term("https://docs.example/notes/#a"),
+            }
+        );
+        assert_eq!(notes.items["b"].text.ja, None);
+        assert_eq!(notes.items["b"].text.en.as_deref(), Some("B"));
+        assert_eq!(notes.items["b"].link, None);
+        // 無い欄は書かない。
+        assert_eq!(
+            frame.to_json()["fields"][1]["valueNotes"]["items"]["b"],
+            json!({"text": {"en": "B"}})
+        );
+        round_trip(&frame);
+    }
+
+    #[test]
+    fn 値の解説は_形の合わない_1_件と受けない_link_だけを捨て_1_件も無ければ無い() {
+        let notes = notes_of(json!({
+            "page": "javascript:alert(1)",
+            "items": {
+                "ok": note_ja("よい"),
+                "bad-link": {"text": {"ja": "よい"}, "url": "http://user@example.com/"},
+                "odd-link": {"text": {"ja": "よい"}, "url": 3},
+                "no-text": {"url": "https://example.com/"},
+                "text": {"text": "字"},
+                "number": {"text": {"ja": 3}},
+                "half": {"text": {"ja": "よい", "en": 3}},
+                "empty": {"text": {"ja": " \n ", "en": ""}},
+                "item": 3,
+            }
+        }))
+        .unwrap();
+        assert_eq!(notes.page, None);
+        let names: Vec<&str> = notes.items.keys().map(String::as_str).collect();
+        assert_eq!(names, ["bad-link", "odd-link", "ok"]);
+        assert!(notes.items.values().all(|note| note.link.is_none()));
+        // 全体の形が違っても、1 件も使えなくても、frame は読める。
+        for notes in [
+            json!(null),
+            json!([]),
+            json!("字"),
+            json!({"page": "https://example.com/"}),
+            json!({"items": []}),
+            json!({"items": {}}),
+            json!({"page": "https://example.com/", "items": {"a": 3}}),
+        ] {
+            assert_eq!(notes_of(notes.clone()), None, "{notes}");
+        }
+    }
+
+    #[test]
+    fn 値の解説の字は_1_行にして切り_件数は上限で切る() {
+        let text = |s: &str| {
+            notes_of(json!({"items": {"a": note_ja(s)}})).unwrap().items["a"]
+                .text
+                .ja
+                .clone()
+                .unwrap()
+        };
+        assert_eq!(text(" 一\r\n二\u{7}\u{85}  三 "), "一 二 三");
+        let full = "字".repeat(MAX_NOTE);
+        assert_eq!(text(&full), full);
+        assert_eq!(text(&format!("{full}字")), format!("{full}…"));
+        let many = |n: usize| -> Value {
+            let items: Object = (0..n).map(|i| (format!("v{i}"), note_ja("字"))).collect();
+            json!({"items": items})
+        };
+        assert_eq!(notes_of(many(MAX_NOTES)).unwrap().items.len(), MAX_NOTES);
+        assert_eq!(
+            notes_of(many(MAX_NOTES + 1)).unwrap().items.len(),
+            MAX_NOTES
+        );
+    }
+
+    #[test]
+    fn json_schema_の_value_notes_は_芯と同じ上限と_term_の型を持つ() {
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../docs/src/protocol/hexascope-1.schema.json"
+        ))
+        .unwrap();
+        let field = &schema["properties"]["fields"]["items"]["properties"];
+        let notes = &field["valueNotes"]["properties"];
+        assert_eq!(notes["items"]["maxProperties"], MAX_NOTES);
+        let item = &notes["items"]["additionalProperties"];
+        assert_eq!(item["required"], json!(["text"]));
+        let pattern = field["term"]["pattern"].as_str().unwrap();
+        for url in [&notes["page"], &item["properties"]["url"]] {
+            assert_eq!(url["pattern"], pattern);
         }
     }
 
@@ -3409,7 +3594,6 @@ mod tests {
                 "space": {"x": 3, "y": "minutes", "size": "minutes"}
             },
             "primary": "repo",
-            "explain": {"field": "minutes", "docs": DOCS},
             "views": ["table", "space", "space"]
         });
         let frame = read(v).unwrap();
@@ -3430,7 +3614,6 @@ mod tests {
             }
         );
         assert_eq!(frame.hints.primary, None);
-        assert_eq!(frame.hints.explain, None);
         assert_eq!(frame.hints.views, Some(vec![ViewName::Space]));
     }
 
@@ -3451,8 +3634,9 @@ mod tests {
     fn 手がかりの形が違っても捨てて読む() {
         for hints in [
             json!("scatter"),
-            json!({"defaults": [1], "primary": 3, "explain": "agent", "views": "scatter"}),
-            json!({"explain": {"field": "repo"}}),
+            json!({"defaults": [1], "primary": 3, "views": "scatter"}),
+            // 前の版の欄（無い欄として読み捨てる）。
+            json!({"explain": {"field": "repo", "docs": "https://example.com/notes.json"}}),
             json!({"views": [1, "nope"]}),
         ] {
             let mut v = minimal();
@@ -3543,18 +3727,6 @@ mod tests {
             item["properties"]["label"],
             schema["properties"]["hints"]["properties"]["joined"]["items"]["properties"]["label"]
         );
-    }
-
-    #[test]
-    fn 解説の_url_は設定と同じ字の時だけ使う() {
-        let explain = Explain {
-            field: 0,
-            docs: DOCS.into(),
-        };
-        assert!(explain.allowed(Some(DOCS)));
-        assert!(!explain.allowed(Some("https://uraitakahito.github.io/roster/agents.json?x")));
-        assert!(!explain.allowed(Some("https://example.com/agents.json")));
-        assert!(!explain.allowed(None));
     }
 
     #[test]
@@ -4141,7 +4313,6 @@ mod tests {
                     "space": {"x": "model", "y": "role", "z": "outputTokens", "color": "cost", "size": "apiRequestCount"},
                 },
                 "primary": "cost",
-                "explain": {"field": "agent", "docs": DOCS},
                 "views": ["scatter", "space"],
                 // 既定の require（all）でない結びは、require を書く。
                 "joined": [{

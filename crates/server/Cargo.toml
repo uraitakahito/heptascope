@@ -1,4 +1,4 @@
-# hexascope の server。多次元のデータを見る画面を配る所（アクセス制御・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources・画面に渡す設定 /api/config）。
+# hexascope の server。多次元のデータを見る画面を配る所（アクセス制御・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources）。
 # data は持たない。
 # binary は hexascope-server（src/main.rs）。
 [package]
@@ -31,7 +31,7 @@ serde_urlencoded = "0.7"
 sha2 = "0.11"
 # /api/frame の引数の形。
 serde = { version = "1", features = ["derive"] }
-# /healthz と、アクセス制御の層が断る答えと、/api/frame・/api/config の答えの JSON。
+# /healthz と、アクセス制御の層が断る答えと、/api/sources の答えの JSON。
 serde_json = { version = "1", features = ["raw_value"] }
 # /healthz の今の時刻と、/api/frame の引数の時刻（RFC 3339）。
 time = { version = "0.3", features = ["formatting", "parsing"] }

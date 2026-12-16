@@ -1,4 +1,4 @@
-// 既定のデータソースに届かない時の画面。相手は、だれも待ち受けていない port に向けて起こした hexascope（playwright.config.ts の 4 つ目）。
+// 既定のデータソースに届かない時の画面。相手は、だれも待ち受けていない port に向けて起こした hexascope（playwright.config.ts の 2 つ目の hexascope）。
 import { expect, test } from '@playwright/test';
 import { DOWN, body, collectProblems } from './helpers';
 

@@ -1,7 +1,7 @@
 // 結びの点の種類（docs/src/ui.md の「点の種類」）。データソースが既定の records だけの hexascope（baseURL）でも、records の使用量の
 // 表が出来事の表との結び usage-events を述べるので、段が出る（見本の出来事は e2e/frame-stub.mjs）。ほかの相手は、records に続けて
 // データソースを 2 つ（frame-stub.mjs の e2e と tracker）設定した
-// hexascope（playwright.config.ts の 7 つ目）。tracker の既定の表（課題の見積もり）が、自分の表と e2e の usage の表（課題を
+// hexascope（playwright.config.ts の 5 つ目の hexascope）。tracker の既定の表（課題の見積もり）が、自分の表と e2e の usage の表（課題を
 // 持つ使用量）の結び issue-cost を述べる（データソースをまたぐ結び）。点の種類の button と右の盤の字は canvas の中なので、画面が
 // data-kinds-at に書く中心を押し、data- の欄で確かめる。
 import { expect, test, type Page } from '@playwright/test';

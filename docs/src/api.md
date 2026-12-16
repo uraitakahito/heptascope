@@ -1,6 +1,6 @@
 # サーバーの API
 
-hexascope のサーバーが答えるパスのうち、画面が読む 3 つ（`/api/frame`・`/api/sources`・`/api/config`）の決まり。パスの一覧とアクセス制御は [概要](index.md)。
+hexascope のサーバーが答えるパスのうち、画面が読む 2 つ（`/api/frame`・`/api/sources`）の決まり。パスの一覧とアクセス制御は [概要](index.md)。
 
 ## `/api/frame`
 
@@ -63,8 +63,7 @@ GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
 
 ### frame が持つ物
 
-- 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・解説の結び（`hints.explain`）は、みなデータソースの frame が持つ（hexascope の設定では足さない）。
-- `hints.explain` の `docs` は、設定 `HEXASCOPE_AGENT_DOCS_URL` の URL と同じ時だけ画面が使う（[受け渡し](protocol.md) の「手がかり」）。
+- 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・値の解説（列の `valueNotes`）は、みなデータソースの frame が持つ（hexascope の設定では足さない）。
 
 ### 誤り
 
@@ -183,18 +182,3 @@ GET /api/sources
 - **`title`**: server がそのデータソースから最後に読めた（問いと合った）、題の在る frame の題（`source.title`。字の在る言語だけ）。まだ読めていないデータソースと、題の無い frame しか読めていないデータソースには書かない。画面は、切り替えの button に題を出す（[画面](ui.md) の「データソース」）。
 - `title` も `tables` も memory に持つだけで、起こし直すと消える。
 - **`aliases`**: 設定 `HEXASCOPE_SOURCE_ALIASES` の前の名から今の名への組（`{"前の名": "今の名", …}`）。設定が無ければ書かない。server は前の名で中継しない（`/api/frame?source=<前の名>` は 404 `errors.source.unknown`）。画面が、入口の URL の `#source=<前の名>` を今の名で開く。
-
-## `/api/config`
-
-```text
-GET /api/config
-```
-
-画面に渡す設定を返す。`application/json` で、`Cache-Control: no-store`。
-
-```json
-{"agentDocs": "<agent type の解説の JSON の URL>"}
-```
-
-- `agentDocs` は、環境変数 `HEXASCOPE_AGENT_DOCS_URL`。無ければ `null`。
-- hexascope は解説を中継も保存もしない。画面が、この URL（roster の docs の `agents.json`。GitHub Pages は `Access-Control-Allow-Origin: *` を返す）をブラウザから直に読む。

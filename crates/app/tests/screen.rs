@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 use hexascope_app::{
-    Aligns, App, Docs, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Renderer, Request,
-    Scene, Screen, Slots, SpaceSlots, Spacings, Status,
+    Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Renderer, Request, Scene,
+    Screen, Slots, SpaceSlots, Spacings, Status,
 };
-use hexascope_core::frame::{JoinTable, Joined, Link, Require, Text};
+use hexascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
 use hexascope_core::{
     Answer, Events, Eye, Frame, Matrix, ORIGIN, Rect, Spacing, Span, View, Window, events_frame,
     project, usage_frame,
@@ -24,7 +24,7 @@ use hexascope_core::{
 /// 試験の道具: 行の無い見本の使用量の frame の写し（欄の id と刻み方を読む試験の列）。
 fn usage() -> &'static View {
     static USAGE: std::sync::LazyLock<View> =
-        std::sync::LazyLock::new(|| View::from_frame(&usage_frame(&Answer::default(), None)));
+        std::sync::LazyLock::new(|| View::from_frame(&usage_frame(&Answer::default())));
     &USAGE
 }
 
@@ -68,11 +68,11 @@ fn sample() -> Value {
 }
 
 /// 使用量の答えの JSON（`hexascope_core::Answer` の形）を、server の翻訳（[`usage_frame`]）で使用量の frame にする。セッションの id は
-/// セッションの名（server は castlist のセッションの id を書く）、解説の結びは解説の見本の URL（[`DOCS_URL`]。server の設定の URL）。
+/// セッションの名（server は castlist のセッションの id を書く）。
 fn answer(json: Value) -> Frame {
     let mut answer: Answer = serde_json::from_value(json).unwrap();
     answer.session_ids = answer.sessions.clone();
-    usage_frame(&answer, Some(DOCS_URL))
+    usage_frame(&answer)
 }
 
 /// 行の無い答え。
@@ -262,7 +262,6 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては既定(
             eye: "-0.62,0.42,6.60".to_owned(),
             as_of: String::new(),
             lang: "ja",
-            docs: "off",
             // 既定のデータソースの名は、一覧か初めの答えが届くまで知らない。
             source: String::new(),
             sources: String::new(),
@@ -418,7 +417,6 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             eye: "-0.62,0.42,6.60".to_owned(),
             as_of: "2026-11-28T12:34:56.789Z".to_owned(),
             lang: "ja",
-            docs: "off",
             source: "castlist".to_owned(),
             sources: String::new(),
             sources_at: String::new(),
@@ -1097,7 +1095,6 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             eye: "-0.62,0.42,6.60".to_owned(),
             as_of: "2026-11-28T12:34:56.789Z".to_owned(),
             lang: "ja",
-            docs: "off",
             source: "castlist".to_owned(),
             sources: String::new(),
             sources_at: String::new(),
@@ -3182,79 +3179,73 @@ fn 空間で_x_と_y_をそろえると辺の比が幅の比になり_そろえ�
     assert_align(&harness, "xy", "aligned", "X : Y = 1 : 1・Z は伸ばす");
 }
 
-/// agent type の解説の見本（docs の `agents.json` を読んで確かめた表）。`main` だけを持つ（`Explore` は持たない）。
-fn docs() -> hexascope_core::AgentDocs {
-    let raw = serde_json::from_value(json!({
-        "version": 1,
-        "page": "https://docs.example/roster/agents/",
-        "agents": [{
-            "name": "main",
-            "url": "https://docs.example/roster/agents/#main",
-            "summary": "セッションの本体の会話。subagent でない回。"
-        }]
-    }))
-    .unwrap();
-    hexascope_core::AgentDocs::from_raw("https://docs.example/roster/agents.json", raw).unwrap()
+/// [`answer`] の frame の agent の列に、値の解説を添えた物（`main` の解説だけを持つ。`Explore` は持たない）。
+fn noted() -> Frame {
+    let mut frame = answer(sample());
+    let agent = frame
+        .fields
+        .iter_mut()
+        .find(|field| field.name == "agent")
+        .expect("agent の列");
+    let link = |url: &str| {
+        Some(Term {
+            url: url.to_owned(),
+            host: "docs.example".to_owned(),
+        })
+    };
+    agent.value_notes = Some(ValueNotes {
+        page: link("https://docs.example/names/"),
+        items: [(
+            "main".to_owned(),
+            ValueNote {
+                text: Text {
+                    ja: Some(MAIN_NOTE.to_owned()),
+                    en: None,
+                },
+                link: link("https://docs.example/names/#main"),
+            },
+        )]
+        .into(),
+    });
+    frame
 }
 
-const DOCS_LINK: &str = "docs で読む ↗";
-const DOCS_NONE: &str = "docs に解説なし";
+/// 値 `main` の解説の見本。
+const MAIN_NOTE: &str = "セッションの本体の会話。subagent でない回。";
+const NO_NOTE: &str = "解説なし";
 
 #[test]
-fn 解説は_開いて初めの_1_度と_読み直すの後に読み_読む間も前の表を出したまま() {
-    let mut app = App::new();
-    assert_eq!(app.status().docs, "off");
-    assert!(app.docs_request());
-    assert_eq!(app.status().docs, "loading");
-    // 読んでいる間と、読めた後は、求めない。
-    assert!(!app.docs_request());
-    app.docs_loaded(Docs::Ready(docs()));
-    assert_eq!(app.status().docs, "ready");
-    assert!(!app.docs_request());
-    // 「読み直す」を押すと、もう 1 度読む（読む間も、前に読めた表を出したまま）。
-    assert!(app.poll(NOW).is_some());
-    app.loaded(&answer(sample()));
-    let mut harness = harness(app);
-    press(&mut harness, RELOAD);
-    assert!(harness.state_mut().docs_request());
-    assert_eq!(harness.state().status().docs, "ready");
-    // 読めなければ、解説を出さない（前の表も捨てる）。設定が無ければ off。
-    harness.state_mut().docs_loaded(Docs::Failed);
-    assert_eq!(harness.state().status().docs, "failed");
-    harness.state_mut().docs_loaded(Docs::Off);
-    assert_eq!(harness.state().status().docs, "off");
-}
-
-#[test]
-fn 右の盤は_agent_type_の下に_docs_の要約と_link_を出し_無い名は解説なしと頁への_link() {
-    // 解説を読めていない時は、今のまま（要約も link も出さない）。
+fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説の無い値は解説なしと頁への_link() {
+    // 解説の付かない frame には、解説も「解説なし」も link も出さない。
     let mut harness = space(answer(sample()));
     let at = spot(&harness, 2);
     click_at(&mut harness, at);
     assert_eq!(harness.state().status().selected, KEY_2);
-    assert!(!shown(&harness, DOCS_LINK));
-    assert!(!shown(&harness, DOCS_NONE));
-    // 読めた: 点 2 は main なので、要約と、節への link。
-    harness.state_mut().docs_loaded(Docs::Ready(docs()));
-    harness.run();
-    assert!(shown(
-        &harness,
-        "セッションの本体の会話。subagent でない回。"
-    ));
-    let link = harness.get_by_label(DOCS_LINK);
+    for label in [MAIN_NOTE, NO_NOTE] {
+        assert!(!shown(&harness, label), "{label}");
+    }
+    assert!(harness.query_by_label_contains("詳しく ↗").is_none());
+    // 点 2 は main なので、解説と、詳しい頁への link（読み上げの名に欄と値）と、その host。
+    let mut harness = space(noted());
+    let at = spot(&harness, 2);
+    click_at(&mut harness, at);
+    assert!(shown(&harness, MAIN_NOTE));
+    assert!(shown(&harness, "docs.example"));
+    assert!(!shown(&harness, NO_NOTE));
+    let open = "agent type main: 詳しく ↗";
+    let link = harness.get_by_label(open);
     assert_eq!(link.accesskit_node().role(), Role::Link);
-    assert!(!shown(&harness, DOCS_NONE));
     // link は、用語の項の link と同じく、押すと入口が取り出す所に積む（入口が opener を渡さずに開く。egui の Hyperlink で開かない）。
     assert!(
         harness.state_mut().take_opens().is_empty(),
         "押すまでは積まない"
     );
-    press(&mut harness, DOCS_LINK);
+    press(&mut harness, open);
     assert_eq!(
         harness.state_mut().take_opens(),
-        vec!["https://docs.example/roster/agents/#main".to_owned()]
+        vec!["https://docs.example/names/#main".to_owned()]
     );
-    // Explore の点（行 2。点 0〜3 のどれか）を選ぶと、docs に無い名なので「docs に解説なし」と、頁への link。
+    // Explore の点（行 2。点 0〜3 のどれか）は解説が無いので「解説なし」と、解説の全体の頁への link。
     let explore = (0..4)
         .find(|&i| {
             let at = spot(&harness, i);
@@ -3263,28 +3254,13 @@ fn 右の盤は_agent_type_の下に_docs_の要約と_link_を出し_無い名�
         })
         .expect("Explore の点が在る");
     assert!(explore < 4);
-    assert!(shown(&harness, DOCS_NONE));
-    assert!(shown(&harness, "解説の頁 ↗"));
-    assert!(!shown(&harness, DOCS_LINK));
-}
-
-#[test]
-fn 解説を読んでいる間に読み直すを押しても_新しい読みは始めず_届いてから読み直す() {
-    let mut app = App::new();
-    assert!(app.poll(NOW).is_some());
-    app.loaded(&answer(sample()));
-    assert!(app.docs_request());
-    let mut harness = harness(app);
-    // 1 つ目の読みが届く前に「読み直す」を押す: 2 つ目は始めない（答えが前後しない）。
-    press(&mut harness, RELOAD);
-    assert!(!harness.state_mut().docs_request());
-    assert_eq!(harness.state().status().docs, "loading");
-    // 1 つ目が届いた後に、求めておいた読み直しを始める（1 度だけ）。
-    harness.state_mut().docs_loaded(Docs::Ready(docs()));
-    assert!(harness.state_mut().docs_request());
-    assert!(!harness.state_mut().docs_request());
-    // 読み直しの間も、前の表を出したまま。
-    assert_eq!(harness.state().status().docs, "ready");
+    assert!(shown(&harness, NO_NOTE));
+    assert!(harness.query_by_label(open).is_none());
+    press(&mut harness, "agent type: 解説の頁 ↗");
+    assert_eq!(
+        harness.state_mut().take_opens(),
+        vec!["https://docs.example/names/".to_owned()]
+    );
 }
 
 #[test]
@@ -3537,13 +3513,10 @@ fn 時刻の無い点は空間でも選べ_時の窓が在れば窓の外() {
     assert_eq!(harness.state().status().selected, "");
 }
 
-// ---- 手がかり（hints。初めの割り当て・主の量・解説の列・出す画面） ----
-
-/// 手がかりの見本の解説の URL（[`docs`] の表を読んだ URL と同じ）。
-const DOCS_URL: &str = "https://docs.example/roster/agents.json";
+// ---- 手がかり（hints。初めの割り当て・主の量・出す画面） ----
 
 /// CI の仕事の frame（使用量の列の id を持たない。時刻・名 2 つ・数 3 つ）。手がかり `hints` は、`null` でなければ足す。
-/// 点は行の順に 3 つ（鍵も枠も無い）。`lane` の名は、解説の見本（[`docs`]）の `main` と、docs に無い `Explore`。
+/// 点は行の順に 3 つ（鍵も枠も無い）。`lane` の名は `main` と `Explore`。
 fn jobs(hints: Value) -> String {
     let mut frame = json!({
         "protocol": "hexascope/1",
@@ -3581,7 +3554,6 @@ fn hints(views: Value) -> Value {
             "space": {"x": "runner", "y": "lane", "z": "spend", "color": "retries", "size": "spend"}
         },
         "primary": "spend",
-        "explain": {"field": "lane", "docs": DOCS_URL},
         "views": views
     })
 }
@@ -3705,37 +3677,32 @@ fn 表の初めの並びは_primary_の大きい順_primary_が無ければ点�
     assert_eq!(job_rows(&harness), vec![JOBS[1], JOBS[2], JOBS[0]]);
 }
 
-/// frame `frame` で始め、解説の見本を読めた画面で、点 0（`lane` は `main`）を散布図で押す。
-fn explained(frame: &str) -> Harness<'static, App> {
-    let mut harness = framed("", frame, Lang::Ja);
-    harness.state_mut().docs_loaded(Docs::Ready(docs()));
-    harness.run();
-    let at = scatter_spot(&harness, 0);
-    click_at(&mut harness, at);
-    assert_eq!(harness.state().status().selected, JOBS[0]);
-    harness
-}
-
-const MAIN_SUMMARY: &str = "セッションの本体の会話。subagent でない回。";
-
 #[test]
-fn 解説は_explain_の列に結び_explain_の_url_が設定と違うか_explain_が無ければ出さない() {
-    // explain の列（lane）の値の下に、docs の要約と link。
-    let harness = explained(&jobs(hints(Value::Null)));
-    assert!(shown(&harness, MAIN_SUMMARY));
-    assert!(shown(&harness, DOCS_LINK));
-    // explain の URL が、読めた解説の URL（設定の URL）と違えば、捨てる。
-    let mut other = hints(Value::Null);
-    other["explain"]["docs"] = json!("https://other.example/agents.json");
-    let harness = explained(&jobs(other));
-    assert!(!shown(&harness, MAIN_SUMMARY));
-    assert!(!shown(&harness, DOCS_LINK));
-    assert!(!shown(&harness, DOCS_NONE));
-    // explain の無い frame には、解説を出さない。
-    let harness = explained(&jobs(json!({"primary": "spend"})));
-    assert!(!shown(&harness, MAIN_SUMMARY));
-    assert!(!shown(&harness, DOCS_LINK));
-    assert!(!shown(&harness, DOCS_NONE));
+fn 値の解説は_どの_frame_のどの列にも付き_link_の無い解説は_字だけを出す() {
+    /// 点 0（`lane` は `main`）を散布図で押した画面。`notes` は `lane` の列の `valueNotes`。
+    fn picked(notes: Value) -> Harness<'static, App> {
+        let mut frame: Value = serde_json::from_str(&jobs(Value::Null)).unwrap();
+        frame["fields"][1]["valueNotes"] = notes;
+        let mut harness = framed("", &frame.to_string(), Lang::Ja);
+        let at = scatter_spot(&harness, 0);
+        click_at(&mut harness, at);
+        assert_eq!(harness.state().status().selected, JOBS[0]);
+        harness
+    }
+    // link の無い解説: 字だけ。
+    let harness = picked(json!({"items": {"main": {"text": {"ja": MAIN_NOTE}}}}));
+    assert!(shown(&harness, MAIN_NOTE));
+    assert!(harness.query_by_label_contains("詳しく ↗").is_none());
+    // 今の言語の解説が無ければ、ほかの言語の解説。
+    let harness = picked(json!({"items": {"main": {"text": {"en": "The main lane"}}}}));
+    assert!(shown(&harness, "The main lane"));
+    // 値の解説も頁も無い: 「解説なし」だけ。
+    let harness = picked(json!({"items": {"other": {"text": {"ja": "ほか"}}}}));
+    assert!(shown(&harness, NO_NOTE));
+    assert!(harness.query_by_label_contains("解説の頁 ↗").is_none());
+    // 解説を添えない列には、何も足さない。
+    let harness = picked(Value::Null);
+    assert!(!shown(&harness, NO_NOTE));
 }
 
 #[test]

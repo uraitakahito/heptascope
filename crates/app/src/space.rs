@@ -11,12 +11,11 @@ use std::sync::Arc;
 use egui::{Color32, FontId, Galley, Pos2, RichText, Sense, Shape, Stroke, pos2, vec2};
 use hexascope_core::space::{LABEL_GAP, Plane, banded, bands, painted};
 use hexascope_core::{
-    AgentDocs, Axes, Eye, Kind, LEVELS, Label, Levels, Matrix, PALETTE, RADIUS_MIN, Rect, View,
-    Window, align, edges, even_step, labels, levels, origin, pick_by, positions_in, project,
-    scales_in, ticks_by,
+    Axes, Eye, Kind, LEVELS, Label, Levels, Matrix, PALETTE, RADIUS_MIN, Rect, View, Window, align,
+    edges, even_step, labels, levels, origin, pick_by, positions_in, project, scales_in, ticks_by,
 };
 
-use crate::app::{Explainer, fits_within, listed, mute, text_width, tooltip, unit};
+use crate::app::{fits_within, listed, mute, text_width, tooltip, unit};
 use crate::form;
 use crate::i18n::{self, t, t_args};
 use crate::state::{Chosen, SpaceSlots};
@@ -478,15 +477,8 @@ impl Room {
 
     /// 右の盤: 選んだ点の中身（点に指を乗せた時の枠と同じ欄）。用語の項の在る欄は、名の後ろに ℹ（押すと、左の盤の ℹ と
     /// 同じ枠に説明・用語集への link・host。値の下に link を並べると、用語の在る欄ごとに 2 行がくり返された）。
-    /// 解説を結べれば（`explainer`）、その列の値の下に、要約と
-    /// docs の節への link（無い名は「docs に解説なし」と、頁の頭への link）。結んだ点なら、その下に、表ごとの素の行（`raw`）。
-    pub(crate) fn detail(
-        &self,
-        ui: &mut egui::Ui,
-        view: &View,
-        explainer: Option<Explainer>,
-        raw: &[Raw],
-    ) {
+    /// 解説の付く列は、値の下に解説と link（[`crate::app::value_note`]）。結んだ点なら、その下に、表ごとの素の行（`raw`）。
+    pub(crate) fn detail(&self, ui: &mut egui::Ui, view: &View, raw: &[Raw]) {
         egui::Panel::right("chosen")
             .exact_size(236.0)
             .show(ui, |ui| {
@@ -545,7 +537,7 @@ impl Room {
                             });
                             ui.allocate_ui(vec2(value_width, 0.0), |ui| {
                                 ui.set_width(value_width);
-                                // agent type の解説は、値の下に積む（この列は横に並べる行の中なので、縦の枠を作る）。
+                                // 値の解説は、値の下に積む（この列は横に並べる行の中なので、縦の枠を作る）。
                                 ui.vertical(|ui| {
                                     ui.add(
                                         egui::Label::new(
@@ -553,9 +545,7 @@ impl Room {
                                         )
                                         .wrap(),
                                     );
-                                    if let Some(e) = explainer.filter(|e| e.column == column) {
-                                        agent_detail(ui, e.docs, &view.text(column, i));
-                                    }
+                                    crate::app::value_note(ui, view, column, i);
                                     // 値からの link（列の links の型に点の値を埋めた物）。出さない値の点には何も出さない。
                                     crate::app::value_links(ui, view, column, i);
                                 });
@@ -569,14 +559,7 @@ impl Room {
 
     /// 中央: 空間。上に軸の名と操作の字、下に箱と点。時の窓の外の点（`lens`）は灰で描き、指で選ばない。絞りに合わない点
     /// （`matched` が偽）は描かず、指で選ばない。
-    pub(crate) fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        view: &View,
-        explainer: Option<Explainer>,
-        lens: Lens,
-        matched: &[bool],
-    ) {
+    pub(crate) fn show(&mut self, ui: &mut egui::Ui, view: &View, lens: Lens, matched: &[bool]) {
         let axes = self.slots.axes(view);
         // 箱の辺（そろえた軸は 1 単位が同じ長さ。そろえない軸は今の辺）と、等間隔の軸の目盛りの刻み。
         let on = self.slots.align.resolve(view, &axes.axes()).on;
@@ -748,7 +731,7 @@ impl Room {
         }
         if let Some((i, (at, r))) = hover.and_then(|i| seen(i).map(|s| (i, s))) {
             painter.circle_stroke(at, r + 3.0, Stroke::new(2.0, FG));
-            tooltip(&painter, frame, at, view, explainer, i);
+            tooltip(&painter, frame, at, view, i);
         }
     }
 }
@@ -1264,36 +1247,6 @@ fn raw_rows(ui: &mut egui::Ui, raw: &[Raw]) {
     }
 }
 
-/// 右の盤の agent type の値の下: docs の要約（青・折り返す）と節への link。無い名は「docs に解説なし」と、頁の頭への link
-/// （頁の URL が設定と同じ origin の時だけ）。link は、用語の項の link と同じく、opener を渡さずに新しい tab で開く
-/// （[`crate::app::queue_open`]）。
-fn agent_detail(ui: &mut egui::Ui, docs: &AgentDocs, name: &str) {
-    // docs に無い名の link は、その名の節が在るように読めないよう、頁の頭への字（「解説の頁 ↗」）にする。
-    let (summary, url, color, link) = match docs.get(name) {
-        Some(doc) => (
-            doc.summary.clone(),
-            Some(doc.url.as_str()),
-            ACCENT,
-            t("agent-docs-link"),
-        ),
-        None => (
-            t("agent-docs-none"),
-            docs.page(),
-            MUTE,
-            t("agent-docs-page"),
-        ),
-    };
-    ui.add(egui::Label::new(RichText::new(summary).size(11.5).color(color)).wrap());
-    if let Some(url) = url {
-        let response = ui
-            .add(egui::Link::new(RichText::new(link).size(11.5)))
-            .on_hover_text(url);
-        if response.clicked() {
-            crate::app::queue_open(ui.ctx(), url.to_owned());
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1322,14 +1275,12 @@ mod tests {
         before.session_ids = vec!["id-a".to_owned(), "id-b".to_owned()];
         let mut after = before.clone();
         after.sessions[1] = "tpm.renamed".to_owned();
-        let view = View::from_frame(&hexascope_core::usage_frame(&before, None));
+        let view = View::from_frame(&hexascope_core::usage_frame(&before));
         let mut room = Room::new(SpaceSlots::default());
         let chosen = Chosen::of(&view, 1).unwrap();
         assert!(chosen.text().starts_with("tpm.1|"), "{}", chosen.text());
         room.chosen = Some((chosen, 1));
-        room.answered(&View::from_frame(&hexascope_core::usage_frame(
-            &after, None,
-        )));
+        room.answered(&View::from_frame(&hexascope_core::usage_frame(&after)));
         let (chosen, i) = room.chosen.clone().expect("同じ id の点を選んだまま");
         assert_eq!(i, 1);
         assert!(
@@ -1341,7 +1292,7 @@ mod tests {
 
     #[test]
     fn 点を送り直すのは_答えか割り当てが替わった後の初めの枚だけ() {
-        let view = View::from_frame(&hexascope_core::usage_frame(&answer(), None));
+        let view = View::from_frame(&hexascope_core::usage_frame(&answer()));
         let mut room = Room::new(SpaceSlots::default());
         let fresh = |room: &mut Room| {
             dots(
@@ -1416,7 +1367,7 @@ mod tests {
         // （CPU の決め（時刻の無い点は窓の外）と同じ）。
         // 時刻の在る点は、期間の初めからの秒。
         let dots = Dots::new(
-            &View::from_frame(&hexascope_core::usage_frame(&answer(), None)),
+            &View::from_frame(&hexascope_core::usage_frame(&answer())),
             &SpaceSlots::default(),
             None,
             lens,

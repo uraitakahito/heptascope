@@ -1,5 +1,5 @@
 // データソースの切り替え（docs/src/ui.md の「データソース」）。相手は、データソースを 2 つ（既定の records と、e2e/frame-stub.mjs の e2e）
-// 設定した hexascope（playwright.config.ts の 6 つ目）と、データソースが records だけの hexascope（baseURL）。切り替えの button は
+// 設定した hexascope（playwright.config.ts の 4 つ目の hexascope）と、データソースが records だけの hexascope（baseURL）。切り替えの button は
 // canvas の中なので、画面が data-sources-at に書く中心を押す。
 import { expect, test, type Page } from '@playwright/test';
 import { HEXASCOPE, RECORDS, SAMPLE, STUB, WITH_SOURCES, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';

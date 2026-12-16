@@ -573,6 +573,56 @@ async fn 続きの頁だけが_hexascope_の知らない型の列を足したら
 }
 
 #[tokio::test]
+async fn 値の解説だけが頁の間に替わっても継ぎ_1_頁目の解説を使う() {
+    // データソースが、1 頁目の後に解説を読み直した（足した・替えた・無くした）。
+    let noted = |notes: &str| {
+        FIELDS.replacen(
+            r#""name": "repo","#,
+            &format!(r#""name": "repo", "valueNotes": {notes},"#),
+            1,
+        )
+    };
+    let first = noted(r#"{"items": {"repo-1a": {"text": {"ja": "前の文"}}}}"#);
+    for second in [
+        noted(r#"{"items": {"repo-1a": {"text": {"ja": "後の文"}}}}"#),
+        noted("null"),
+        FIELDS.to_owned(),
+    ] {
+        let row = |n: u32| {
+            [
+                format!(r#""2026-12-0{n}T09:00:00.000Z""#),
+                format!(r#""repo-{n}a""#),
+                format!("{n}.5"),
+            ]
+        };
+        let (one, two) = (row(1), row(2));
+        let fake = pages(vec![
+            (
+                None,
+                ok(page_of(
+                    &first,
+                    one.each_ref().map(String::as_str),
+                    r#""next": "p2","#,
+                )),
+            ),
+            (
+                Some("p2"),
+                ok(page_of(&second, two.each_ref().map(String::as_str), "")),
+            ),
+        ])
+        .await;
+        let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+        assert_eq!(status, StatusCode::OK, "{second}: {body}");
+        assert!(body.contains("前の文"), "{second}: {body}");
+        assert!(!body.contains("後の文"), "{second}: {body}");
+        assert!(
+            body.contains("repo-1a") && body.contains("repo-2a"),
+            "{second}: {body}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn 問いに表の名が無い時も_続きの頁の表が_1_頁目と違えば_502() {
     for (name, second) in [("別の表", r#""table": "jobs","#), ("表の名が無い", "")] {
         let fake = pages(vec![

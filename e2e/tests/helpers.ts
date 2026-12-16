@@ -13,21 +13,18 @@ export const HEXASCOPE = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_PORT}`;
 export const DOWN = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOWN_PORT}`;
 
 /**
- * agent type の解説の JSON の URL を設定した hexascope（playwright.config.ts の 5 つ目）。既定のデータソースは、列の用語の項・
- * 値からの link・解説の結びを frame が持つ見本（frame-stub.mjs のパス /records-configured。行は上と同じ）。
+ * 列の用語の項・値からの link・値の解説を frame が持つ見本（frame-stub.mjs のパス /records-configured。行は上と同じ）を読む
+ * hexascope（playwright.config.ts の 3 つ目の hexascope）。
  */
-export const WITH_DOCS = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOCS_PORT}`;
+export const CONFIGURED = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_CONFIGURED_PORT}`;
 
-/** roster の docs の代わり（e2e/docs-stub.mjs）。 */
-export const DOCS_STUB = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOCS_STUB_PORT}`;
-
-/** データソースを 2 つ（records と、frame-stub.mjs の e2e）設定した hexascope（playwright.config.ts の 6 つ目）。 */
+/** データソースを 2 つ（records と、frame-stub.mjs の e2e）設定した hexascope（playwright.config.ts の 4 つ目の hexascope）。 */
 export const WITH_SOURCES = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_SOURCES_PORT}`;
 
 /** データソースの代わり（e2e/frame-stub.mjs）。 */
 export const FRAME_STUB = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_FRAME_STUB_PORT}`;
 
-/** データソースを 3 つ（records と、frame-stub.mjs の e2e と tracker）設定した hexascope（playwright.config.ts の 7 つ目）。 */
+/** データソースを 3 つ（records と、frame-stub.mjs の e2e と tracker）設定した hexascope（playwright.config.ts の 5 つ目の hexascope）。 */
 export const WITH_JOINS = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_JOINS_PORT}`;
 
 /**

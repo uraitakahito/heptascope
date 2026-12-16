@@ -155,7 +155,7 @@ impl Server {
 #[test]
 fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分から終わる() {
     let server = Server::start();
-    // 起きた時の行に、版と、待ち受けた所と、解説の JSON の URL（無ければ -）と、データソースの名と、既定のデータソースの名が、この順で出る。
+    // 起きた時の行に、版と、待ち受けた所と、データソースの名と、既定のデータソースの名が、この順で出る。
     assert!(
         server
             .line
@@ -164,25 +164,18 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
         server.line
     );
     assert!(
-        server
-            .line
-            .ends_with(" agent_docs=- sources=spare default=spare"),
+        server.line.ends_with(" sources=spare default=spare"),
         "{}",
         server.line
     );
-    // 記録の頭（時刻と水準）の後は、決まった欄だけ（前の版の castlist= などは無い）。
+    // 記録の頭（時刻と水準）の後は、決まった欄だけ（前の版の castlist=・agent_docs= などは無い）。
     let (_, told) = server.line.split_once("hexascope ").expect("版の欄");
     let names: Vec<&str> = told
         .split_whitespace()
         .skip(1)
         .map(|word| word.split_once('=').map_or(word, |(name, _)| name))
         .collect();
-    assert_eq!(
-        names,
-        ["listen", "agent_docs", "sources", "default"],
-        "{}",
-        server.line
-    );
+    assert_eq!(names, ["listen", "sources", "default"], "{}", server.line);
 
     let (status, answer) = server.get("/healthz", "127.0.0.1");
     assert_eq!(status, 200, "{answer}");
@@ -351,8 +344,7 @@ fn 既定のデータソースが一覧に無い名なら_訳を出して起き�
 }
 
 #[test]
-fn 前の版の_castlist_の設定は_読めない値でも読まずに起き_読まないことを_stderr_に_1_行ずつ知らせる()
-{
+fn 前の版の設定は_読めない値でも読まずに起き_読まないことを_stderr_に_1_行ずつ知らせる() {
     let run = |env: &[(&str, &str)]| {
         let mut child = command(env)
             .stdout(Stdio::piped())
@@ -378,26 +370,29 @@ fn 前の版の_castlist_の設定は_読めない値でも読まずに起き_�
         ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
         ("HEXASCOPE_SOURCES", "ci-runs=http://127.0.0.1:9/frames/ci"),
     ];
-    // 前の版では起きなかった値（形の違う聞く先・用語集の URL・JSON でない link）を書いても、起きる。
+    // 前の版では起きなかった値（形の違う聞く先・用語集の URL・JSON でない link・解説の URL）を書いても、起きる。
+    let sources = "0.32.0 から。データソースは HEXASCOPE_SOURCES に書く";
     let old = [
-        ("HEXASCOPE_CASTLIST_URL", "なんでも"),
-        ("HEXASCOPE_CASTLIST_GLOSSARY_URL", "ftp://x"),
-        ("HEXASCOPE_CASTLIST_LINKS", "{"),
+        ("HEXASCOPE_CASTLIST_URL", "なんでも", sources),
+        ("HEXASCOPE_CASTLIST_GLOSSARY_URL", "ftp://x", sources),
+        ("HEXASCOPE_CASTLIST_LINKS", "{", sources),
+        (
+            "HEXASCOPE_AGENT_DOCS_URL",
+            "http://x/",
+            "0.34.0 から。値の解説は、データソースが数に添えた物を出す",
+        ),
     ];
-    let (out, err) = run(&[&base[..], &old[..]].concat());
+    let env = old.map(|(name, value, _)| (name, value));
+    let (out, err) = run(&[&base[..], &env[..]].concat());
     // 起きた時の行は、書かなかった時と同じ欄（前の名の値は、どこにも出さない）。
     assert!(
-        out.trim_end()
-            .ends_with(" agent_docs=- sources=ci-runs default=ci-runs"),
+        out.trim_end().ends_with(" sources=ci-runs default=ci-runs"),
         "{out}"
     );
-    for (name, value) in old {
+    for (name, value, why) in old {
         assert_eq!(
             err.lines()
-                .filter(|line| *line
-                    == format!(
-                        "{name} は読まない（0.32.0 から。データソースは HEXASCOPE_SOURCES に書く）"
-                    ))
+                .filter(|line| *line == format!("{name} は読まない（{why}）"))
                 .count(),
             1,
             "{name}: {err}"
@@ -417,9 +412,7 @@ fn データソースを書けば_起きた時の行に_書いた順の名と既
         "ci-runs=http://127.0.0.1:9/frames/ci,b2=http://localhost:9",
     )]);
     assert!(
-        server
-            .line
-            .ends_with(" agent_docs=- sources=ci-runs,b2 default=ci-runs"),
+        server.line.ends_with(" sources=ci-runs,b2 default=ci-runs"),
         "{}",
         server.line
     );
