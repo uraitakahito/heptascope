@@ -12,3 +12,5 @@ build-dir = "book"
 git-repository-url = "https://github.com/uraitakahito/hexascope"
 edit-url-template = "https://github.com/uraitakahito/hexascope/edit/main/docs/{path}"
 site-url = "/hexascope/"
+# 見た目を足す style（日本語の字・行の間・表とコード）。
+additional-css = ["assets/hexascope.css"]
