@@ -27,7 +27,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 - 解説の JSON の URL は `https://<host>[:<port>]/<path>` の形だけ（字の決まりは [開発](development.md) の設定の表）。
 - データソースの決まり（違えば、訳を出して起きない）:
   - 名は英小文字・数字・`-` だけで、英小文字か数字で始まる（frame の `source.name` と同じ決まり）。同じ名を 2 度書かない。
-  - 聞く先は `http://<host>:<port>` に道を付けた形（道は無くてよく、無ければ `/`。英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）を置かない。後ろの `/` 1 つはよい）。`https://`・port の無い形・`?`（引数）・`#`・利用者の名（`user@`）は受けない。
+  - 聞く先は `http://<host>:<port>` にパスを付けた形（パスは無くてよく、無ければ `/`。英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）を置かない。後ろの `/` 1 つはよい）。`https://`・port の無い形・`?`（引数）・`#`・利用者の名（`user@`）は受けない。
   - 項の間に空白を入れない。末尾の `,` も誤り。
   - `HEXASCOPE_DEFAULT_SOURCE` の名は `HEXASCOPE_SOURCES` に在る物だけ（前の名（別名）は書けない）。空の値は、書かないのと同じ（初めの名が既定）。
   - `HEXASCOPE_SOURCE_HOSTS` の名は `HEXASCOPE_SOURCES` に在る物だけで、同じ名を 2 度書かない。host は英数字と `.`・`-` だけで、port は書かなくてよい（書くなら 1〜65535）。項の間の空白と末尾の `,` は、同じく誤り。
@@ -50,7 +50,7 @@ container run -d --name hexascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEXASCO
 
 `latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.32.0`）に替えて打つ。
 
-上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEXASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,ci-runs=http://ci-frames.box:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。初めに書いた名が、画面が初めに開く既定のデータソース（替えるなら `-e HEXASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEXASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前の道は 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
+上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEXASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,ci-runs=http://ci-frames.box:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。初めに書いた名が、画面が初めに開く既定のデータソース（替えるなら `-e HEXASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEXASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前のパスは 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
 
 - castlist は container の名 `castlist.box` で届く（既定の network では、Apple Container の DNS が domain `box` の名を答える。domain の付かない名では届かない）。
 - 用語集への link と、値からの link は、データソースの frame が持つ（hexascope の設定には無い）。castlist なら、castlist を起こす行の `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS` に書く。開くのは見る人のブラウザなので、行き先は host の口で書く（container の名ではない）。行き先が起きていない時は書かない（書くと、開けない link が出る）。
@@ -126,6 +126,6 @@ container start hexascope
 1. `container list` で `hexascope` が `running`。
 2. `curl -s http://127.0.0.1:8804/healthz` が `{"status":"ok","version":"<version>","now":"…","web":"built"}` の中身を返す（`version` が起こした版。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは hexascope 自身が生きているかで、データソースには聞かない。
 3. `lsof -nP -iTCP:8804 -sTCP:LISTEN` が `127.0.0.1:8804` だけを出す（`*:` で始まる行があれば LAN に開いている）。
-4. ブラウザで `http://127.0.0.1:8804/` を開き、散布図の画面が出る（[画面](ui.md)）。「（データソースの名）に届きません」と出た時は、`curl -s 'http://127.0.0.1:8804/api/frame?source=<名>&from=<RFC 3339>&to=<RFC 3339>'` が frame を返すかを見る。502 なら、`container logs hexascope` の `データソースに聞けない`・`データソースの答えを frame として読めない`・`データソースの答えが問いと合わない` の行（`source=` データソースの名・`api=` 聞く先・`error=` 詳しい訳。名が引けないのか、port が違うのか、道が無い（古い castlist の 404）のかは、ここで分かる）を読む。
+4. ブラウザで `http://127.0.0.1:8804/` を開き、散布図の画面が出る（[画面](ui.md)）。「（データソースの名）に届きません」と出た時は、`curl -s 'http://127.0.0.1:8804/api/frame?source=<名>&from=<RFC 3339>&to=<RFC 3339>'` が frame を返すかを見る。502 なら、`container logs hexascope` の `データソースに聞けない`・`データソースの答えを frame として読めない`・`データソースの答えが問いと合わない` の行（`source=` データソースの名・`api=` 聞く先・`error=` 詳しい訳。名が引けないのか、port が違うのか、パスが無い（古い castlist の 404）のかは、ここで分かる）を読む。
 5. 画面が 403 になる時は、`container logs hexascope` の `refused` の行（`reason="host"` は `Host` が `127.0.0.1`・`localhost` でない、`reason="origin"` は `Origin` の付いた書く要求、`reason="method"` は `GET`・`HEAD` のほかの method）を読む。
 6. `container logs hexascope` の頭の行が `hexascope <version> listen=0.0.0.0:8080 agent_docs=<解説の JSON の URL> sources=<データソースの名> default=<既定のデータソースの名>` で終わる（`HEXASCOPE_AGENT_DOCS_URL` を書かなければ `agent_docs=-`。`sources=` はデータソースの名を書いた順に `,` でつないだ物で、聞く先は出さない（`HEXASCOPE_SOURCE_HOSTS` で送る Host を替えた物は `名(host=<字>)`。例 `sources=castlist(host=127.0.0.1) default=castlist`））。
