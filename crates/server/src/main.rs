@@ -28,6 +28,7 @@ async fn main() -> ExitCode {
 
 const USAGE: &str = "使い方: hexascope-server（環境変数 HEXASCOPE_LISTEN・HEXASCOPE_SOURCES・HEXASCOPE_DEFAULT_SOURCE で起きる）";
 
+// check-wording: off（前の版の設定の名は、そのまま書く）
 /// 前の版が読み、今は読まない設定の名と、その訳（読まなくなった版と、代わり）。
 const UNREAD: [(&str, &str); 4] = [
     ("HEXASCOPE_CASTLIST_URL", SOURCES_SINCE),
@@ -38,6 +39,7 @@ const UNREAD: [(&str, &str); 4] = [
         "0.34.0 から。値の解説は、データソースが数に添えた物を出す",
     ),
 ];
+// check-wording: on
 
 const SOURCES_SINCE: &str = "0.32.0 から。データソースは HEXASCOPE_SOURCES に書く";
 

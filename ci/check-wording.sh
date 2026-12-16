@@ -17,6 +17,13 @@
 # （/messages/tasks・/actors/・/graph/network・「メッセージの記録」）・コンピューターを指す「機械」（を動かす機械・この機械・
 # 同じ機械・機械の中・外・負荷）。源と席とアクターと担当と行き先と機械は CHANGELOG.md のほか
 # 1 つでも当たれば、file と行を出して exit 1。見る file を読めない時も exit 1（黙って通さない）。
+# 特定のデータだけの言葉も断る（t-86rf。hexascope は、データソースが渡した名と解説をそのまま出し、どのデータも同じに扱う）:
+# - 画面の訳（*.ftl）・受け渡しの定義（*.schema.json）・コード（*.rs・*.js・*.html）: agent・トークン（token）・castlist・roster・Claude。
+#   コードでは、castlist にしか無い項目の id の字（"costPerResponse" など）も。試験（最初の #[cfg(test)] から後ろ）と見本（sample.rs）は見ない。
+# - README と本の docs/src（*.md・例の *.json）: agent・トークン・roster。castlist はデータソースの例として挙げてよい。例の頁
+#   （example-castlist.md）とその frame の例（example-usage.json）は見ない。
+# - 前の版の設定の名のように、要って残す行は「check-wording: off」と「check-wording: on」の行で囲む（囲みの内は見ない）。
+# - CHANGELOG.md とブラウザの試験（*.ts）は見ない。
 # 使い方: ci/check-wording.sh [path…]（既定は README.md・CHANGELOG.md・docs/src・crates/server/src・crates/core/src・
 # crates/app/src・crates/app/locales・crates/server/web-src・e2e/tests）
 # build した画面（crates/server/web。git は無視）は見ない。
@@ -118,4 +125,41 @@ if [ "${#source_files[@]}" -gt 0 ]; then
     exit 1
   fi
 fi
-echo "ok: 公開する字に、1 台の環境やある人の手元を指す言い方と、前の呼び方（「札」「費え」「源」「席」「アクター」「担当」）と、値からの link の行き先と、コンピューターを指す「機械」は無い"
+
+# 特定のデータだけの言葉（頭の注の決まり）。file の種類で、断る語を分ける。囲み（off から on まで）が閉じていなければ落とす。
+status=0
+perl -CSDA -Mutf8 -e '
+  my $data = qr/agent|トークン|token|castlist|roster|claude/i;
+  my $column = qr/"(?:apiRequestCount|compactWindow|costPerResponse|(?:input|output|cacheRead|cacheWrite)Cost)"/;
+  my $docs = qr/agent|トークン|roster/i;
+  my $hits = 0;
+  for my $file (@ARGV) {
+    my ($name) = $file =~ m{([^/]+)$};
+    next if $name =~ /^(?:CHANGELOG\.md|sample\.rs|example-castlist\.md|example-usage\.json)$/;
+    my $deny = $name =~ /\.(?:ftl|schema\.json)$/ ? $data
+      : $name =~ /\.(?:rs|js|html)$/ ? qr/$data|$column/
+      : $name =~ /\.(?:md|json)$/ ? $docs
+      : next;
+    open(my $in, "<", $file) or die "$file: $!\n";
+    my $off;
+    while (my $line = <$in>) {
+      last if $name =~ /\.rs$/ && $line =~ /^\s*#\[cfg\(test\)\]/;
+      if ($line =~ /check-wording: off/) { $off = [$., $line]; next }
+      if ($line =~ /check-wording: on/) { undef $off; next }
+      next if $off || $line !~ $deny;
+      print STDERR "$file:$.:$line";
+      $hits++;
+    }
+    if ($off) { print STDERR "$file:$off->[0]:（閉じていない）$off->[1]"; $hits++ }
+  }
+  exit($hits ? 1 : 0);
+' "${files[@]}" || status=$?
+if [ "$status" -eq 1 ]; then
+  echo "NG: 公開する字に、特定のデータだけの言葉（agent・トークン・castlist・roster・Claude か、castlist にしか無い項目の id）がある（上の行）。「項目」「値」「数」「データソース」のように、どのデータにも通じる言い方にする。castlist の例は docs/src/example-castlist.md に書く。前の版の設定の名のように要る行は、check-wording: off と on の行で囲む" >&2
+  exit 1
+fi
+if [ "$status" -ne 0 ]; then
+  echo "NG: 見る file を読めなかった（perl の終了コード ${status}）" >&2
+  exit 1
+fi
+echo "ok: 公開する字に、1 台の環境やある人の手元を指す言い方と、前の呼び方（「札」「費え」「源」「席」「アクター」「担当」）と、値からの link の行き先と、コンピューターを指す「機械」と、特定のデータだけの言葉は無い"

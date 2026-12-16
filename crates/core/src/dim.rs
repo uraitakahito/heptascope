@@ -21,7 +21,7 @@ pub enum Kind {
 /// （[`crate::align`]）。`unit` の列と `currency` の列は、字が同じでも、違う単位とみなす。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Unit<'a> {
-    /// 単位（UCUM の字。`{token}`・`min` など）。
+    /// 単位（UCUM の字。`{request}`・`min` など）。
     Ucum(&'a str),
     /// 金額の通貨（ISO 4217。`USD` など）。
     Currency(&'a str),

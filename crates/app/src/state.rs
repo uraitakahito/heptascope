@@ -209,7 +209,7 @@ impl Aligns {
         self.touched
     }
 
-    /// 軸 `axes` の、見せるチェックと、効いている軸と、状態（`view` は今の答え。答えが無ければ、行の無い使用量の答え）。
+    /// 軸 `axes` の、見せるチェックと、効いている軸と、状態（`view` は今の答え。答えが無ければ、列の無い写し [`blank`]）。
     pub fn resolve(&self, view: &View, axes: &[Axis]) -> Aligned {
         let checks = if self.touched {
             (0..axes.len())
@@ -526,12 +526,12 @@ pub struct Start {
 }
 
 impl Start {
-    /// URL の `#` から後ろの字（`#days=7&view=space&x=model&y=cost&z=apiRequestCount&color=role&size=apiRequestCount`。頭の `#` は、
+    /// URL の `#` から後ろの字（`#days=7&view=space&x=shop&y=sales&z=count&color=region&size=count`。頭の `#` は、
     /// 在っても無くてもよい）を読む。`hours` と `days` は期間の長さ（`hours=1`、`days=1`・`7`・`31`・`90`・`365`。同じ置き場なので、両方在れば後に書いた読める物）、`view` は開く画面の id（`scatter`・`space`）、
     /// `x`・`y`・`z`・`color`・`size` は欄の id（`view` の選び（[`View::choices`]）に在る列の id。無い id は知らない値）。`x`・`y`・`color`・`size` は、`view` で開く画面の割り当てに効く
     /// （並びは問わない）。`z` は、空間の割り当てに効く（散布図には Z が無い）。`shape` は点の形の欄の id で、`z` と同じく
     /// いつも空間に効く。数の列（[`View::shape_choices`]）だけを読む。`xscale`・`yscale`・`zscale` は軸の刻み方の
-    /// id（`log`・`linear`）で、欄の引数と同じ画面に効く。欄が決まった後に当てる（`#yscale=linear&y=cost` のように前に
+    /// id（`log`・`linear`）で、欄の引数と同じ画面に効く。欄が決まった後に当てる（`#yscale=linear&y=sales` のように前に
     /// 書いても効く）。数でない欄の軸には効かない。`align` はそろえる軸のチェックの字（`xy`・`xyz` など。空はどれも
     /// チェックしない）で、`view` で開く画面に効き（散布図では `z` を読み飛ばす）、人が選んだとみなす（答えで既定に戻さない）。
     /// 知らない字は読み飛ばす。欄の前に書いても効く。
@@ -1168,8 +1168,7 @@ fn unescape(text: &str) -> Option<String> {
 
 /// 選んだ点の鍵。選んだ点を、点の番号でなく、点のまとめの鍵（[`View::key`]: 時刻の列の枠と、frame の `key` の印の列
 /// （隠した列も含む）の値の字）で持つ（読み直しで点の並びがずれても、同じ点を選んだままにする。名の表の番号でなく名
-/// そのものなので、表の並びにも因らない）。使用量の frame では、セッションは隠した id の列（`sessionId`）で引くので、名の同じ 2 つの
-/// セッションも別の点。
+/// そのものなので、表の並びにも因らない）。隠した id の列も鍵に入るので、名が同じで id の違う 2 つも別の点。
 ///
 /// `data-selected` に書く字（[`Chosen::text`]）は、`pick=` に書く字（[`pick_text`]）と同じ。
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -180,7 +180,33 @@ const COMPACT_WINDOW = dimension('compactWindow', {
   description: both('文脈を圧縮する窓の設定。設定の無いセッションは（無し）', 'The window setting for context compaction. （無し） when the session has none'),
 });
 
-const USAGE_FIELDS = [
+/** 列の見せる名。画面は、データソースが渡した名をそのまま出す（無ければ列の id）。 */
+const LABELS = {
+  time: both('時刻', 'Time'),
+  model: both('モデル', 'Model'),
+  role: both('役割', 'Role'),
+  key: both('課題', 'Task'),
+  session: both('セッション', 'Session'),
+  sessionId: both('セッションの id', 'Session id'),
+  agent: both('agent type', 'Agent type'),
+  cost: both('金額 (USD)', 'Cost (USD)'),
+  costPerResponse: both('1 リクエストあたりの金額 (USD)', 'Cost/request (USD)'),
+  cacheReadCost: both('cache 読みの金額 (USD)', 'Cache read cost (USD)'),
+  cacheWriteCost: both('cache 書きの金額 (USD)', 'Cache write cost (USD)'),
+  outputCost: both('出力の金額 (USD)', 'Output cost (USD)'),
+  inputCost: both('入力の金額 (USD)', 'Input cost (USD)'),
+  inputTokens: both('入力トークン', 'Input tokens'),
+  outputTokens: both('出力トークン', 'Output tokens'),
+  cacheReadTokens: both('cache 読みトークン', 'Cache read tokens'),
+  cacheWriteTokens: both('cache 書きトークン', 'Cache write tokens'),
+  apiRequestCount: both('リクエスト数', 'Requests'),
+  peakTotalInputTokens: both('最大の total input tokens', 'Max total input tokens'),
+  totalInputTokens: both('total input tokens の和', 'Sum of total input tokens'),
+  totalInputTokensPerRequest: both('1 リクエストあたりの total input tokens', 'Total input tokens per request'),
+};
+const labeled = (fields) => fields.map((field) => ({ label: LABELS[field.name], ...field }));
+
+const USAGE_FIELDS = labeled([
   TIME,
   dimension('model', { key: true }),
   dimension('role'),
@@ -221,9 +247,9 @@ const USAGE_FIELDS = [
     description: both('total input tokens の和 ÷ リクエスト数', 'Sum of total input tokens ÷ requests'),
     ...ratio('totalInputTokens', 'apiRequestCount'),
   }),
-];
+]);
 
-const EVENT_FIELDS = [
+const EVENT_FIELDS = labeled([
   TIME,
   dimension('session'),
   SESSION_ID,
@@ -233,9 +259,9 @@ const EVENT_FIELDS = [
     description: both('セッションの出来事の種類（entered・compacted・cleared・exited・closed など）', 'Kind of session event (entered, compacted, cleared, exited, closed, ...)'),
   }),
   count('events', '{event}', { label: both('出来事の数', 'Events') }),
-];
+]);
 
-const WORK_FIELDS = [
+const WORK_FIELDS = labeled([
   TIME,
   dimension('session'),
   SESSION_ID,
@@ -284,7 +310,7 @@ const WORK_FIELDS = [
     description: both('レビューの回の和 ÷ レビューの数（レビューが 0 なら無い）', 'Review rounds ÷ reviews (empty when there are no reviews)'),
     ...ratio('rounds', 'reviews'),
   },
-];
+]);
 
 /** 使用量と、もう 1 つの表を、セッションで結ぶ見え方（使用量のあるセッションはみな出す。相手の表に行が無くても）。 */
 const join = (id, other, ja, en) => ({

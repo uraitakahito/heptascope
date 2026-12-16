@@ -319,7 +319,7 @@ fn データソースが_1_つも無ければ_訳を出して起きない() {
         assert!(out.contains("ERROR"), "{out}");
         assert!(
             out.contains(
-                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage）"
+                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
             ),
             "{out}"
         );

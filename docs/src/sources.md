@@ -19,7 +19,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
   ],
   "values": [
     ["2026-12-01T09:00:00.000Z", "2026-12-01T09:30:00.000Z"],
-    ["uraitakahito/hexascope", "uraitakahito/roster"],
+    ["uraitakahito/hexascope", "uraitakahito/webapp"],
     [12.5, 4.0]
   ]
 }
@@ -36,25 +36,25 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 |---|---|
 | 時刻（窓に入れる時刻） | `"role": "time"`。行を枠で束ねたいなら `"bucket": "PT10M"` など |
 | 名（誰・何・どこ） | `"role": "dimension"`。束ねる時に分けたい名は `"key": true`、束ねた点で遅い行の名を出せばよい物は書かない（`latest`） |
-| 足せる数（金額・回数・トークン・時間の和） | `"role": "measure", "agg": "sum"`（既定） |
-| 最大・最小に意味がある数（最大の total input tokens など） | `"agg": "max"`・`"min"` |
-| 比（1 リクエストあたりの金額・失敗率） | 分子と分母を足せる数の列で送り、比の列は `"agg": {"ratio": ["分子", "分母"]}`。比の列の値は送らない（`null`） |
+| 足せる数（金額・回数・時間の和） | `"role": "measure", "agg": "sum"`（既定） |
+| 最大・最小に意味がある数（いちばん長い待ち時間・最低の気温など） | `"agg": "max"`・`"min"` |
+| 比（1 個あたりの売り上げ・失敗率） | 分子と分母を足せる数の列で送り、比の列は `"agg": {"ratio": ["分子", "分母"]}`。比の列の値は送らない（`null`） |
 | 足せない数（中央値・分位） | `"agg": "median"`。hexascope は束ねが起きた点で値を出さないので、要る細かさでデータソースが出す |
 | 金額 | `"currency": "USD"`（`unit` は書かない） |
-| ほかの単位 | `"unit"` に UCUM の字（`h`・`min`・`By`・`{token}` など）。同じ字の数の軸どうしは、1 単位の長さをそろえられる |
+| ほかの単位 | `"unit"` に UCUM の字（`h`・`min`・`By`・`{item}` など）。同じ字の数の軸どうしは、1 単位の長さをそろえられる |
 | 裾の長い数 | `"log": true`（初めの軸を log に） |
 
-見せる名は `label`（`ja`・`en`）に書く。意味はデータソースが持つ（hexascope はデータも意味も持たない）。
+見せる名は `label`（`ja`・`en`）に書く（書かなければ、列の id がそのまま出る）。画面の項目の並びは、`fields` の並び。意味はデータソースが持つ（hexascope はデータも意味も持たない）。
 
 ### 用語集と結ぶ
 
 列の意味を用語集の項で説明しているなら、列に `term`（項の画面の絶対 URL）を書く。1 行の説明は `description`。
 
 ```json
-{"name": "turns", "type": "integer", "role": "measure", "unit": "{request}",
- "label": {"ja": "API リクエストの数"},
- "description": {"ja": "行にまとめた API リクエストの数"},
- "term": "http://127.0.0.1:8808/glossary/castlist.api-request"}
+{"name": "count", "type": "integer", "role": "measure", "unit": "{item}",
+ "label": {"ja": "個数"},
+ "description": {"ja": "行にまとめた、売れた品の数"},
+ "term": "https://docs.example/glossary/item-count"}
 ```
 
 - 結びを持つのはデータソース（データの持ち主）。hexascope は、データソースも用語集の道具も知らずに、列の `term` を link にするだけ（新しい tab で開き、先を読まない）。
@@ -93,6 +93,58 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 - 初めの見え方だけを決める。見る人の選びと URL の `#` が、いつも勝つ。
 - 値の意味（1 行の解説と link）は、手がかりでなく列の `valueNotes` に書く（[受け渡し](protocol.md) の「値の解説」）。
+
+## 例: 店の売り上げ
+
+[画面](ui.md) の頁が例に使う、架空の「店の売り上げ」の frame。名・説明・値の解説・初めの割り当てを、どれも frame に書く。
+
+```json
+{
+  "protocol": "hexascope/1",
+  "source": {"name": "shops", "title": {"ja": "店の売り上げ", "en": "Shop sales"}},
+  "from": "2026-12-01T00:00:00.000Z",
+  "to": "2026-12-08T00:00:00.000Z",
+  "fields": [
+    {"name": "time", "type": "datetime", "role": "time", "bucket": "PT1H", "label": {"ja": "時刻", "en": "Time"}},
+    {"name": "region", "type": "string", "role": "dimension", "key": true, "label": {"ja": "地域", "en": "Region"}},
+    {"name": "shop", "type": "string", "role": "dimension", "label": {"ja": "店", "en": "Shop"},
+     "valueNotes": {
+       "page": "https://docs.example/shops/",
+       "items": {"east": {"text": {"ja": "駅の東口の店。", "en": "The shop by the east exit."},
+                          "url": "https://docs.example/shops/#east"}}}},
+    {"name": "shopId", "type": "string", "role": "dimension", "key": true, "hidden": true, "label": {"ja": "店の id", "en": "Shop id"}},
+    {"name": "sales", "type": "number", "role": "measure", "currency": "USD", "log": true, "label": {"ja": "売り上げ (USD)", "en": "Sales (USD)"}},
+    {"name": "count", "type": "integer", "role": "measure", "unit": "{item}", "log": true, "label": {"ja": "個数", "en": "Items"}},
+    {"name": "unitPrice", "type": "number", "role": "measure", "currency": "USD",
+     "agg": {"ratio": ["sales", "count"]},
+     "label": {"ja": "1 個あたりの売り上げ (USD)", "en": "Sales per item (USD)"},
+     "description": {"ja": "売り上げ ÷ 個数", "en": "Sales ÷ items"}}
+  ],
+  "values": [
+    ["2026-12-01T09:10:00.000Z", "2026-12-01T09:40:00.000Z", "2026-12-01T10:20:00.000Z"],
+    ["north", "north", "south"],
+    ["east", "east", "harbor"],
+    ["s-1", "s-1", "s-2"],
+    [120.0, 80.0, 45.5],
+    [10, 6, 3],
+    [null, null, null]
+  ],
+  "hints": {
+    "defaults": {"scatter": {"x": "time", "y": "sales", "color": "region", "size": "count"}},
+    "primary": "sales"
+  }
+}
+```
+
+| frame に書いた物 | 画面で起きること | 書かないと |
+|---|---|---|
+| `label` | 項目の選び・軸・凡例・吹き出し・右の盤・表に、その名が出る | 列の id（`sales`）が、そのまま出る |
+| `description` | 項目の選びと大きさの凡例の名に指を乗せると、1 行の説明が出る | 何も出ない |
+| `valueNotes` | 店が `east` の点の吹き出しと右の盤に、解説が出る。右の盤には、詳しい頁への link も出る。解説の無い `harbor` には「解説なし」と、解説の全体の頁（`page`）への link が出る | 値の字だけが出る |
+| `hints.defaults` | 散布図が、その割り当てで始まる。空間のように書いていない図は、一般の決め方で選ぶ（[画面](ui.md) の「項目」） | どの図も、一般の決め方で選ぶ |
+| `hints.primary` | タイムラインの棒とカテゴリの並びが、売り上げで決まる | 点の数で決まる |
+| `key` と `bucket` | 同じ地域・同じ店の id・同じ 1 時間の行が、1 点にまとまる（上の 3 行は 2 点になる） | どちらも書かなければ、行ごとに 1 点 |
+| 列の並び | 項目の選び・吹き出し・右の盤・表の並びになる。見てほしい項目を先に書く | — |
 
 ## ほかの表と結ぶ
 

@@ -34,7 +34,7 @@ pub use crate::rows::MAX_RANGE_DAYS;
 /// JavaScript の `eval`（`'unsafe-eval'`）と inline の script・style は許さない。
 pub const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-/// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス）。過ぎれば 503 `Unavailable` で返す（castlist・pagetray・callboard と同じ）。
+/// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス）。過ぎれば 503 `Unavailable` で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// `/api/frame` の 1 つの問い合わせにかけてよい長さ。データソースの頁を辿るので、ほかのパスより長い。
@@ -159,7 +159,7 @@ pub fn app_with(settings: &Settings, config: Config) -> Router {
         .layer(middleware::from_fn(guard::stamp))
 }
 
-/// `GET /healthz`: hexascope 自身が生きているか（castlist・pagetray・callboard の `/healthz` と同じ形）。呼ぶ先には依らない。
+/// `GET /healthz`: hexascope 自身が生きているか。呼ぶ先には依らない。
 async fn healthz() -> Response {
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)

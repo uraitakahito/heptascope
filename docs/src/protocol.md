@@ -7,7 +7,7 @@ hexascope は、どのデータソースの行でも、同じ形で受け取っ�
 
 - 版: `hexascope/1`（frame の `protocol` の欄）。決まりの変え方は、下の「版」。
 - 形を機械で確かめる JSON Schema: [`protocol/hexascope-1.schema.json`](protocol/hexascope-1.schema.json)。
-- 例: [`protocol/example-usage.json`](protocol/example-usage.json)（AI の使用量の行。castlist の frame の口が返す形の例）。結びの例: [`protocol/example-issues.json`](protocol/example-issues.json)・[`protocol/example-events.json`](protocol/example-events.json)（1 つのデータソースの 2 つの表。下の「表と結び」）。
+- 例: [`protocol/example-usage.json`](protocol/example-usage.json)（実際のデータソースの例。[castlist の使用量](example-castlist.md) の行）。結びの例: [`protocol/example-issues.json`](protocol/example-issues.json)・[`protocol/example-events.json`](protocol/example-events.json)（1 つのデータソースの 2 つの表。下の「表と結び」）。
 
 ## パス
 
@@ -28,20 +28,20 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 ```json
 {
   "protocol": "hexascope/1",
-  "source": {"name": "castlist", "title": {"ja": "AI の記録", "en": "AI records"}},
-  "table": "usage",
+  "source": {"name": "shops", "title": {"ja": "店の売り上げ", "en": "Shop sales"}},
+  "table": "sales",
   "from": "2026-12-01T00:00:00.000Z",
   "to": "2026-12-05T00:00:00.000Z",
   "asOf": "2026-12-05T06:00:00.123Z",
   "fields": [
     {"name": "time",  "type": "datetime", "role": "time", "bucket": "PT10M"},
-    {"name": "model", "type": "string",   "role": "dimension", "key": true},
-    {"name": "cost",  "type": "number",   "role": "measure", "currency": "USD", "agg": "sum"}
+    {"name": "shop",  "type": "string",   "role": "dimension", "key": true, "label": {"ja": "店", "en": "Shop"}},
+    {"name": "sales", "type": "number",   "role": "measure", "currency": "USD", "agg": "sum", "label": {"ja": "売り上げ (USD)", "en": "Sales (USD)"}}
   ],
   "values": [
     ["2026-12-01T10:00:00.000Z", "2026-12-01T10:05:00.000Z"],
-    ["claude-opus-5-5", "claude-haiku-5-5"],
-    [1.2, 0.003]
+    ["east", "harbor"],
+    [120.0, 45.5]
   ],
   "next": null,
   "truncated": false,
@@ -77,12 +77,12 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 | `name` | 要る | 列の id（英字で始まり、英字・数字・`_`）。URL の `#x=…` などと `data-` の欄に書く字。frame の中で重ならない |
 | `type` | 要る | `datetime`（RFC 3339 の字）・`string`・`integer`・`number` |
 | `role` | 要る | `time`（時刻。1 つの frame に 1 つまで。`type` は `datetime`）・`dimension`（名の項目。色・カテゴリの軸）・`measure`（数の項目。`type` は `integer`・`number` だけで、`string` などは誤り。frame を読めない） |
-| `label` | 任意 | 見せる名（`ja`・`en`）。画面の言語の字が無ければ、ほかの言語の字、どちらも無ければ画面の訳の file の名、それも無ければ `name` |
+| `label` | 任意 | 見せる名（`ja`・`en`）。画面の言語の字が無ければ、ほかの言語の字、どちらも無ければ `name` をそのまま出す（hexascope は項目の名を持たない） |
 | `description` | 任意 | 1 行の説明（`ja`・`en`）。左の盤の項目の選びと大きさの凡例の名に、指を乗せた時に出す（[画面](ui.md) の「凡例の注と項目の説明」） |
-| `term` | 任意 | 列の意味を説明する用語の項の画面の絶対 URL（例 `http://127.0.0.1:8808/glossary/castlist.api-request`）。scheme は小文字の `http` か `https`。画面は host を開く前に字で見せるので、見せる host と開く host がずれる物は受けず、`term` だけを捨てる（列は読む）: host（と port）は ASCII の字だけ（名は `A-Z a-z 0-9 . -`、IPv6 は `[…]`、port は数字。国際化した domain は punycode の `xn--` で書く。利用者の名の `@` と `%` も受けない）・URL のどこにも空白・制御の字・見えない書式の字（U+200B〜U+200F・U+202A〜U+202E・U+2060〜U+2064・U+2066〜U+2069・U+FEFF）・`\` を含まない。path の ASCII でない字（日本語の目印など）は受ける。画面は link を新しい tab で開くだけで、先を読まない（CSP は変わらない。結びはデータソースが持つ。[データソースを作る](sources.md) の「用語集と結ぶ」） |
+| `term` | 任意 | 列の意味を説明する用語の項の画面の絶対 URL（例 `https://docs.example/glossary/item-count`）。scheme は小文字の `http` か `https`。画面は host を開く前に字で見せるので、見せる host と開く host がずれる物は受けず、`term` だけを捨てる（列は読む）: host（と port）は ASCII の字だけ（名は `A-Z a-z 0-9 . -`、IPv6 は `[…]`、port は数字。国際化した domain は punycode の `xn--` で書く。利用者の名の `@` と `%` も受けない）・URL のどこにも空白・制御の字・見えない書式の字（U+200B〜U+200F・U+202A〜U+202E・U+2060〜U+2064・U+2066〜U+2069・U+FEFF）・`\` を含まない。path の ASCII でない字（日本語の目印など）は受ける。画面は link を新しい tab で開くだけで、先を読まない（CSP は変わらない。結びはデータソースが持つ。[データソースを作る](sources.md) の「用語集と結ぶ」） |
 | `links` | 任意 | 値から、その値の記録の画面へ結ぶ link の型の配列（1 つの列に 4 つまで。越えた分は後ろから捨てる）。項は `url`（要る。値を埋める URL の型）・`label`（任意。link の名 `ja`・`en`。無ければ画面の字「開く」）・`except`（任意。link を出さない値の字の配列。16 まで）。`url` の `{列の名}` が、点のその列の値に替わる（同じ frame の名の項目（`dimension`）の `string`・`integer` の列だけ。隠した列も使える。量の列は、束ねた点では足した数などになり記録の id にならないので受けない）。`{`・`}` は置き字のほかに書けない。置き字は path・query・fragment にだけ置け、scheme と host と port の所に置いた型は受けない: 芯は、置き字を除かずに素の型へ `term` と同じ確かめを掛ける（host の字の組は `{` を受けない）。画面は、値を URL の 1 段として逃がして埋め（英数字と `-` `.` `_` `~` のほかは UTF-8 の % の形。`/`・`?`・`#`・`%` も）、埋めた URL にも同じ確かめを掛けて host が型の host と同じ時だけ出す。だから、値に依らず開く host は型の host のまま。置き字の値が 1 つでも無い・空の字・`.`・`..`・`except` の字（逃がす前の字で照らす）なら、その link を出さない。形の悪い項（型が受けない・知らない列や、名の項目の字か整数の列でない列の置き字・`label` や `except` の形が違う）は、その項だけを捨てる（列は読む）。`links` が配列でなければ誤り（JSON Schema は 5 つ目からを断る）。名を付けた結び（`joined`）で結んだ表の列には、link を出さない（結んだ列の名は表の列の名と違い、置き字を引けないため）。画面は link を新しい tab で開くだけで、先を読まない（CSP は変わらない。結びはデータソースが持つ。[データソースを作る](sources.md) の「値から記録へ結ぶ」） |
 | `valueNotes` | 任意 | 値ごとの 1 行の解説と link（下の「値の解説」）。`type` が `string`・`integer` の列で効く（ほかの列では出さない） |
-| `unit` | 任意 | 単位（[UCUM](https://ucum.org/) の字。例 `h`・`min`・`{token}`・`{request}`）。同じ単位の数の軸どうしは、1 単位の長さをそろえられる |
+| `unit` | 任意 | 単位（[UCUM](https://ucum.org/) の字。例 `h`・`min`・`{item}`・`{request}`）。同じ単位の数の軸どうしは、1 単位の長さをそろえられる |
 | `currency` | 任意 | 金額の通貨（ISO 4217。例 `USD`）。UCUM に通貨は無いので、`unit` とは別に書く（両方は書かない）。目盛りと点の字に通貨の印を付ける。同じ通貨の数の軸どうしも、1 単位の長さをそろえられる（`unit` の列と `currency` の列どうしは、そろえない） |
 | `log` | 任意 | 既定で log の軸にするか（数の項目だけ。無ければ偽） |
 | `floor` | 任意 | log の軸の下の端（正の数）。これより小さい値（0 と負も）は、log の軸ではここに寄せる。無ければ 1 |
@@ -110,7 +110,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 
 | 欄 | 要るか | 中身 |
 |---|---|---|
-| `items` | 要る | 値の字から解説への組。`integer` の列の値は、小数の無い字（例 `"7"`）で引く。500 件まで（越えた分は捨てる） |
+| `items` | 要る | 値の字から解説への組。`integer` の列の値は、小数の無い字（例 `"7"`）で引く。500 件まで（越えれば、値の字の順で前の 500 件を使う） |
 | `items` の `text` | 要る | 1 行の解説（`ja`・`en`。片方でよく、画面の言語の字が無ければ、ほかの言語の字を出す）。改行と制御の字は空白にして 1 行にし、200 字で切る。空なら、その 1 件を捨てる |
 | `items` の `url` | 任意 | その値の詳しい頁の絶対 URL |
 | `page` | 任意 | 解説の全体の頁の絶対 URL。解説の無い値に出す link |
@@ -118,7 +118,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<頁の印
 - `url` と `page` は、列の `term` と同じ確かめを通った物だけを使う。通らなければ link だけを捨て、解説は出す。
 - 形の合わない物は、その 1 件だけを捨てる。解説の形の違いで frame が読めなくなることは無い。使える解説が 1 件も無ければ、`valueNotes` は書かれなかったのと同じ。
 - 画面は link を新しい tab で開くだけで、先を読まない。
-- 名を付けた結び（`joined`）で結んだ表でも、解説は列に付いて残る。
+- 名を付けた結び（`joined`）で結んだ表でも、解説は列に付いて残る（鍵の列は、初めの表の物）。
 - 頁に分けて返す時は、1 頁目の `valueNotes` を使う。続きの頁の物は比べず、違っても誤りにしない。
 
 ### まとめ方
@@ -143,17 +143,17 @@ hexascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの�
 ```json
 "hints": {
   "defaults": {
-    "scatter": {"x": "time", "y": "cost", "color": "model", "size": "outputTokens"},
-    "space": {"x": "model", "y": "role", "z": "outputTokens", "color": "cost", "size": "apiRequestCount"}
+    "scatter": {"x": "time", "y": "sales", "color": "region", "size": "count"},
+    "space": {"x": "region", "y": "shop", "z": "count", "color": "sales", "size": "unitPrice"}
   },
-  "primary": "cost",
+  "primary": "sales",
   "views": ["scatter", "space"]
 }
 ```
 
 | 欄 | 中身 |
 |---|---|
-| `defaults` | 画面ごとの初めの割り当て（`scatter`: `x`・`y`・`color`・`size`。`space`: `x`・`y`・`z`・`color`・`size`）。値は列の `name`。`size` は `measure` の列だけ、`x`・`y`・`z`・`color` はどの役の列も（`dimension` も `time` も）指せる。無い列・役の合わない列（`size` に `measure` でない列）は捨て、画面は隠した列（`hidden`）も当てない。捨てた置き場は、hexascope の一般の決め方（時刻の列・初めの `measure`・初めの `dimension`）で埋める。画面の URL（`#`）で書いた項目が先で、初めの答えにだけ効く（読み直しでは人の選びを保つ） |
+| `defaults` | 画面ごとの初めの割り当て（`scatter`: `x`・`y`・`color`・`size`。`space`: `x`・`y`・`z`・`color`・`size`）。値は列の `name`。`size` は `measure` の列だけ、`x`・`y`・`z`・`color` はどの役の列も（`dimension` も `time` も）指せる。無い列・役の合わない列（`size` に `measure` でない列）は捨て、画面は隠した列（`hidden`）も当てない。書いていない置き場と捨てた置き場は、hexascope の一般の決め方（列の役ごとに、ほかの置き場でまだ使っていない初めの列。[画面](ui.md) の「項目」）で埋める。画面の URL（`#`）で書いた項目が先で、初めの答えにだけ効く（読み直しでは人の選びを保つ） |
 | `primary` | 主の量（隠していない `measure` の列）。隠した列・`measure` でない列・無い列なら捨てる（書かれなかったのと同じ）。タイムラインの棒と、カテゴリの並び（大きい順）に使う。無ければ点の数。表の初めの並べ替え（大きい順）にも使い、無ければ表は並べ替えない（frame の行の順） |
 | `views` | 出してよい画面（`scatter`・`space`）。無ければ両方。知らない語は捨て、みな捨てられたら書かれなかったのと同じ（両方）。タイムラインと表は、どの画面にも付く部品なので、ここには書かない |
 | `joined` | 名を付けた結びの並び（下の「表と結び」）。初めの見え方でなく、点の種類を足す手がかり |
@@ -177,9 +177,9 @@ hexascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの�
 
   ```json
   {"sources": [
-    {"name": "castlist", "kind": "external", "tables": [{"name": "usage", "label": {"ja": "使用量", "en": "Usage"}}, {"name": "events", "label": {"ja": "出来事", "en": "Events"}}, {"name": "work", "label": {"ja": "仕事", "en": "Work"}}]},
+    {"name": "shops", "kind": "external", "tables": [{"name": "sales", "label": {"ja": "売り上げ", "en": "Sales"}}, {"name": "returns", "label": {"ja": "返品", "en": "Returns"}}]},
     {"name": "tracker", "kind": "external", "tables": [{"name": "issues", "label": {"ja": "課題", "en": "Issues"}}, {"name": "events", "label": {"ja": "出来事", "en": "Events"}}]}
-  ], "default": "castlist"}
+  ], "default": "shops"}
   ```
 
   `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、hexascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api.md) の「[`/api/sources`](api.md#apisources)」）。
@@ -248,5 +248,6 @@ hexascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの�
 
 - `hexascope/1` の中では、**任意の欄と、決まった欄の語を足すだけ**にする。hexascope は知らない欄を捨て、列の `type`・`role`・`agg` に知らない語があれば**その列だけを捨てる**（frame は読む。`agg` の比が捨てた列を指せば、比の列も捨てる）。捨てる列も、`name`（字と重なり）と `values` の長さ（ほかの列と同じか）は確かめ、合わなければ誤り（frame を読めない）。ほかの欄は見ない。手がかりの知らない語も捨てる。だから、古い hexascope も新しいデータソースを読め、新しい hexascope も古いデータソースを読める。
 - JSON Schema は、今の版の語で閉じてある（データソースの作り手が、今の hexascope が読む形かを確かめるため）。語を足した時は、Schema も一緒に足す。
+- 0.34.0 で、手がかりの `explain` だけは消した（書いてあっても読み捨てる。代わりは列の `valueNotes`）。
 - 欄の意味を替える・欄を要る物にする・答えの頭の形を替える（1 つの答えに frame をいくつも入れる など）時は、`hexascope/2` にする。hexascope は受ける版の一覧を持ち、受けない版のデータソースだけを「読めない」にする。
 - 列の `entity` と手がかりの `joined`（上の「表と結び」）は、`hexascope/1` に足した語。今の版の hexascope の画面は、読んだ frame が述べた結びを左の盤の点の種類に出し、選ぶと結びの表を読んで結ぶ（[画面](ui.md) の「点の種類」）。画面が手がかりを読むのはデータソースの既定の表の frame と結びの表の frame だけ。表は、データソースの表の一覧（`/api/sources` の `tables` と、frame の手がかりの `tables`）で照らす（上の「だれが述べるか・捨てる結び」。どちらにも `tables` の無いデータソースは、表の一覧を知らないデータソース）。手がかりの `tables` も、`hexascope/1` に足した語（古い hexascope は捨てて読む。書かないデータソースは、今までどおり）。後の版で足す見込みの物: 時の枠（ISO の週など）で結ぶ形・表をまたぐ比・結んだ点の初めの割り当て（今は、画面の一般の決め方で埋める）。

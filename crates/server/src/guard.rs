@@ -5,8 +5,8 @@
 //! 3. [`timeout`]: 答えの頭までに時間がかかりすぎれば 503。長さはパスごとに決められる（[`Timeouts`]）。
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
-//! castlist・pagetray・callboard のアクセス制御と同じ決まり（hexascope も browser に画面を出す所なので、同じアクセス制御を自分の入口に持つ）。
-//! 違いは 2 つ: hexascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
+//! browser に画面を出す所なので、アクセス制御を自分の入口に持つ。
+//! hexascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
 //! 時間切れの長さは、パスごとに決める（データソースの頁を辿る `/api/frame` だけ長い）。
 //! 断る答えは [`reply`] の形。[`guard`] が断った要求は、記録に 1 行残す（問い合わせごとの行は出さない。
 //! hexascope は volume を持たず、記録は stdout だけなので）。
@@ -192,7 +192,7 @@ pub async fn limit(request: Request, next: Next) -> Response {
             "PayloadTooLarge",
             &Text::new("errors.tooLarge").with_n((BODY_LIMIT / (1024 * 1024)) as u64),
         ),
-        // 送り手が途中で切った、など。castlist・pagetray が読めない本文に返すのと同じ型にする。
+        // 送り手が途中で切った、など。読めない本文の型で返す。
         Err(e) => {
             tracing::info!(error = %e, "本文を読めない");
             reply(

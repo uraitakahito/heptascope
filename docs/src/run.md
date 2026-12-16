@@ -31,11 +31,13 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
   - `HEXASCOPE_SOURCE_HOSTS` の名は `HEXASCOPE_SOURCES` に在る物だけで、同じ名を 2 度書かない。host は英数字と `.`・`-` だけで、port は書かなくてよい（書くなら 1〜65535）。項の間の空白と末尾の `,` は、同じく誤り。
   - `HEXASCOPE_SOURCE_ALIASES` の名は、前の名も今の名も、データソースの名と同じ字の決まり（英小文字・数字・`-` だけで、英小文字か数字で始まる）。今の名は `HEXASCOPE_SOURCES` に在る物だけ。前の名は、`HEXASCOPE_SOURCES` に在る名を使えず、同じ前の名を 2 度書かない。空の値は、別名が無いのと同じ。項の間の空白と末尾の `,` は、同じく誤り。
 - **既定のデータソース**: 画面が初めに開くデータソースで、`source` の無い問い（`/api/frame?from=…&to=…`）が読む物。`HEXASCOPE_DEFAULT_SOURCE` を書かなければ、`HEXASCOPE_SOURCES` の初めの名。
-- **castlist をデータソースにする**: castlist は、5.1.0 から自分で frame を返す（`GET /api/frames/usage`。表は `usage`・`events`・`work`）。`HEXASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist.box:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEXASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`。castlist 5.2.0 から）は、castlist が frame に書く（castlist の側の設定 `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS`・`CASTLIST_FRAME_AGENT_DOCS_URL`。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
+- **castlist をデータソースにする**: 5.2.0 からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEXASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist.box:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEXASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
 - データソースには `GET` しか送らない。`Host` は、`HEXASCOPE_SOURCE_HOSTS` に書いた字で送る。書かなければ、聞く先の `<host>:<port>` のまま送る。
 - データソースの聞く先は画面に出さない（`/api/sources` は名と、読めた frame の題・表の一覧と、既定の名と、前の名だけ）。画面はデータソースを直に読まないので、CSP も変わらない。
 - データソースは、みなで 1 度に 1 つずつ読む（並んで待てるのは 8 つまで）。データソースの答えは、頁 1 つが 4 MiB まで（越えれば 502）、頁を継いだ全体が 48 MiB まで（越える前に止め、「途中まで」で返す。継いだ答えは、画面へ流し終えるまで次の問いを読み始めない）。データソースをいくつ書いても、server が同時に持つデータソースの答えは 1 つ分なので、container の memory（200 MiB）は替えなくてよい（[サーバーの API](api.md) の「[上限](api.md#上限)」）。
+<!-- check-wording: off -->
 - **読まなくなった設定**: 0.31.x まで読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS` は読まない（0.32.0 から。書いたままの起こし方の行でも起きるが、起きる時に `<名> は読まない（0.32.0 から。データソースは HEXASCOPE_SOURCES に書く）` と 1 行ずつ出す。消してよい）。移り方は下の「0.31.x から上げる」。0.33.x まで読んだ `HEXASCOPE_AGENT_DOCS_URL` も読まない（0.34.0 から。値の解説は、データソースが frame の列の `valueNotes` に書く。残っていても起き、同じく 1 行出す）。0.16.x まで読んだ `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` も読まない（何も出さない。消してよい）。
+<!-- check-wording: on -->
 
 ## 起こす
 
@@ -46,13 +48,13 @@ container image pull ghcr.io/uraitakahito/hexascope:latest
 container run -d --name hexascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 ghcr.io/uraitakahito/hexascope:latest
 ```
 
-`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.32.0`）に替えて打つ。
+`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.34.0`）に替えて打つ。
 
 上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEXASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,ci-runs=http://ci-frames.box:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。初めに書いた名が、画面が初めに開く既定のデータソース（替えるなら `-e HEXASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEXASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEXASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage,request-intervals=http://castlist.box:8080/api/frames/request-intervals -e HEXASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前のパスは 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEXASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
 
 - castlist は container の名 `castlist.box` で届く（既定の network では、Apple Container の DNS が domain `box` の名を答える。domain の付かない名では届かない）。
 - 用語集への link と、値からの link は、データソースの frame が持つ（hexascope の設定には無い）。castlist なら、castlist を起こす行の `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS` に書く。開くのは見る人のブラウザなので、行き先は host の口で書く（container の名ではない）。行き先が起きていない時は書かない（書くと、開けない link が出る）。
-- **castlist をデータソースにするなら、castlist は 5.1.0 から**（frame の口 `GET /api/frames/usage` を足した版）。5.1.0 より古い castlist に向けると、hexascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
+- **castlist をデータソースにするなら、castlist は 5.2.0 から**（項目の名と値の解説を渡す版）。5.1.0 に向けると、名を渡さない項目が列の id のまま出る。frame の口の無い、5.1.0 より古い castlist に向けると、hexascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
 
 > [!WARNING]
 > `-p` には必ず `127.0.0.1:` を書く。`-p 8804:8080` と書くと LAN に開く。
@@ -92,9 +94,23 @@ container start hexascope
 7. 「確かめる」の 1〜6 をする。2 の `version` が上げた版なら、上がっている。
 8. 開いたままのブラウザの画面を読み込み直す（画面の file は `ETag` で確かめるので、読み込み直せば新しい版になる）。
 
+### 0.33.x から上げる
+
+0.34.0 で、hexascope は項目の名と値の解説を自分で持たなくなった（データソースが frame に書いた物を、そのまま出す）。先にデータソースを整えてから、hexascope を上げる。
+
+1. データソースが、どの列にも見せる名（`label`）を書くようにする。書いていない列は、列の id（例 `unitPrice`）がそのまま名として出る。castlist なら 5.2.0 へ上げる。
+2. 値の解説を出したいなら、データソースが列の `valueNotes` に書くようにする（[受け渡し](protocol.md) の「値の解説」）。手がかりの `explain` は読まない。
+   <!-- check-wording: off -->
+3. 設定 `HEXASCOPE_AGENT_DOCS_URL` を、起こす行から外す（残っていても起きるが、読まずに「読まない」と 1 行出す）。
+   <!-- check-wording: on -->
+
+- 0.30.0 より前の画面で写した URL の、前の項目の名（`turns`・`maxContext`・`actor`）は読まない。その置き場は、初めの割り当てになる。ほかの URL は、そのまま開ける。
+
 ### 0.31.x から上げる
 
 0.32.0 で、hexascope は castlist を自分で読まなくなった（castlist も、ほかと同じデータソースとして設定に書く）。起こす行の設定を、次のように替える。
+
+<!-- check-wording: off -->
 
 | 前の設定（0.31.x まで） | 0.32.0 から |
 |---|---|
@@ -104,7 +120,9 @@ container start hexascope
 | （無い。agent type の解説の結びは hexascope が書いた） | castlist を起こす行の `CASTLIST_FRAME_AGENT_DOCS_URL` に、解説の JSON の URL を書く（0.34.0 からは castlist 5.2.0 から。castlist が読み、値の解説として frame に書く） |
 | `HEXASCOPE_SOURCES` を書かない（データソースは castlist だけ） | 起きない。`HEXASCOPE_SOURCES` に 1 つは書く |
 
-- castlist は 5.1.0 から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす）。
+<!-- check-wording: on -->
+
+- castlist は 5.2.0 から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす）。
 - `HEXASCOPE_SOURCES` の初めに castlist を書けば、画面が初めに開くデータソースは、今までどおり castlist（初めでない所に書くなら `HEXASCOPE_DEFAULT_SOURCE=castlist`）。前の URL（`#source` の無い物・`#source=castlist`）は、そのまま開ける。
 - 前の 3 つの設定は、残っていても起きる（「読まない」と 1 行ずつ出す）。
 

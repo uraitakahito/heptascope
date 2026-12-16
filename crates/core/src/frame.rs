@@ -313,7 +313,7 @@ pub enum Decimals {
 ///
 /// 数は、`integer` の列も `number` の列も `f64` で持つ。画面の計算（座標・足し算・比）はみな `f64` で、
 /// 整数の列を別に持っても、使う所で `f64` に移すだけになるため。`integer` の列は、読む時に整数の値であることを確かめる
-/// （2^53 を超える整数は丸まる。使用量の数はそこまで大きくならない）。
+/// （2^53 を超える整数は丸まる。個数や金額の小さな単位では、まず届かない）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Column {
     /// 時刻（`datetime`）。UNIX の時刻のミリ秒。
@@ -2333,7 +2333,14 @@ mod tests {
         );
         assert_eq!(cost.currency.as_deref(), Some("USD"));
         assert!(cost.log);
-        assert_eq!(cost.label, Text::default());
+        assert_eq!(cost.label.ja.as_deref(), Some("金額 (USD)"));
+        assert!(
+            frame
+                .fields
+                .iter()
+                .all(|f| f.label.ja.is_some() && f.label.en.is_some()),
+            "例は、どの列にも名を書く（書かない列は id のまま出る）"
+        );
         assert_eq!(cost.floor, 0.001);
         assert_eq!(cost.decimals, Some(Decimals::Range { min: 2, max: 4 }));
         let per = at("costPerResponse");
@@ -2443,6 +2450,27 @@ mod tests {
         let end = start + page[start..].find("```").unwrap();
         let shown: Value = serde_json::from_str(&page[start..end]).unwrap();
         assert_eq!(shown, minimal());
+    }
+
+    #[test]
+    fn 手引きの頁の店の売り上げの_frame_を読め_解説と初めの割り当てを持つ() {
+        let page = include_str!("../../../docs/src/sources.md");
+        let section = &page[page.find("## 例: 店の売り上げ").unwrap()..];
+        let start = section.find("```json\n").unwrap() + "```json\n".len();
+        let end = start + section[start..].find("```").unwrap();
+        let frame = Frame::parse(&section[start..end]).unwrap();
+        assert_eq!(frame.fields.len(), 7, "捨てた列は無い");
+        assert!(frame.fields.iter().all(|c| c.label.ja.is_some()));
+        assert_eq!(
+            frame
+                .fields
+                .iter()
+                .filter(|c| c.value_notes.is_some())
+                .count(),
+            1
+        );
+        // 同じ 1 時間・同じ地域・同じ店の id の 2 行は、1 点にまとまる（頁の表に書いた数）。
+        assert_eq!(crate::view::View::from_frame(&frame).len(), 2);
     }
 
     #[test]
@@ -4265,20 +4293,21 @@ mod tests {
         // 役の既定のまとめ方と、偽の真偽と、1 の floor は書かない。
         assert_eq!(
             field("time"),
-            json!({"name": "time", "type": "datetime", "role": "time", "bucket": "PT10M"})
+            json!({"name": "time", "type": "datetime", "role": "time", "label": {"ja": "時刻", "en": "Time"}, "bucket": "PT10M"})
         );
         assert_eq!(
             field("sessionId"),
-            json!({"name": "sessionId", "type": "string", "role": "dimension", "key": true, "entity": "session", "hidden": true})
+            json!({"name": "sessionId", "type": "string", "role": "dimension", "label": {"ja": "セッションの id", "en": "Session id"}, "key": true, "entity": "session", "hidden": true})
         );
         assert_eq!(
             field("role"),
-            json!({"name": "role", "type": "string", "role": "dimension"})
+            json!({"name": "role", "type": "string", "role": "dimension", "label": {"ja": "役割", "en": "Role"}})
         );
         assert_eq!(
             field("cost"),
             json!({
-                "name": "cost", "type": "number", "role": "measure", "currency": "USD", "log": true,
+                "name": "cost", "type": "number", "role": "measure",
+                "label": {"ja": "金額 (USD)", "en": "Cost (USD)"}, "currency": "USD", "log": true,
                 "floor": 0.001, "decimals": {"min": 2, "max": 4},
             })
         );
@@ -4295,7 +4324,7 @@ mod tests {
         assert!(description["ja"].is_string() && description["en"].is_string());
         assert_eq!(
             peak_total_input_tokens,
-            json!({"name": "peakTotalInputTokens", "type": "integer", "role": "measure", "unit": "{token}", "agg": "max"})
+            json!({"name": "peakTotalInputTokens", "type": "integer", "role": "measure", "label": {"ja": "最大の total input tokens", "en": "Max total input tokens"}, "unit": "{token}", "agg": "max"})
         );
         assert_eq!(
             values("time"),

@@ -16,24 +16,40 @@
       "name": "time",
       "type": "datetime",
       "role": "time",
+      "label": {
+        "ja": "時刻",
+        "en": "Time"
+      },
       "bucket": "PT10M"
     },
     {
       "name": "model",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "モデル",
+        "en": "Model"
+      },
       "key": true
     },
     {
       "name": "role",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "役割",
+        "en": "Role"
+      },
       "agg": "latest"
     },
     {
       "name": "key",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "課題",
+        "en": "Task"
+      },
       "agg": "latest"
     },
     {
@@ -54,12 +70,20 @@
       "name": "session",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "セッション",
+        "en": "Session"
+      },
       "agg": "latest"
     },
     {
       "name": "sessionId",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "セッションの id",
+        "en": "Session id"
+      },
       "key": true,
       "entity": "session",
       "hidden": true
@@ -68,6 +92,10 @@
       "name": "agent",
       "type": "string",
       "role": "dimension",
+      "label": {
+        "ja": "agent type",
+        "en": "Agent type"
+      },
       "key": true,
       "valueNotes": {
         "page": "https://docs.example/agents/",
@@ -86,6 +114,10 @@
       "name": "cost",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "金額 (USD)",
+        "en": "Cost (USD)"
+      },
       "currency": "USD",
       "agg": "sum",
       "log": true,
@@ -99,6 +131,10 @@
       "name": "costPerResponse",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "1 リクエストあたりの金額 (USD)",
+        "en": "Cost/request (USD)"
+      },
       "currency": "USD",
       "agg": {
         "ratio": [
@@ -121,6 +157,10 @@
       "name": "cacheReadCost",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "cache 読みの金額 (USD)",
+        "en": "Cache read cost (USD)"
+      },
       "currency": "USD",
       "agg": "sum",
       "log": true,
@@ -134,6 +174,10 @@
       "name": "cacheWriteCost",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "cache 書きの金額 (USD)",
+        "en": "Cache write cost (USD)"
+      },
       "currency": "USD",
       "agg": "sum",
       "log": true,
@@ -147,6 +191,10 @@
       "name": "outputCost",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "出力の金額 (USD)",
+        "en": "Output cost (USD)"
+      },
       "currency": "USD",
       "agg": "sum",
       "log": true,
@@ -160,6 +208,10 @@
       "name": "inputCost",
       "type": "number",
       "role": "measure",
+      "label": {
+        "ja": "入力の金額 (USD)",
+        "en": "Input cost (USD)"
+      },
       "currency": "USD",
       "agg": "sum",
       "log": true,
@@ -173,6 +225,10 @@
       "name": "inputTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "入力トークン",
+        "en": "Input tokens"
+      },
       "unit": "{token}",
       "agg": "sum",
       "log": true
@@ -181,6 +237,10 @@
       "name": "outputTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "出力トークン",
+        "en": "Output tokens"
+      },
       "unit": "{token}",
       "agg": "sum",
       "log": true
@@ -189,6 +249,10 @@
       "name": "cacheReadTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "cache 読みトークン",
+        "en": "Cache read tokens"
+      },
       "unit": "{token}",
       "agg": "sum",
       "log": true
@@ -197,6 +261,10 @@
       "name": "cacheWriteTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "cache 書きトークン",
+        "en": "Cache write tokens"
+      },
       "unit": "{token}",
       "agg": "sum",
       "log": true
@@ -205,6 +273,10 @@
       "name": "apiRequestCount",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "リクエスト数",
+        "en": "Requests"
+      },
       "unit": "{request}",
       "agg": "sum",
       "log": true,
@@ -217,6 +289,10 @@
       "name": "peakTotalInputTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "最大の total input tokens",
+        "en": "Max total input tokens"
+      },
       "unit": "{token}",
       "agg": "max",
       "description": {
@@ -228,6 +304,10 @@
       "name": "totalInputTokens",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "total input tokens の和",
+        "en": "Sum of total input tokens"
+      },
       "unit": "{token}",
       "agg": "sum",
       "log": true,
@@ -240,6 +320,10 @@
       "name": "totalInputTokensPerRequest",
       "type": "integer",
       "role": "measure",
+      "label": {
+        "ja": "1 リクエストあたりの total input tokens",
+        "en": "Total input tokens per request"
+      },
       "unit": "{token}",
       "agg": {
         "ratio": [

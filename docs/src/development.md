@@ -17,7 +17,7 @@ cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --target wasm32-unknown-unknown -p hexascope-app -- -D warnings   # wasm の時だけ build する code（ブラウザの入口）
 cargo test --locked                                                # 画面（wasm）は build せず、代わりの物を埋め込んだ server で流す
-ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」が無いか
+ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」と、特定のデータだけの言葉が無いか
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
 ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
 ci/test-docs-only.sh                                               # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
@@ -42,7 +42,11 @@ cargo test --locked --release -p hexascope --test rows_memory -- --ignored --noc
 | `HEXASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEXASCOPE_SOURCES` に在り、重ならない。host は英数字と `.`・`-`、port は無くてよく、書くなら 1〜65535） | 無い（聞く先の `<host>:<port>` のまま送る） |
 | `HEXASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（名はどちらも英小文字・数字・`-` で、英小文字か数字で始まる。今の名は `HEXASCOPE_SOURCES` に在り、前の名は `HEXASCOPE_SOURCES` に無く、重ならない。空の値は無いのと同じ）。`/api/sources` の `aliases` で画面に渡し、画面が `#source=<前の名>` を今の名で開く。server は前の名で中継しない | 無い（別名は無い） |
 
+<!-- check-wording: off -->
+
 0.31.x まで読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS` と、0.33.x まで読んだ `HEXASCOPE_AGENT_DOCS_URL` は読まない（値の形も見ない。環境に在れば、起きる時に stderr に「読まない」と 1 行ずつ出す。[動かす](run.md) の「0.31.x から上げる」）。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、データソースが frame に書く（[受け渡しの形](protocol.md)）。
+
+<!-- check-wording: on -->
 
 ## 置き場所
 
@@ -125,7 +129,9 @@ pnpm test
 
 - **起こす物**（`e2e/playwright.config.ts`。port は、流すたびに空いた物を取る）: データソースの代わり（`e2e/frame-stub.mjs`）と、hexascope を 5 つ。試験が終われば、どれも止まる。動いているサービスには触らない。
 - **データソースの代わり**（`e2e/frame-stub.mjs`。待ち受ける所は環境変数 `FRAME_STUB_LISTEN`。既定は `127.0.0.1:0`）は、パスごとにデータソースを 3 つ返す。知らないパス・知らない表・読めない `from` と `to` は 404。
-  - パス `/records` と `/records-configured`（データソースの名は `records`）: 使用量の見本。表は 3 つ（`usage` が既定の表。`?table=events`・`?table=work`）。列と手がかり（表の一覧・初めの割り当て・図・結び `usage-events` と `usage-work`）は、AI の使用量の記録を持つデータソースが frame の口で返す形。`/records` は、用語の項も値からの link も値の解説も持たない。`/records-configured` は、同じ行に、列の用語の項（`term`）と、課題の列（`key`）の値からの link（`links`）と、agent type の列（`agent`）の値の解説（`valueNotes`）を足した形（これらは hexascope の設定でなく、データソースの frame が持つ）。
+  <!-- check-wording: off -->
+  - パス `/records` と `/records-configured`（データソースの名は `records`）: 使用量の見本。表は 3 つ（`usage` が既定の表。`?table=events`・`?table=work`）。列と手がかり（表の一覧・初めの割り当て・図・結び `usage-events` と `usage-work`）は、[castlist](example-castlist.md) が frame の口で返す形。`/records` は、用語の項も値からの link も値の解説も持たない。`/records-configured` は、同じ行に、列の用語の項（`term`）と、課題の列（`key`）の値からの link（`links`）と、`agent` の列の値の解説（`valueNotes`）を足した形（これらは hexascope の設定でなく、データソースの frame が持つ）。
+  <!-- check-wording: on -->
   - パス `/`（名は `e2e`）: 既定の表は、使用量でない形の frame（CI の回）で、問いの窓の中の 5 行（4 点）。`?table=usage` は、課題（`entity: issue`）を持つ使用量の形の表。
   - パス `/tracker`（名は `tracker`）: 課題の見積もりの表を返し、その手がかりの `joined` に、自分の表と `e2e` の `usage` の表の結び `issue-cost` を書く。
 - **hexascope の 5 つ**: どれも `HEXASCOPE_SOURCES` の初め（既定のデータソース）が `records`。
@@ -134,7 +140,9 @@ pnpm test
   - `/records-configured` に向けた物（`e2e/tests/notes.spec.ts`・`e2e/tests/terms.spec.ts`・`e2e/tests/links.spec.ts`。用語集・解説の頁・link の行き先は起こさない。画面は link を出すだけ）。
   - `records` に続けて `e2e` を書いた物（`HEXASCOPE_SOURCES=records=…/records,e2e=…/`。前の名 `HEXASCOPE_SOURCE_ALIASES=e2e-old=e2e` も書く。`e2e/tests/sources.spec.ts`）。
   - `records` に続けて `e2e` と `tracker` を書いた物（データソースをまたぐ結びを見る。`e2e/tests/joins.spec.ts`）。
-- **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ agent type で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
+<!-- check-wording: off -->
+- **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ `agent` で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
+<!-- check-wording: on -->
 - **console と CSP**: どの試験も、console の誤り（error）・script の例外・CSP の違反（`securitypolicyviolation`）を集め、1 つも無いことを見る。警告（egui の `Canvas2D … willReadFrequently` や、software で描く時の知らせ）は数えない。データソースに届かない時の試験だけは、ブラウザが書く「502 の答え」の 1 行を許す。
 - **描く道**: 画面は wgpu で描き、WebGPU が使えなければ WebGL2 に替わる。headless の Chromium は WebGPU の adapter を持たない（macOS で流した時は、console に `No available adapters.` と出て、WebGL2 の software の描き手になった）。CI の Linux でも同じ見込みで、この試験が見るのは WebGL2 の道。WebGPU の道は、この試験では見ない。
 - やり直し（retry）はしない。試験は 1 本ずつ順に流す。落ちた時の写しと記録は `e2e/test-results/`（CI では `e2e/playwright-report/` と一緒に artifact `e2e-report`）。Node の依存の弱点は、CI の job `advisories` が `pnpm audit` で見る（手元では `cd e2e && pnpm audit`）。

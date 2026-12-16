@@ -55,7 +55,7 @@ struct Loaded {
     as_of: Option<String>,
     /// 答えの期間（読めなければ無く、タイムラインも出さない）。
     span: Option<Span>,
-    /// 期間を分けた棒の金額（タイムライン）。
+    /// 期間を分けた棒の主の量（タイムライン）。
     bars: Bars,
     /// 出してよい画面（frame の手がかりの `views`。[`Screen::ALL`] の順）。
     screens: Vec<Screen>,
@@ -163,7 +163,7 @@ fn item_name(joined: &Joined, table: usize) -> String {
 }
 
 /// 左の盤のデータソースの下の 1 行: 1 点が何を束ねた物か（時刻の列の枠 `bucket_ms` と、束ねる鍵の列 `key` から。frame の字だけで決まる）。
-/// 鍵の名は列の見せる名。隠した鍵の列は、結びの名（`entity`）と同じ名の見せる列が在れば、その列の名にする（`sessionId` → セッション）。
+/// 鍵の名は列の見せる名。隠した鍵の列は、結びの名（`entity`）と同じ名の見せる列が在れば、その列の名にする（例 店の id → 店）。
 /// 在らなければ出さない（隠した列の名は、どこにも出さない）。
 fn point_unit(view: &View) -> String {
     let fields = view.fields();
@@ -2766,8 +2766,7 @@ fn chosen_links(view: &View, chosen: Option<usize>) -> String {
         .join(" ")
 }
 
-/// 欄の一覧の列（列の種類と単位で分ける）: 時刻と名（数でない列）・金額（通貨の列）・量（ほかの数の列。使用量の frame
-/// ならトークンと回）。どの列も、どれか 1 つに入る。
+/// 欄の一覧の列（列の種類と単位で分ける）: 時刻と名（数でない列）・金額（通貨の列）・量（ほかの数の列）。どの列も、どれか 1 つに入る。
 const GROUPS: [fn(&View, usize) -> bool; 3] = [
     |view, c| view.kind(c) != Some(Kind::Number),
     |view, c| matches!(view.unit(c), Some(Unit::Currency(_))),
@@ -3183,7 +3182,7 @@ pub(crate) fn unit(view: &View, axis: Axis, lo: f64, hi: f64, even: Option<f64>)
 }
 
 /// 散布図の軸の名（`横: リクエスト数　1 マス = 100` の形。`dim` は欄の名。「1 マス」の字が無ければ名だけ）。カテゴリの軸
-/// （`spread`）は、点を名の周りにずらして描くことを注に書く（`横: モデル（ずらして表示）`。帯の有無に依らない）。
+/// （`spread`）は、点を名の周りにずらして描くことを注に書く（`横: 地域（ずらして表示）`。帯の有無に依らない）。
 fn axis_name(side: &str, dim: &str, unit: Option<String>, spread: bool) -> String {
     if spread {
         return t_args(

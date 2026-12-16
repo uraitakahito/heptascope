@@ -10,7 +10,7 @@
   ],
   "values": [
     ["2026-12-01T09:00:00.000Z", "2026-12-01T09:30:00.000Z"],
-    ["uraitakahito/hexascope", "uraitakahito/roster"],
+    ["uraitakahito/hexascope", "uraitakahito/webapp"],
     [12.5, 4.0]
   ]
 }
