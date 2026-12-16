@@ -24,7 +24,7 @@ pub const HTML_CSP: &str =
 struct File {
     name: &'static str,
     content_type: &'static str,
-    /// 守りの層の既定の CSP（[`crate::CSP`]）に替えて付ける物。
+    /// アクセス制御の層の既定の CSP（[`crate::CSP`]）に替えて付ける物。
     csp: Option<&'static str>,
 }
 

@@ -8,7 +8,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 | container | `hexascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8804/`（画面） |
 | data | 無い（DB も volume も持たない） |
-| 記録 | `container logs hexascope`（起きた時の行・止める合図・データソースに聞けなかった時の行・データソースの頁を辿った時の行・守りが断った要求の行。ほかの問い合わせごとの行は出さない） |
+| 記録 | `container logs hexascope`（起きた時の行・止める合図・データソースに聞けなかった時の行・データソースの頁を辿った時の行・アクセス制御が断った要求の行。ほかの問い合わせごとの行は出さない） |
 
 ## 設定
 

@@ -1,6 +1,6 @@
 //! hexascope の server: 多次元のデータの可視化ツールの画面を配る所。
 //!
-//! 今あるのは: 設定（[`config`]）・入口の守りの層（[`guard`]）・`/healthz`・画面を配るパス（`/` と、その script・style・wasm・tab の印。
+//! 今あるのは: 設定（[`config`]）・アクセス制御の層（[`guard`]）・`/healthz`・画面を配るパス（`/` と、その script・style・wasm・tab の印。
 //! `web.rs`）・画面と一緒に配る物の許しの文（`/licenses/<名>`。`licenses.rs`）と、API 3 つ:
 //! `/api/frame`（データソースが返す受け渡しの frame（`hexascope/1`）の中継。画面が読む。`?source=<名>` が無ければ既定のデータソース。
 //! 入口は `rows.rs`、聞く所は `sources.rs`）と、`/api/sources`（データソースの一覧。`sources.rs`）と、`/api/config`（画面に渡す設定。
@@ -104,7 +104,7 @@ pub const SOURCE_DRAIN: Duration = Duration::from_secs(5);
 /// 外のデータソースを読む順を、並んで待てる問いの数。これを超えた問いは、並ばせずに 503 で断る。
 pub const SOURCE_MAX_WAITING: usize = 8;
 
-/// 守りの層と、中継のパスの上限の設定（既定は、それぞれの定数。試験は短く・小さくする）。
+/// アクセス制御の層と、中継のパスの上限の設定（既定は、それぞれの定数。試験は短く・小さくする）。
 #[derive(Clone, Debug)]
 pub struct Config {
     /// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス。既定は [`REQUEST_TIMEOUT`]）。
@@ -148,7 +148,7 @@ pub fn app(settings: &Settings) -> Router {
     app_with(settings, Config::default())
 }
 
-/// 動かす Router（守りの層と、中継のパスの上限の設定を渡す）。
+/// 動かす Router（アクセス制御の層と、中継のパスの上限の設定を渡す）。
 pub fn app_with(settings: &Settings, config: Config) -> Router {
     let relay = Arc::new(rows::Relay::new(settings, &config));
     let timeouts = guard::Timeouts::new(config.timeout).path(rows::PATH, config.rows_timeout);
@@ -184,7 +184,7 @@ pub fn app_with(settings: &Settings, config: Config) -> Router {
         .with_state(relay)
         // 一番内に置く: パスの答え（画面の file・`/api/frame`・`/api/config` など）だけを、
         // `Accept-Encoding: gzip` の問いに gzip で返す。
-        // 守りの層が断る答えは縮めない。`HEAD` の本文を捨てる層（guard）より内なので、`HEAD` の header は `GET` と同じ。
+        // アクセス制御の層が断る答えは縮めない。`HEAD` の本文を捨てる層（guard）より内なので、`HEAD` の header は `GET` と同じ。
         .layer(CompressionLayer::new())
         .layer(middleware::from_fn(guard::limit))
         .layer(middleware::from_fn_with_state(timeouts, guard::timeout))

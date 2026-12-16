@@ -237,7 +237,7 @@ fn ctrl_c_の合図でも_自分から終わる() {
 #[test]
 fn 守りが断った要求を_記録に残す() {
     let server = Server::start();
-    // 守りが断った要求は、訳と Host とパスを 1 行に残す。
+    // アクセス制御が断った要求は、訳と Host とパスを 1 行に残す。
     let (status, _) = server.get("/x/y", "evil.example");
     assert_eq!(status, 403);
     let line = server.logged(&["refused", "evil.example"]);

@@ -1,11 +1,11 @@
-//! 守りの層。どのパス（入口・/healthz・/api/frame・/api/config・/licenses/・無いパス）の前にも、外から順に掛ける（[`crate::app_with`]）:
+//! アクセス制御の層。どのパス（入口・/healthz・/api/frame・/api/config・/licenses/・無いパス）の前にも、外から順に掛ける（[`crate::app_with`]）:
 //!
 //! 1. [`stamp`]: どの答えにも型の推し量りを止める header などを付ける（断った答えにも付く）。
 //! 2. [`guard`]: `Host`・`Origin`・method で断る。`HEAD` は `GET` と同じに答え、本文を捨てる。
 //! 3. [`timeout`]: 答えの頭までに時間がかかりすぎれば 503。長さはパスごとに決められる（[`Timeouts`]）。
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
-//! castlist・pagetray・callboard の守りと同じ決まり（hexascope も browser に画面を出す所なので、同じ守りを自分の入口に持つ）。
+//! castlist・pagetray・callboard のアクセス制御と同じ決まり（hexascope も browser に画面を出す所なので、同じアクセス制御を自分の入口に持つ）。
 //! 違いは 2 つ: hexascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
 //! 時間切れの長さは、パスごとに決める（データソースの頁を辿る `/api/frame` だけ長い）。
 //! 断る答えは [`reply`] の形。[`guard`] が断った要求は、記録に 1 行残す（問い合わせごとの行は出さない。

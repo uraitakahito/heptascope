@@ -488,7 +488,7 @@ impl Upstream {
             ),
             Fault::Type(_) => bad_gateway(&Text::new("errors.source.type")),
             // 問いの中身を断る番号（400・413・414・422）は、届いたデータソースが問いを断った（長い期間を断るデータソースがある）。
-            // 状態の番号だけを渡す（字は出さない）。404・410（パスが無い。設定の URL が古い）・401・403（守り）・429（混み）などは、
+            // 状態の番号だけを渡す（字は出さない）。404・410（パスが無い。設定の URL が古い）・401・403（アクセス制御）・429（混み）などは、
             // 短い期間では直らないので、聞けない（upstream）のまま。
             Fault::Status(status) if refuses_query(*status) => {
                 bad_gateway(&Text::new("errors.source.refused").with_n(u64::from(status.as_u16())))

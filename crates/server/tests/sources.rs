@@ -132,7 +132,7 @@ async fn データソースの一覧は_設定のデータソースを書いた�
         })
     );
 
-    // 守りの層を通る: 外の Host は 403、書く method は 405。
+    // アクセス制御の層を通る: 外の Host は 403、書く method は 405。
     let (status, _, _) = send(
         &common::app(),
         with_host("GET", "/api/sources", "evil.example"),
@@ -746,7 +746,7 @@ async fn データソースの答えが_frame_として読めない_版が違う
                 .into_response()
         }),
         ("204", || StatusCode::NO_CONTENT.into_response()),
-        // パスが無い・守り・混みの 4xx は、短い期間では直らないので、断った訳を付けない。
+        // パスが無い・アクセス制御・混みの 4xx は、短い期間では直らないので、断った訳を付けない。
         ("404", || json(StatusCode::NOT_FOUND, MINIMAL)),
         ("403", || StatusCode::FORBIDDEN.into_response()),
         ("429", || StatusCode::TOO_MANY_REQUESTS.into_response()),
