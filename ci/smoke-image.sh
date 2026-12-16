@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # image が、空の image の中で起き、/healthz に答え（埋め込んだ画面が build した物で）、外の Host と browser からの書き込みを断り、
-# 入口の HTML が CSP の決まりどおりに出て、画面の wasm が本物で、画面と一緒に配る物の許しの文が /licenses/ で読めて、/api/config が設定を返し、
+# 入口の HTML が CSP の決まりどおりに出て、画面の wasm が本物で、画面と一緒に配る物の許しの文が /licenses/ で読めて、
 # データソースに届いて /api/frame がその frame を中継し、データソースを止めると 502 を返し、止める合図で自分から終わり、起こし直しても答えるかを見る。
 # データソースは、ブラウザの試験と同じ偽の物（e2e/frame-stub.mjs。Node で動く）を、host（container の外）に起こす。
 # container からは、名 host.docker.internal（docker の host-gateway）で届く。
@@ -126,10 +126,8 @@ for lic in hexascope-server.third-party.txt musl-COPYRIGHT ..%2Fhexascope-server
   test "$(code "$url/licenses/$lic")" = 404 || ng "/licenses/$lic が 404 でない"
 done
 
-# 画面に渡す設定（/api/config）: JSON で、agent type の解説の JSON の URL だけを返す（ここでは設定しないので null）。
-curl -fsS -D "$tmp/config-head.txt" -o "$tmp/config.json" "$url/api/config"
-tr -d '\r' <"$tmp/config-head.txt" | grep -qix 'content-type: application/json' || ng "/api/config の型が application/json でない"
-jq -e '. == {"agentDocs": null}' "$tmp/config.json" >/dev/null || ng "/api/config が agentDocs（null）だけの形でない: $(cat "$tmp/config.json")"
+# 前の版が画面に設定を渡した口（/api/config）は無い。
+test "$(code "$url/api/config")" = 404 || ng "/api/config が 404 でない"
 grep -qF 'href="licenses/hexascope-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
 
 # データソースの一覧（/api/sources）: 設定に書いた名が 1 つで、それが既定。
@@ -163,7 +161,7 @@ jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
 # 起きた時の行に、版・待ち受ける所・データソースの名・既定の名が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
-grep -q "hexascope .* listen=0.0.0.0:8080 agent_docs=- sources=$source_name default=$source_name" "$logs"
+grep -q "hexascope .* listen=0.0.0.0:8080 sources=$source_name default=$source_name" "$logs"
 grep -q 'signal SIGTERM' "$logs"
 rm -f "$logs"
 

@@ -1,7 +1,6 @@
 //! hexascope の芯: 受け渡しの frame（`hexascope/1`）と、画面の計算。
 //!
 //! 画面を持たず、async でもなく、外にも触らない。server（frame を確かめて渡す側）と、画面（frame を読む側。`crates/app`）の両方が使う。
-//! - [`agent_docs`]: agent type の解説（roster の docs の `agents.json`）を確かめて、名で引く表にする（[`AgentDocs`]）。解説の文は持たない。
 //! - [`frame`]: 受け渡しの frame（`hexascope/1`。どのデータソースの行も同じ形で受ける）を読んで確かめ、型のある列にする（[`Frame`]）。
 //! - [`join`]: 名を付けた結び（手がかりの `joined`）で、いくつかの表の frame を、鍵ごとに束ねてから結ぶ（[`join::join`]）。
 //!   結んだ表は 1 つの [`Frame`] で、画面の計算は [`View::from_join`] で作る。
@@ -17,7 +16,6 @@
 //!   刻みを決めた目盛り（[`ticks_by`]）。
 //! - [`shape`] は、点の形の段。値を、点の数がほぼ同じになる段に分け（[`levels`]）、段の値の幅を凡例の字にする（[`level_texts`]）。
 //! - `sample` は、試験の見本の frame の作り手（試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。
-pub mod agent_docs;
 pub mod align;
 pub mod dim;
 pub mod frame;
@@ -30,7 +28,6 @@ pub mod space;
 pub mod timeline;
 pub mod view;
 
-pub use agent_docs::{AgentDoc, AgentDocs};
 pub use dim::{Axis, Kind, Spacing, Unit};
 pub use frame::{Cut, Frame, FrameError};
 pub use points::{Merged, MergedColumn, NO_NAME};

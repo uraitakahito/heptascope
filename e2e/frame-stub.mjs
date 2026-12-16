@@ -3,9 +3,9 @@
 //   ?table=events・?table=work）。列と手がかり（表の一覧 tables・初めの割り当て defaults・主の量 primary・図 views・結び joined の
 //   usage-events と usage-work）は、AI の使用量の記録を持つデータソースが frame の口で返す形。行は、起きた時の「今」から 1 度だけ
 //   決め（下の「見本の行」）、問いの窓 [from, to) の内の行だけを返す。画面が数える数は tests/helpers.ts の SAMPLE。
-//   /records は、用語の項も値からの link も解説も持たない形。/records-configured は、同じ行に、列の用語の項（term）と、課題の列
-//   （key）の値からの link（links）と、agent type の解説の結び（hints.explain。docs は環境変数 FRAME_STUB_AGENT_DOCS_URL の字。
-//   無ければ書かない）を足した形（これらは hexascope の設定でなく、データソースの frame が持つ）。
+//   /records は、用語の項も値からの link も値の解説も持たない形。/records-configured は、同じ行に、列の用語の項（term）と、課題の列
+//   （key）の値からの link（links）と、使用量の表の列 agent の値の解説（valueNotes）を足した形（これらは hexascope の設定でなく、
+//   データソースの frame が持つ）。
 // - パス / （データソースの名は e2e）: 既定の表は、使用量でない形（CI の回: 時刻・repo・分・回の数と、手がかり）。行は、問いの窓
 //   [from, to) の中に置く（to の前の、区切りの揃った 1 時間の枠の中と、その 1 日前・2 日前）。時刻の列の枠は 1 時間・鍵は
 //   repo なので、同じ枠・同じ repo の初めの 2 行は 1 点にまとまる（5 行・4 点。tests/helpers.ts の STUB）。
@@ -16,7 +16,7 @@
 //   みな残す）を述べる（受け渡しの定め: 結びは、その結びに入る表の frame が述べる）。tests/helpers.ts の JOINED。
 // 知らないパス・知らない表・読めない from と to は 404。
 // 待ち受ける所は、環境変数 FRAME_STUB_LISTEN（<host>:<port>。既定は 127.0.0.1:0）。port が 0 なら空いた port を取り、取った port を
-// 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。docs-stub.mjs と同じ形）。
+// 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。hexascope-server と同じ形）。
 import { createServer } from 'node:http';
 
 const HOUR = 60 * 60 * 1000;
@@ -331,7 +331,7 @@ const RECORD_TABLES = {
   },
 };
 
-// /records-configured が足す物。行き先（用語集の道具・tracker.example）は起こさない（画面は link を開くだけで、先を読まない）。
+// /records-configured が足す物。行き先（用語集の道具・tracker.example・docs.example）は起こさない（画面は link を開くだけで、先を読まない）。
 /** 用語集の道具の URL。 */
 const GLOSSARY = 'http://127.0.0.1:8808';
 /** 列の id と、それを説明する用語集の項。列の id で引くので、どの表の列にも当たる。 */
@@ -351,24 +351,35 @@ const TERMS = {
 const LINKS = {
   key: [{ url: 'https://tracker.example/tasks/{key}', label: both('課題の記録', 'Task history'), except: [NO_NAME] }],
 };
-/** 列の記述に、用語の項と値からの link を書く。 */
-const mark = (field) => ({
+/** 使用量の表の、列の id と、値の解説。 */
+const NOTES = {
+  agent: {
+    page: 'https://docs.example/names/',
+    items: {
+      main: { text: both('セッションの本体の会話（試験の見本）。', 'The main conversation (test sample).'), url: 'https://docs.example/names/#main' },
+      Explore: { text: both('読むだけの探し役（試験の見本）。', 'A read-only searcher (test sample).'), url: 'https://docs.example/names/#explore' },
+    },
+  },
+};
+/** 表 `table` の列の記述に、用語の項と値からの link と値の解説を書く。 */
+const mark = (table) => (field) => ({
   ...field,
   ...(TERMS[field.name] ? { term: `${GLOSSARY}/glossary/${TERMS[field.name]}` } : {}),
   ...(LINKS[field.name] ? { links: LINKS[field.name] } : {}),
+  // 値の解説は、使用量の表だけ。
+  ...(table === 'usage' && NOTES[field.name] ? { valueNotes: NOTES[field.name] } : {}),
 });
 
-/** records の表 `name` の frame（`configured` なら、用語の項・値からの link・解説の結びを足す）。窓 [from, to) の内の行だけ。 */
+/** records の表 `name` の frame（`configured` なら、用語の項・値からの link・値の解説を足す）。窓 [from, to) の内の行だけ。 */
 const records = (name, configured) => ({ from, to }) => {
   const table = RECORD_TABLES[name];
   const lines = table.lines
     .filter(([time]) => Date.parse(time) >= from && Date.parse(time) < to)
     .sort(([a], [b]) => a.localeCompare(b));
-  const docs = process.env.FRAME_STUB_AGENT_DOCS_URL;
   return {
     source: { name: RECORDS, title: both('AI の記録（試験の見本）', 'AI records (test sample)') },
     table: name,
-    fields: configured ? table.fields.map(mark) : table.fields,
+    fields: configured ? table.fields.map(mark(name)) : table.fields,
     values: columns(lines, table.fields.length),
     hints: {
       tables: Object.entries(RECORD_TABLES).map(([name, { label }]) => ({ name, label })),
@@ -376,8 +387,6 @@ const records = (name, configured) => ({ from, to }) => {
       defaults: { scatter: table.scatter, space: table.space },
       primary: table.primary,
       joined: table.joined,
-      // 解説の結びは、使用量の表だけ。
-      ...(configured && name === 'usage' && docs ? { explain: { field: 'agent', docs } } : {}),
     },
   };
 };

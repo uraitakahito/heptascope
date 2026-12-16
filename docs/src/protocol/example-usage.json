@@ -68,7 +68,19 @@
       "name": "agent",
       "type": "string",
       "role": "dimension",
-      "key": true
+      "key": true,
+      "valueNotes": {
+        "page": "https://docs.example/agents/",
+        "items": {
+          "main": {
+            "text": {
+              "ja": "会話の本体",
+              "en": "The main conversation"
+            },
+            "url": "https://docs.example/agents/#main"
+          }
+        }
+      }
     },
     {
       "name": "cost",
@@ -350,10 +362,6 @@
       }
     },
     "primary": "cost",
-    "explain": {
-      "field": "agent",
-      "docs": "https://uraitakahito.github.io/roster/agents.json"
-    },
     "views": [
       "scatter",
       "space"

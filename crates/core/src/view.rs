@@ -7,7 +7,7 @@
 use time::OffsetDateTime;
 
 use crate::dim::{Axis, Kind, Spacing, Unit};
-use crate::frame::{Column, Decimals, Field, FieldType, Frame, Role};
+use crate::frame::{Column, Decimals, Field, FieldType, Frame, Role, ValueNote};
 use crate::points::NO_NAME;
 use crate::points::{self, Merged, MergedColumn};
 use crate::timeline::{self, Bars, Span};
@@ -997,7 +997,7 @@ impl View {
     }
 
     /// 点 `i` の、列の link（列の `links`）の型に点の値を埋めた物と、その URL（書かれた順。出さない link は除く。
-    /// [`crate::frame::Link::fill`]）。置き字の値は [`View::link_value`]。無い列・無い点は空。
+    /// [`crate::frame::Link::fill`]）。置き字の値は [`View::raw_value`]。無い列・無い点は空。
     pub fn links(&self, column: impl ColumnRef, i: usize) -> Vec<(&crate::frame::Link, String)> {
         let Some(field) = self.field(column) else {
             return Vec::new();
@@ -1008,14 +1008,31 @@ impl View {
         field
             .links
             .iter()
-            .filter_map(|link| Some((link, link.fill(|name| self.link_value(name, i))?)))
+            .filter_map(|link| {
+                Some((
+                    link,
+                    link.fill(|name| self.raw_value(self.index(name)?, i))?,
+                ))
+            })
             .collect()
     }
 
-    /// 点 `i` の、link の置き字に埋める値の字（束ねた点の値。右の盤に出す値と同じ）。字の列は名（名の無い印 [`NO_NAME`] は
+    /// 点 `i` の、列の値の解説（列の `valueNotes` を値の字で引く）。解説の付かない列・値の無い点・無い列は `None`、解説の付く列で
+    /// その値の解説だけが無ければ `Some(None)`。
+    pub fn note(&self, column: impl ColumnRef, i: usize) -> Option<Option<&ValueNote>> {
+        let column = column.column(self)?;
+        self.name_note(column, &self.raw_value(column, i)?)
+    }
+
+    /// 列 `column` の値の字 `name` の解説（[`View::note`] と同じ 2 段の答え。色の凡例の名から引く）。名の無い印 [`NO_NAME`] は無い値。
+    pub fn name_note(&self, column: impl ColumnRef, name: &str) -> Option<Option<&ValueNote>> {
+        let notes = self.field(column)?.value_notes.as_ref()?;
+        (name != NO_NAME).then(|| notes.items.get(name))
+    }
+
+    /// 点 `i` の、link の置き字に埋める字・値の解説を引く字（束ねた点の値。右の盤に出す値と同じ）。字の列は名（名の無い印 [`NO_NAME`] は
     /// 値の無い行をまとめた名なので、無い値）、整数の列は小数の無い字（[`crate::frame::link_number`]）。ほかの列・無い点は無い。
-    fn link_value(&self, column: &str, i: usize) -> Option<String> {
-        let c = self.index(column)?;
+    fn raw_value(&self, c: usize, i: usize) -> Option<String> {
         if let Some((order, index)) = self.order(c) {
             let name = order.names.get(order.of(*index.get(i)?) as usize)?;
             return (name != NO_NAME).then(|| name.clone());
@@ -1209,7 +1226,7 @@ impl View {
         if answer.session_ids.is_empty() {
             answer.session_ids = answer.sessions.clone();
         }
-        Self::from_frame(&crate::sample::usage_frame(&answer, None))
+        Self::from_frame(&crate::sample::usage_frame(&answer))
     }
 }
 
@@ -1247,6 +1264,37 @@ mod tests {
         )
         .unwrap();
         View::from_frame(&frame)
+    }
+
+    #[test]
+    fn 値の解説は_値の字で引き_無い値と解説の付かない列には無い() {
+        let notes = |value: &str| serde_json::json!({"items": {value: {"text": {"ja": value}}}});
+        let frame = serde_json::json!({
+            "protocol": "hexascope/1",
+            "source": {"name": "shop"},
+            "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
+            "fields": [
+                {"name": "shop", "type": "string", "role": "dimension", "valueNotes": notes("東")},
+                {"name": "floor", "type": "integer", "role": "dimension", "valueNotes": notes("2")},
+                {"name": "clerk", "type": "string", "role": "dimension"},
+                {"name": "sales", "type": "number", "role": "measure"}
+            ],
+            "values": [["東", "西", null], [2, 1, null], ["a", "b", "c"], [1.0, 2.0, 3.0]]
+        });
+        let view = View::from_frame(&Frame::parse(&frame.to_string()).unwrap());
+        let ja = |column: &str, i: usize| {
+            view.note(column, i)
+                .map(|note| note.and_then(|note| note.text.ja.as_deref()))
+        };
+        assert_eq!(ja("shop", 0), Some(Some("東")));
+        assert_eq!(ja("shop", 1), Some(None));
+        assert_eq!(ja("shop", 2), None);
+        assert_eq!(ja("floor", 0), Some(Some("2")));
+        assert_eq!(ja("floor", 1), Some(None));
+        assert_eq!(ja("floor", 2), None);
+        assert_eq!(ja("clerk", 0), None);
+        assert_eq!(ja("nothing", 0), None);
+        assert_eq!(ja("shop", 9), None);
     }
 
     #[test]

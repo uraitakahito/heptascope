@@ -149,6 +149,64 @@
               }
             }
           },
+          "valueNotes": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "page": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]*)?$"
+              },
+              "items": {
+                "type": "object",
+                "maxProperties": 500,
+                "additionalProperties": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "properties": {
+                        "ja": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "en": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]*)?$"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            },
+            "additionalProperties": true
+          },
           "unit": {
             "type": "string",
             "minLength": 1
@@ -311,23 +369,6 @@
         "primary": {
           "type": "string",
           "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
-        },
-        "explain": {
-          "type": "object",
-          "required": [
-            "field",
-            "docs"
-          ],
-          "properties": {
-            "field": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
-            },
-            "docs": {
-              "type": "string",
-              "format": "uri"
-            }
-          }
         },
         "views": {
           "type": "array",

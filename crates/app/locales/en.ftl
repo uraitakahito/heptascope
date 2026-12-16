@@ -207,9 +207,11 @@ space-raw-more = { $rows ->
     [one] 1 more row
    *[other] { $rows } more rows
 }
-agent-docs-link = Read in the docs (Japanese) ↗
-agent-docs-none = Not in the docs
-agent-docs-page = Glossary page (Japanese) ↗
+note-open = Read more ↗
+note-open-for = { $dim } { $value }: Read more ↗
+note-none = No note
+note-page = All notes ↗
+note-page-for = { $dim }: All notes ↗
 
 ## 表と、しまった帯
 

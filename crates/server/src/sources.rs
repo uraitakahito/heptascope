@@ -221,7 +221,7 @@ impl Upstream {
         let entered = Instant::now();
         // 読めた頁の本文。
         let mut pages: Vec<Bytes> = Vec::new();
-        // 1 頁目の表の名と、本文に書かれたままの列の記述（続きの頁を読む時に、初めて切り出す）。
+        // 1 頁目の表の名と、本文に書かれた列の記述（続きの頁を読む時に、初めて切り出す）。
         let mut first_table: Option<String> = None;
         let mut first_fields: Option<serde_json::Value> = None;
         let (mut rows, mut bytes) = (0, 0);
@@ -265,7 +265,7 @@ impl Upstream {
                         frame.table
                     ));
                 }
-                // 列は、読んだ後の物（知らない型の列を捨てた後）でなく、本文に書かれたままの記述で比べる。継ぐのは本文の
+                // 列は、読んだ後の物（知らない型の列を捨てた後）でなく、本文に書かれた記述（値の解説のほか）で比べる。継ぐのは本文の
                 // 値の並びの位置なので、続きの頁だけが列を足すと、値がずれる。
                 if first_fields.is_none() {
                     first_fields = fields_of(first);
@@ -527,15 +527,20 @@ enum End {
 /// JSON の空白。
 const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 
-/// 頁の本文に書かれたままの列の記述（`fields`。値の並びは読み捨てる）。切り出せなければ `None`（`fields` を 2 度書いた本文など）。
+/// 頁の本文に書かれた列の記述（`fields`。値の並びは読み捨てる）。値の解説（`valueNotes`）は除く: データソースが頁の間に解説を
+/// 読み直しても値の並びの位置は変わらないので、比べに入れない（継いだ答えは 1 頁目の解説を使う）。切り出せなければ `None`（`fields` を 2 度書いた本文など）。
 fn fields_of(body: &[u8]) -> Option<serde_json::Value> {
     #[derive(Deserialize)]
     struct Listed {
         fields: serde_json::Value,
     }
-    serde_json::from_slice::<Listed>(body)
-        .ok()
-        .map(|listed| listed.fields)
+    let mut fields = serde_json::from_slice::<Listed>(body).ok()?.fields;
+    for field in fields.as_array_mut().into_iter().flatten() {
+        if let Some(field) = field.as_object_mut() {
+            field.remove("valueNotes");
+        }
+    }
+    Some(fields)
 }
 
 /// 頁の本文から、列ごとの値の並びの中身の字（外の `[` `]` を除いた所。行が無ければ空）を切り出す（写さず、本文を指す）。

@@ -6,8 +6,8 @@
 use serde::Deserialize;
 
 use crate::frame::{
-    Agg, Column, Cut, Decimals, Explain, Field, FieldType, Frame, Hints, JoinTable, Joined,
-    Require, Role, Slots, Source, Text, ViewName, timestamp,
+    Agg, Column, Cut, Decimals, Field, FieldType, Frame, Hints, JoinTable, Joined, Require, Role,
+    Slots, Source, Text, ViewName, timestamp,
 };
 
 /// 使用量の表の見本の答え（[`usage_frame`] の元）。試験が、手か JSON で組む（JSON のここに無い鍵は読み捨てる）。
@@ -93,7 +93,6 @@ impl Columns {
 const BUCKET_MS: i64 = 10 * 60 * 1000;
 
 /// 見本の答えを、使用量の表の見本の frame にする。
-/// 解説の結び（`hints.explain`）は、`agent_docs`（解説の JSON の URL）が在る時だけ、列 `agent` に結ぶ。
 ///
 /// 値: 時刻は RFC 3339 の字をミリ秒に（読めない字は無い値）、名は名の表の字に（表に無い番号は無い値）、額は 100 万分の 1 ドルを
 /// USD に、数は `f64` にする。セッションの id（`sessionId`）は、答えがセッションの id の表（[`Answer::session_ids`]）を持てば
@@ -101,7 +100,7 @@ const BUCKET_MS: i64 = 10 * 60 * 1000;
 /// 振るので、同じ答えの中では id と 1 対 1）。1 リクエストあたりの金額（比の列）は値を持たない
 /// （束ねた点の比は、リクエスト数が 0 なら無い。画面は、その点を下の端に置き「—」と書く）。列の長さが足りない行は捨てる
 /// （どの列も、いちばん短い列の長さまで）。
-pub fn usage_frame(answer: &Answer, agent_docs: Option<&str>) -> Frame {
+pub fn usage_frame(answer: &Answer) -> Frame {
     let fields = fields();
     let r = &answer.rows;
     let n = [
@@ -204,12 +203,6 @@ pub fn usage_frame(answer: &Answer, agent_docs: Option<&str>) -> Frame {
             size: at("apiRequestCount"),
         },
         primary: at("cost"),
-        explain: agent_docs.and_then(|docs| {
-            Some(Explain {
-                field: at("agent")?,
-                docs: docs.to_owned(),
-            })
-        }),
         views: Some(vec![ViewName::Scatter, ViewName::Space]),
         joined: vec![usage_events(), usage_work()],
         tables: Vec::new(),
@@ -367,7 +360,6 @@ pub fn events_frame(events: &Events) -> Frame {
             size: at("events"),
         },
         primary: at("events"),
-        explain: None,
         views: Some(vec![ViewName::Scatter, ViewName::Space]),
         joined: vec![usage_events()],
         tables: Vec::new(),
@@ -401,6 +393,7 @@ fn event_fields() -> Vec<Field> {
         description: Text::default(),
         term: None,
         links: Vec::new(),
+        value_notes: None,
         unit: None,
         currency: None,
         log: false,
@@ -465,6 +458,7 @@ fn compact_window() -> Field {
         },
         term: None,
         links: Vec::new(),
+        value_notes: None,
         unit: None,
         currency: None,
         log: false,
@@ -491,6 +485,7 @@ fn fields() -> Vec<Field> {
         description: Text::default(),
         term: None,
         links: Vec::new(),
+        value_notes: None,
         unit: None,
         currency: None,
         log: false,

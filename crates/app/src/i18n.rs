@@ -290,7 +290,6 @@ mod tests {
     fn usage() -> View {
         View::from_frame(&hexascope_core::usage_frame(
             &hexascope_core::Answer::default(),
-            None,
         ))
     }
 

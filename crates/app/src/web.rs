@@ -4,8 +4,6 @@
 //! を読んでデータソースの一覧を渡し（読めなければ、画面が求めた時（読み直し）に読み直す）、空間の点の GPU の描き手を画面に渡し、
 //! 今の時刻を画面に渡し（再生は、その時刻の差で進む）、求められたら `/api/frame`（外のデータソースなら `?source=<名>` を、結びの
 //! 既定でない表なら `&table=<名>` を付けて）を読み、frame か訳を画面に渡す（結びの表は、画面が 1 つずつ求める）。
-//! agent type の解説は、開いた時と読み直しの時に、`/api/config` の URL（roster の docs の `agents.json`）から直に読んで渡す
-//! （hexascope は解説を持たない。読めなければ解説を出さないだけで、図は妨げない）。
 //! 画面の今の状態は、`document.body` の `data-` の欄に書く（状態が変わった時だけ）。
 //! 言語は、入口の `boot.js` が決めて `<html lang>` に書いた物を、起きた時に読む（決めは `boot.js` の 1 か所だけ）。
 //! 画面で言語を替えたら、`<html lang>` を書き替える。
@@ -19,10 +17,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::gpu::{DEPTH_BITS, Gpu};
 use crate::i18n::Lang;
-use crate::state::{
-    Docs, Failure, Listing, Request, Rewrite, Status, Step, read, read_config, read_docs,
-    read_sources,
-};
+use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, read, read_sources};
 use crate::{App, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
@@ -30,9 +25,6 @@ const TICK: Duration = Duration::from_secs(5);
 
 /// 読んだ結果の置き場（読み終えた側が置き、描く側が取る）。
 type Inbox = Arc<Mutex<Option<Result<Frame, Failure>>>>;
-
-/// 解説の読みの結果の置き場。
-type DocsInbox = Arc<Mutex<Option<Docs>>>;
 
 /// データソースの一覧の読みの結果の置き場（読めなければ `None` を置く）。
 type SourcesInbox = Arc<Mutex<Option<Option<Listing>>>>;
@@ -140,7 +132,6 @@ fn rewrite(hash: &str) {
 struct Shell {
     app: App,
     inbox: Inbox,
-    docs: DocsInbox,
     sources: SourcesInbox,
     /// `data-` の欄に書いてある状態。
     written: Option<Status>,
@@ -163,12 +154,6 @@ impl eframe::App for Shell {
         }
         if self.app.sources_request() {
             fetch_sources(self.sources.clone(), ui.ctx().clone());
-        }
-        if let Some(docs) = self.docs.lock().ok().and_then(|mut docs| docs.take()) {
-            self.app.docs_loaded(docs);
-        }
-        if self.app.docs_request() {
-            fetch_docs(self.docs.clone(), ui.ctx().clone());
         }
         // 今の時刻（UNIX の時刻。ミリ秒）。小数は切り捨てる。
         let now_ms = web_sys::js_sys::Date::now() as i64;
@@ -213,9 +198,9 @@ impl eframe::App for Shell {
     }
 }
 
-/// 用語の項と agent type の解説の URL を新しい tab で開く。opener も referrer も渡さない（`noopener,noreferrer`。開いた頁が `window.opener` で
+/// 用語の項・値の解説の頁などの URL を新しい tab で開く。opener も referrer も渡さない（`noopener,noreferrer`。開いた頁が `window.opener` で
 /// この tab を動かせないように）。egui の link の開き方（`window.open(url, "_blank")`）は opener を渡すので使わない。
-/// URL はどのデータソースも書ける字なので、芯が受ける形に絞ってある（用語の項は `frame.rs` の `term`、解説は `agent_docs.rs` の、設定と同じ origin）。
+/// URL はどのデータソースも書ける字なので、芯が受ける形に絞ってある（`frame.rs` の `term`・`links`・`valueNotes` の読み）。
 fn open(url: &str) {
     if let Some(window) = web_sys::window() {
         // noopener の時、ブラウザは null を返す（開けたかは分からない）。
@@ -259,46 +244,9 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
     });
 }
 
-/// `/api/config` を読み、解説の JSON の URL があれば、それを直に読む（CSP の `connect-src` が、その URL だけを許す）。
-/// 結果を `inbox` に置いて、描き直しを求める。
-fn fetch_docs(inbox: DocsInbox, ctx: egui::Context) {
-    let put = move |docs: Docs, ctx: &egui::Context| {
-        if let Ok(mut inbox) = inbox.lock() {
-            *inbox = Some(docs);
-        }
-        ctx.request_repaint();
-    };
-    ehttp::fetch(ehttp::Request::get("/api/config"), move |response| {
-        let config = response
-            .map_err(|e| e.to_string())
-            .and_then(|r| read_config(r.status, &r.bytes));
-        let url = match config.map(|c| c.agent_docs) {
-            Ok(Some(url)) => url,
-            Ok(None) => return put(Docs::Off, &ctx),
-            Err(error) => {
-                log::warn!("解説の設定を読めない: {error}");
-                return put(Docs::Failed, &ctx);
-            }
-        };
-        let source = url.clone();
-        ehttp::fetch(ehttp::Request::get(&url), move |response| {
-            let docs = response
-                .map_err(|e| e.to_string())
-                .and_then(|r| read_docs(&source, r.status, &r.bytes));
-            match docs {
-                Ok(docs) => put(Docs::Ready(docs), &ctx),
-                Err(error) => {
-                    log::warn!("agent type の解説を読めない: {error}");
-                    put(Docs::Failed, &ctx);
-                }
-            }
-        });
-    });
-}
-
 /// 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-rows`・`data-points`・`data-view`・`data-x`・
 /// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-renderer`・`data-drawn`・`data-probe`・
-/// `data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-truncated`・`data-as-of`・`data-lang`・`data-docs`・
+/// `data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`）。
 fn write(status: &Status) {
@@ -354,7 +302,6 @@ fn write(status: &Status) {
         // `asOf` は、属性の名では `data-as-of`。
         ("asOf", status.as_of.clone()),
         ("lang", status.lang.to_owned()),
-        ("docs", status.docs.to_owned()),
         ("source", status.source.clone()),
         ("sources", status.sources.clone()),
         // `sourcesAt` は、属性の名では `data-sources-at`。

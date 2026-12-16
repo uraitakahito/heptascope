@@ -13,12 +13,13 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::{Value, json};
 
 use hexascope_app::{App, Lang, i18n};
+use hexascope_core::frame::{Term, Text, ValueNote, ValueNotes};
 use hexascope_core::{Answer, Frame, View, usage_frame};
 
 /// 試験の道具: 行の無い見本の使用量の frame の写し（欄の id と刻み方を読む試験の列）。
 fn usage() -> &'static View {
     static USAGE: std::sync::LazyLock<View> =
-        std::sync::LazyLock::new(|| View::from_frame(&usage_frame(&Answer::default(), None)));
+        std::sync::LazyLock::new(|| View::from_frame(&usage_frame(&Answer::default())));
     &USAGE
 }
 
@@ -71,18 +72,22 @@ fn single() -> Value {
     json
 }
 
-/// 使用量の答えの JSON（`Answer` の形）を、server の翻訳（[`usage_frame`]）で使用量の frame にする（セッションの id はセッションの名、解説の
-/// 結びは解説の見本の URL）。
+/// 使用量の答えの JSON（`Answer` の形）を、server の翻訳（[`usage_frame`]）で使用量の frame にする（セッションの id はセッションの名）。
 fn answer(json: Value) -> Frame {
     let mut answer: Answer = serde_json::from_value(json).unwrap();
     answer.session_ids = answer.sessions.clone();
-    usage_frame(&answer, Some("https://docs.example/roster/agents.json"))
+    usage_frame(&answer)
 }
 
 /// `app` に答えを渡して、`width` × 800 の枠に載せる。
-fn shown_with(mut app: App, json: Value, width: f32) -> Harness<'static, App> {
+fn shown_with(app: App, json: Value, width: f32) -> Harness<'static, App> {
+    shown_frame(app, &answer(json), width)
+}
+
+/// `app` に frame を渡して、`width` × 800 の枠に載せる。
+fn shown_frame(mut app: App, frame: &Frame, width: f32) -> Harness<'static, App> {
     assert!(app.poll(NOW).is_some());
-    app.loaded(&answer(json));
+    app.loaded(frame);
     let mut harness = Harness::builder()
         .with_size(egui::vec2(width, 800.0))
         .allow_missing_glyphs()
@@ -566,43 +571,40 @@ fn 右の盤の名と値は_盤の幅に収まる() {
 }
 
 #[test]
-fn 英語の画面の右の盤の_docs_の要約と_link_は_盤の幅に収まる() {
+fn 英語の画面の右の盤の値の解説と_link_は_盤の幅に収まる() {
+    const NOTE: &str =
+        "A summary long enough to wrap inside the narrow right panel of the space view";
     let width = 1280.0;
-    let entries: Vec<Value> = ["main", "Explore"]
-        .map(|name| {
-            json!({
-                "name": name,
-                "url": format!("https://docs.example/roster/agents/#{name}"),
-                "summary": "A summary long enough to wrap inside the narrow right panel of the space view"
+    let mut frame = answer(sample());
+    let agent = frame.fields.iter_mut().find(|f| f.name == "agent").unwrap();
+    let link = Some(Term {
+        url: "https://docs.example/names/#a".to_owned(),
+        host: "docs.example".to_owned(),
+    });
+    agent.value_notes = Some(ValueNotes {
+        page: None,
+        items: ["main", "Explore"]
+            .map(|name| {
+                let text = Text {
+                    ja: None,
+                    en: Some(NOTE.to_owned()),
+                };
+                let link = link.clone();
+                (name.to_owned(), ValueNote { text, link })
             })
-        })
-        .into();
-    let raw = serde_json::from_value(json!({
-        "version": 1,
-        "page": "https://docs.example/roster/agents/",
-        "agents": entries,
-    }))
-    .unwrap();
-    let docs = hexascope_core::AgentDocs::from_raw("https://docs.example/roster/agents.json", raw)
-        .unwrap();
-    let mut harness = english("#view=space", sample(), width);
-    harness
-        .state_mut()
-        .docs_loaded(hexascope_app::Docs::Ready(docs));
+            .into(),
+    });
+    let app = App::starting("#view=space").with_lang(Lang::En);
+    let mut harness = shown_frame(app, &frame, width);
     let at = harness.state().spot(0).expect("点 0 が空間に写る");
     harness.hover_at(at);
     harness.drag_at(at);
     harness.drop_at(at);
     harness.run();
     assert!(!harness.state().status().selected.is_empty(), "点を選んだ");
-    let link = harness.get_by_label("Read in the docs (Japanese) ↗");
+    let link = harness.get_by_label_contains("Read more ↗");
     assert_eq!(link.accesskit_node().role(), Role::Link);
-    for node in [
-        link,
-        harness.get_by_label(
-            "A summary long enough to wrap inside the narrow right panel of the space view",
-        ),
-    ] {
+    for node in [link, harness.get_by_label(NOTE)] {
         let rect = node.rect();
         assert!(
             rect.min.x >= width - SIDE && rect.max.x <= width - 4.0,

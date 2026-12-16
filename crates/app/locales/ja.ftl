@@ -193,9 +193,11 @@ space-chosen-hint = 点を押すと、ここに中身を出す
 space-raw = 素の行
 space-raw-none = 行なし
 space-raw-more = ほか { $rows } 行
-agent-docs-link = docs で読む ↗
-agent-docs-none = docs に解説なし
-agent-docs-page = 解説の頁 ↗
+note-open = 詳しく ↗
+note-open-for = { $dim } { $value }: 詳しく ↗
+note-none = 解説なし
+note-page = 解説の頁 ↗
+note-page-for = { $dim }: 解説の頁 ↗
 
 ## 表と、しまった帯
 

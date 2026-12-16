@@ -380,6 +380,7 @@ pub fn join<'a>(
 
     // 値からの link（列の `links`）は、結んだ表では出さない。結んだ列の名（`0.status`）と鍵の列の名（`on`）は表の列の名と違い、
     // 型の置き字（表の列の名）を引けないため（本の「受け渡し」の `links`）。
+    // 値の解説（`valueNotes`）は、値の字だけで引けるので、結んだ表でも残す。
     for field in &mut fields {
         field.links.clear();
     }
@@ -478,6 +479,8 @@ fn key_columns(
         key: true,
         hidden: true,
         entity: None,
+        // 値の字が表の値と違う（`s:7`）ので、解説は引けない。
+        value_notes: None,
         ..field.clone()
     };
     (vec![field, typed], vec![text(false), text(true)])
@@ -682,6 +685,42 @@ mod tests {
 
     fn ms(t: &str) -> i64 {
         crate::frame::timestamp(t).unwrap()
+    }
+
+    #[test]
+    fn 結んだ表の列は_鍵の列も鍵でない列も_値の解説を持ち_隠した鍵の列は持たない() {
+        let notes = |value: &str| json!({"items": {value: {"text": {"ja": "解説"}}}});
+        let a = table(
+            "a",
+            json!([
+                {"name": "issue", "type": "string", "role": "dimension", "entity": "issue",
+                 "valueNotes": notes("7")},
+                {"name": "status", "type": "string", "role": "dimension",
+                 "valueNotes": notes("open")},
+                {"name": "a", "type": "number", "role": "measure"}
+            ]),
+            json!([["7"], ["open"], [1.0]]),
+            json!({}),
+        );
+        // 鍵の型が違う表と結ぶ（鍵の列が、見せる列と隠した列の 2 つになる）。
+        let b = table(
+            "b",
+            json!([
+                {"name": "issue", "type": "integer", "role": "dimension", "entity": "issue"},
+                {"name": "b", "type": "number", "role": "measure"}
+            ]),
+            json!([[7], [2.0]]),
+            json!({}),
+        );
+        let j = join(&spec(&["a", "b"], Require::Any), &[&a, &b], open).unwrap();
+        let noted: Vec<&str> = j
+            .frame
+            .fields
+            .iter()
+            .filter(|f| f.value_notes.is_some())
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(noted, ["issue", "0.status"]);
     }
 
     #[test]
