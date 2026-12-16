@@ -194,20 +194,11 @@ const RELOAD: &str = "読み直す";
 const RETRY: &str = "もう 1 度";
 
 #[test]
-fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては既定() {
+fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
     let mut app = App::new();
     assert_eq!(app.period(), Period::Month);
-    assert_eq!(
-        app.slots(),
-        Slots {
-            x: "time".into(),
-            y: "cost".into(),
-            color: "model".into(),
-            size: "outputTokens".into(),
-            spacing: Spacings::default(),
-            align: Aligns::default(),
-        }
-    );
+    // 列をまだ知らないので、割り当ては空。
+    assert_eq!(app.slots(), Slots::default());
     assert!(!app.loading());
     // 初めは、すぐ読む: 今から 31 日遡る期間。
     assert_eq!(
@@ -227,10 +218,10 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては既定(
             rows: 0,
             points: 0,
             view: "scatter",
-            x: "time".to_owned(),
-            y: "cost".to_owned(),
-            color: "model".to_owned(),
-            size: "outputTokens".to_owned(),
+            x: String::new(),
+            y: String::new(),
+            color: String::new(),
+            size: String::new(),
             shape: String::new(),
             shape_steps: String::new(),
             z: "".to_owned(),
@@ -308,11 +299,34 @@ fn 期間の_1_時間と_1_日は_今から_1_時間と_1_日を遡って読む(
     }
 }
 
+/// 見本の使用量の frame を読んだ時の、散布図の初めの割り当て（frame の手がかり）。
+fn usage_slots() -> Slots {
+    Slots {
+        x: "time".into(),
+        y: "cost".into(),
+        color: "model".into(),
+        size: "outputTokens".into(),
+        ..Slots::default()
+    }
+}
+
+/// 同じ、空間の割り当て。
+fn usage_space() -> SpaceSlots {
+    SpaceSlots {
+        x: "model".into(),
+        y: "role".into(),
+        z: "outputTokens".into(),
+        color: "cost".into(),
+        size: "apiRequestCount".into(),
+        ..SpaceSlots::default()
+    }
+}
+
 #[test]
 fn 初めの状態を渡すと_その期間で読み_その割り当てで出す() {
     let mut app = App::starting("#days=7&x=model&y=cost&color=role&size=apiRequestCount");
     assert_eq!(app.period(), Period::Week);
-    // 列をまだ知らないので、欄の引数は初めの答えが届くまで当てない（既定の割り当てのまま）。
+    // 列をまだ知らないので、欄の引数は初めの答えが届くまで当てない（割り当ては空のまま）。
     assert_eq!(app.slots(), Slots::default());
     // まだ何も読んでいない。初めに読むのは、渡した期間（今から 7 日遡る）。
     assert!(!app.loading());
@@ -794,7 +808,7 @@ const CHOSEN: &str = "選んだ点";
 const CHOOSE_HINT: &str = "点を押すと、ここに中身を出す";
 
 /// 見本の点 2（`tpm.1`・2026-11-28 09:00・claude-opus-5-5・main。行 3 の 1 行だけ）の鍵の字と、盤に出る中身の字。
-const KEY_2: &str = "tpm.1|2026-11-28T09:00:00Z|claude-opus-5-5|main";
+const KEY_2: &str = "2993094/claude-opus-5-5/tpm.1/main";
 const FIELDS_2: [&str; 9] = [
     "2026-11-28 09:00",
     "$2.50",
@@ -1002,7 +1016,7 @@ fn 空間には_z_軸の選びが在り_既定の割り当ては_モデルと役
     assert!(shown(&harness, "大きさ: リクエスト数"));
     assert!(!shown(&harness, "色: モデル"));
     // 散布図の割り当ては、既定のまま。
-    assert_eq!(harness.state().slots(), Slots::default());
+    assert_eq!(harness.state().slots(), usage_slots());
 }
 
 #[test]
@@ -1021,7 +1035,7 @@ fn 行き来しても_割り当ては画面ごとに残る() {
         harness.state().slots(),
         Slots {
             x: "apiRequestCount".into(),
-            ..Slots::default()
+            ..usage_slots()
         }
     );
     let status = harness.state().status();
@@ -1036,7 +1050,7 @@ fn 行き来しても_割り当ては画面ごとに残る() {
         SpaceSlots {
             x: "session".into(),
             z: "peakTotalInputTokens".into(),
-            ..SpaceSlots::default()
+            ..usage_space()
         }
     );
     let status = harness.state().status();
@@ -1477,7 +1491,7 @@ fn 空間で刻み方だけを替えると目は保ち_点は作り直す() {
     assert_eq!(harness.state().eye(), eye, "刻み方だけの替わりでは目を保つ");
     assert_ne!(harness.state().spot(0), before, "点の位置が替わる");
     // 散布図の割り当ての刻み方は替わらない。
-    assert_eq!(harness.state().slots(), Slots::default());
+    assert_eq!(harness.state().slots(), usage_slots());
 }
 
 #[test]
@@ -2565,9 +2579,9 @@ fn 図が見えていない時は_左の盤がその旨を出し_空間の印は
 // ---- 表と絞り ----
 
 /// 見本の点の鍵（表の行の名）。金額: 点 2 = $2.50・点 0 = $1.50・点 3 = $0.90・点 1 = $0.04。
-const KEY_0: &str = "se.1|2026-11-27T10:00:00Z|claude-opus-5-5|main";
-const KEY_1: &str = "se.1|2026-11-27T11:00:00Z|claude-haiku-5|Explore";
-const KEY_3: &str = "tpm.1|2026-11-28T09:30:00Z|claude-opus-5-5|main";
+const KEY_0: &str = "2992956/claude-opus-5-5/se.1/main";
+const KEY_1: &str = "2992962/claude-haiku-5/se.1/Explore";
+const KEY_3: &str = "2993097/claude-opus-5-5/tpm.1/main";
 
 /// 表の行の鍵を、上から順に（行は、部品の木に点の鍵の名で載る）。
 fn table_rows(harness: &Harness<'_, App>) -> Vec<&'static str> {
@@ -3097,36 +3111,15 @@ fn 等間隔の入力と出力は潰れるので既定でそろえず_人が押�
         (status.align.as_str(), status.align_note),
         ("xy", "aligned")
     );
-    // 潰れたのはトークンの軸なので、長さのほかに、金額への効きの見え方も変わることを書く（t-fhn5）。
+    // 潰れた軸が在れば、見え方の注を 1 度だけ添える。
     assert_align(
         &harness,
         "xy",
         "aligned",
-        "X : Y = 1 : 1・X は 1/2000 に潰れる\n潰れた軸の向きの差は小さく見える。トークンの値段は項目で違う（cache の書きは読みより高い）ので、金額への効きまで小さいとは限らない。効きを見るには、その軸のチェックを外す",
+        "X : Y = 1 : 1・X は 1/2000 に潰れる\n潰れた軸の向きの差は小さく見える。差を見るには、その軸のチェックを外す",
     );
     assert_square(&harness);
     assert_all_inside(&harness);
-}
-
-#[test]
-fn 潰れたのが値段の付かない最大の_total_input_tokens_なら_値段の注は出さない() {
-    // 最大の total input tokens の幅 2・出力の幅 3700: 1/1850 → 1/2000。最大の total input tokens もトークンを数えるが、値段は付かない。
-    let mut json = sample();
-    json["rows"]["peakTotalInputTokens"] = json!([61_000, 61_001, 61_002, 61_000, 61_001]);
-    let mut app =
-        App::starting("#x=peakTotalInputTokens&y=outputTokens&xscale=linear&yscale=linear");
-    assert!(app.poll(NOW).is_some());
-    app.loaded(&answer(json));
-    let mut harness = harness(app);
-    harness.run();
-    toggle(&mut harness, "X");
-    toggle(&mut harness, "Y");
-    assert_align(
-        &harness,
-        "xy",
-        "aligned",
-        "X : Y = 1 : 1・X は 1/2000 に潰れる",
-    );
 }
 
 #[test]
@@ -3250,7 +3243,7 @@ fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説
         .find(|&i| {
             let at = spot(&harness, i);
             click_at(&mut harness, at);
-            harness.state().status().selected.ends_with("|Explore")
+            harness.state().status().selected.ends_with("/Explore")
         })
         .expect("Explore の点が在る");
     assert!(explore < 4);
@@ -3348,13 +3341,13 @@ fn 使用量でない_frame_も_その列で出し_既定の欄が無ければ_�
     let mut harness = framed("", MINIMAL, Lang::Ja);
     let status = harness.state().status();
     assert_eq!((status.state, status.rows, status.points), ("ready", 2, 2));
-    // 既定（時刻・金額・モデル・出力トークン）のうち、在るのは時刻だけ。金額と出力トークンは初めの数、モデルは初めの名。
+    // 時刻の列・初めの数・初めの名。大きさは、Y に使った初めの数のほかに数の列が無いので、同じ列。
     assert_eq!(
         assigned(&harness),
         ["time", "minutes", "repo", "minutes", "", "log"].map(str::to_owned)
     );
-    // 名: label が無ければ訳の file の名（時刻）、それも無ければ列の id。
-    for label in ["横: 時刻", "縦: minutes", "色: repo", "大きさ: minutes"] {
+    // 名: label が無ければ列の id。
+    for label in ["横: time", "縦: minutes", "色: repo", "大きさ: minutes"] {
         assert!(shown(&harness, label), "{label}");
     }
     // 欄の選びは、frame の列だけ。
@@ -3362,7 +3355,7 @@ fn 使用量でない_frame_も_その列で出し_既定の欄が無ければ_�
         .get_by_role_and_label(Role::ComboBox, "X 軸")
         .click();
     harness.run();
-    for item in ["時刻", "repo", "minutes"] {
+    for item in ["time", "repo", "minutes"] {
         assert!(shown(&harness, item), "選びの一覧の「{item}」");
     }
     assert!(!shown(&harness, "金額 (USD)"), "使用量の欄は出さない");
@@ -3373,14 +3366,9 @@ fn 隠した列は選びに出さず_名は列の_label_で_時刻の列が無�
     let mut harness = framed("", &hosts(), Lang::Ja);
     assert_eq!(
         assigned(&harness),
-        ["host", "latency", "host", "latency", "", "linear"].map(str::to_owned)
+        ["host", "latency", "host", "bytes", "", "linear"].map(str::to_owned)
     );
-    for label in [
-        "横: ホスト",
-        "縦: 待ち時間",
-        "色: ホスト",
-        "大きさ: 待ち時間",
-    ] {
+    for label in ["横: ホスト", "縦: 待ち時間", "色: ホスト", "大きさ: bytes"] {
         assert!(shown(&harness, label), "{label}");
     }
     harness
@@ -3407,7 +3395,7 @@ fn 隠した列は選びに出さず_名は列の_label_で_時刻の列が無�
     assert!(strip > 0, "時の帯の棒の字");
     // 英語では、英語の label。
     let english = framed("", &hosts(), Lang::En);
-    for label in ["X: Host", "Y: Latency", "Color: Host", "Size: Latency"] {
+    for label in ["X: Host", "Y: Latency", "Color: Host", "Size: bytes"] {
         let found = english
             .query_all_by(|node| {
                 node.label().is_some_and(|l| l.starts_with(label))
@@ -3434,7 +3422,7 @@ fn 入口の_url_の欄の_id_は_その_frame_の列の_id_で_無い_id_は既
     let harness = framed("#x=cost&color=model&yscale=log", &hosts(), Lang::Ja);
     assert_eq!(
         assigned(&harness),
-        ["host", "latency", "host", "latency", "", "log"].map(str::to_owned)
+        ["host", "latency", "host", "bytes", "", "log"].map(str::to_owned)
     );
 }
 
@@ -3559,11 +3547,7 @@ fn hints(views: Value) -> Value {
 }
 
 /// [`jobs`] の点の鍵（行の順。鍵の名の列が無いので、時刻だけ）。
-const JOBS: [&str; 3] = [
-    "|2026-11-27T09:00:00Z||",
-    "|2026-11-27T10:00:00Z||",
-    "|2026-11-28T09:00:00Z||",
-];
+const JOBS: [&str; 3] = ["1795770000000", "1795773600000", "1795856400000"];
 
 /// 表の行の鍵（[`JOBS`] のうち表に在る物）を、上から順に。
 fn job_rows(harness: &Harness<'_, App>) -> Vec<&'static str> {
@@ -3605,13 +3589,13 @@ fn 手がかりの_defaults_で初めの割り当てを決め_無い列と役の
     let harness = framed("", &jobs(partial), Lang::Ja);
     assert_eq!(
         slots4(&harness),
-        ["time", "minutes", "runner", "minutes"].map(str::to_owned)
+        ["time", "minutes", "runner", "spend"].map(str::to_owned)
     );
     // 手がかりの無い frame は、今までの決め方のまま。
     let harness = framed("", &jobs(Value::Null), Lang::Ja);
     assert_eq!(
         slots4(&harness),
-        ["time", "minutes", "lane", "minutes"].map(str::to_owned)
+        ["time", "minutes", "lane", "spend"].map(str::to_owned)
     );
 }
 
@@ -3650,7 +3634,7 @@ fn 手がかりは初めの答えにだけ効き_読み直しでは人の選び�
     let frame = jobs(hints(Value::Null));
     let mut harness = framed("", &frame, Lang::Ja);
     assert_eq!(harness.state().status().x, "minutes");
-    choose(&mut harness, "X 軸", "時刻");
+    choose(&mut harness, "X 軸", "time");
     assert_eq!(harness.state().status().x, "time");
     // 10 分たって読み直した答え（同じ手がかり）でも、人の選びのまま。
     assert!(harness.state_mut().poll(NOW + REFRESH_MS).is_some());
@@ -4866,7 +4850,7 @@ fn 結びを選ぶと_結びの表をみな読んで結び_点の数と欄と_da
     // 欄は結んだ点の列（鍵の列 issue と <表の番号>.<列の名>）で、画面の一般の決め方で埋める。
     assert_eq!(
         [status.x, status.y, status.color, status.size],
-        ["0.time", "0.points", "issue", "0.points"].map(str::to_owned)
+        ["0.time", "0.points", "issue", "1.cost"].map(str::to_owned)
     );
     // 欄の名は、列の名に表の名を添える（表の名はデータソースの見せる名、表の名の在る表は「見せる名・表の名」）。鍵の列はそのまま。
     assert!(shown(&harness, "縦: 見積もりの点数（課題）"));
@@ -5549,35 +5533,6 @@ fn 選んだ点が答えに無ければ選ばずに開き_url_の_pick_は元に
 }
 
 #[test]
-fn 前の列の名_actor_で開くと_session_の項目で開き_url_を今の名に書き替える() {
-    // 呼び名の替え（t-2gjz）の前の URL。欄・頭の付いた欄・並べ。
-    let harness = started("#x=actor");
-    assert_eq!(harness.state().status().x, "session");
-    assert_eq!(url(&harness), "#x=session");
-    // URL に出ているのは前の名なので、開いた時の字を元にせず（書く物とみなし）、ブラウザの入口がすぐ書き替える。
-    assert_eq!(harness.state().url_base(), None);
-    let harness = started("#color=actor");
-    assert_eq!(harness.state().status().color, "session");
-    assert_eq!(url(&harness), "#color=session");
-    assert_eq!(harness.state().url_base(), None);
-    let harness = started("#view=space&scatter.x=actor");
-    assert_eq!(url(&harness), "#view=space&scatter.x=session");
-    assert_eq!(harness.state().url_base(), None);
-    for (hash, sort) in [("#sort=actor", "session"), ("#sort=-actor", "-session")] {
-        let harness = started(hash);
-        assert_eq!(harness.state().status().sort, sort, "{hash}");
-        assert_eq!(url(&harness), format!("#sort={sort}"), "{hash}");
-        assert_eq!(harness.state().url_base(), None, "{hash}");
-    }
-    // 今の名で開いた URL は、開いただけでは書かない。
-    let harness = started("#x=session");
-    assert_eq!(harness.state().url_base(), Some("#x=session"));
-    // 絞りの字は列の id でないので、前の名と同じ字でも替えない。
-    let harness = started("#filter=actor");
-    assert_eq!(harness.state().url_base(), Some("#filter=actor"));
-}
-
-#[test]
 fn 並べる列が答えに無ければ初めの並べで開き_開いただけでは_url_を書かない() {
     let harness = started("#sort=nosuch");
     assert_eq!(harness.state().status().sort, "-cost");
@@ -6055,15 +6010,13 @@ fn url_の_shape_で開き_選ぶと書き_選ばなければ書かない() {
     assert_eq!(url(&harness), "#view=space");
     choose(&mut harness, SHAPE, "金額 (USD)");
     assert_eq!(url(&harness), "#view=space&shape=cost");
-    // 無い列と名の列は読み飛ばす。前の版の列の名は、今の名に直す。
+    // 無い列と名の列は読み飛ばす。
     for hash in ["#view=space&shape=nothing", "#view=space&shape=model"] {
         let harness = started(hash);
         assert_eq!(shape(&harness).0, "", "{hash}");
         assert_eq!(url(&harness), "#view=space", "{hash}");
     }
-    let harness = started("#view=space&shape=turns");
-    assert_eq!(url(&harness), "#view=space&shape=apiRequestCount");
-    assert_eq!(harness.state().url_base(), None, "すぐ書き替える");
+    let harness = started("#view=space&shape=apiRequestCount");
     // リクエスト数は 4・2・6・2。同じ値の点は、同じ段。
     assert_eq!(shape(&harness).1, "2,1,1");
 }

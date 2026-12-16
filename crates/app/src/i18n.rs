@@ -2,8 +2,8 @@
 //!
 //! - 引くのは [`t`]（差し込みの無い字）と [`t_args`]（差し込みの有る字）。**鍵は、いつも字（`"top-reload"`）で書く**
 //!   （変数や `format!` で渡さない）。試験（`tests/locales.rs`）が、コードの `t(`・`t_args(` の鍵を拾い、訳の file の鍵と
-//!   比べる（コードが使うのに file に無い鍵・file に在るのにコードが使わない鍵を落とす）。欄の名のように族を成す字も、
-//!   族ごとの `match` の腕で字の鍵を引く（[`label`]・[`spacing`] など）。
+//!   比べる（コードが使うのに file に無い鍵・file に在るのにコードが使わない鍵を落とす）。刻み方の名のように族を成す字も、
+//!   族ごとの `match` の腕で字の鍵を引く（[`spacing`] など）。列の名は訳の file に持たず、渡された名を出す（[`label`]）。
 //! - 差し込む値は 2 つに分ける: 数え上げ（行の数・点の数など）は数のまま渡す（Fluent の複数の選びは、数の時だけ効く）。
 //!   形を芯が決める値（`12k`・`$0.106`・時刻）は、芯の書き方で字にしてから渡す（言語で形を変えない）。
 //! - 引けない鍵と、組み立ての誤り（差し込みの変数の抜けなど）は、試験と手元（`debug_assertions`）では panic する。
@@ -152,17 +152,15 @@ fn missing(lang: Lang, key: &str, why: &str) -> String {
     key.to_owned()
 }
 
-/// 列の名（欄の名）。引く順: 列の `label` の今の言語の字・列の `label` のほかの言語の字・訳の file の名（使用量の
-/// frame の列の id の名。[`known`]）・列の id。データソースの書いた名を、使用量の名より先に取る。無い列は空。
+/// 列の名（欄の名）。引く順: 列の `label` の今の言語の字・列の `label` のほかの言語の字・列の id。名を書くのはデータソースで、
+/// 訳の file には持たない。無い列は空。
 pub fn label(view: &View, column: impl ColumnRef) -> String {
     view.field(column).map_or_else(String::new, field_label)
 }
 
 /// 列の記述 `field` の名（[`label`] と同じ引く順）。
 pub fn field_label(field: &Field) -> String {
-    pick(&field.label)
-        .or_else(|| known(&field.name))
-        .unwrap_or_else(|| field.name.clone())
+    pick(&field.label).unwrap_or_else(|| field.name.clone())
 }
 
 /// データソースの書いた見せる字の、今の言語の字（無ければ、ほかの言語の字。どちらも無ければ無い）。
@@ -220,33 +218,6 @@ pub fn joined_label(field: &Field, table: &Frame) -> Text {
 /// （訳の file には説明を持たない。意味を書くのはデータソース）。
 pub fn description(view: &View, column: impl ColumnRef) -> Option<String> {
     pick(&view.field(column)?.description)
-}
-
-/// 訳の file に名の在る列の id（使用量の frame の列）の名。ほかの id は無い。
-fn known(id: &str) -> Option<String> {
-    Some(match id {
-        "time" => t("dim-time"),
-        "model" => t("dim-model"),
-        "role" => t("dim-role"),
-        "key" => t("dim-key"),
-        "session" => t("dim-session"),
-        "agent" => t("dim-agent"),
-        "cost" => t("dim-cost"),
-        "costPerResponse" => t("dim-cost-per-response"),
-        "cacheReadCost" => t("dim-cache-read-cost"),
-        "cacheWriteCost" => t("dim-cache-write-cost"),
-        "outputCost" => t("dim-output-cost"),
-        "inputCost" => t("dim-input-cost"),
-        "inputTokens" => t("dim-input-tokens"),
-        "outputTokens" => t("dim-output-tokens"),
-        "cacheReadTokens" => t("dim-cache-read-tokens"),
-        "cacheWriteTokens" => t("dim-cache-write-tokens"),
-        "apiRequestCount" => t("dim-api-request-count"),
-        "peakTotalInputTokens" => t("dim-peak-total-input-tokens"),
-        "totalInputTokens" => t("dim-total-input-tokens"),
-        "totalInputTokensPerRequest" => t("dim-total-input-tokens-per-request"),
-        _ => return None,
-    })
 }
 
 /// 刻み方の名。
@@ -334,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn 欄の名は_今の言語の_label_ほかの言語の_label_訳の_file_の名_列の_id_の順に引く() {
+    fn 欄の名は_今の言語の_label_ほかの言語の_label_列の_id_の順に引く() {
         let frame = serde_json::json!({
             "protocol": "hexascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
@@ -350,14 +321,13 @@ mod tests {
         });
         let view = View::from_frame(&hexascope_core::Frame::parse(&frame.to_string()).unwrap());
         let names = || (0..5).map(|c| label(&view, c)).collect::<Vec<_>>();
-        // 訳の file の名は、使用量の frame の id の列（今までの欄の名と同じ字）。データソースが書いた label は、どの言語でも、
-        // 訳の file の名より先（review-24）。
-        assert_eq!(names(), ["金額 (USD)", "minutes", "ホスト", "だけ", "回"]);
+        // 名の無い列は、どの id でも id のまま（画面は、列の名を持たない）。
+        assert_eq!(names(), ["cost", "minutes", "ホスト", "だけ", "回"]);
         set(Lang::En);
         assert_eq!(
             names(),
-            ["Cost (USD)", "minutes", "Host", "だけ", "回"],
-            "英語の label が無ければ日本語の label、どちらも無ければ訳の file の名"
+            ["cost", "minutes", "Host", "だけ", "回"],
+            "英語の label が無ければ日本語の label、どちらも無ければ列の id"
         );
         set(Lang::Ja);
     }

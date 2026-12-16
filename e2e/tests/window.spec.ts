@@ -69,7 +69,7 @@ test('窓の外の灰の点は、重なった窓の内の点を消さない（GP
   // （u-se-explore。出力 500）と、出力 400 の灰の点（u-tpm-1・u-other-1。同じ所）が、窓の内の点に重なる。
   const now = Date.now();
   const window = `${new Date(now - 12 * DAY).toISOString()}/${new Date(now - 5 * DAY).toISOString()}`;
-  await openReady(page, `/#view=space&x=turns&y=turns&z=outputTokens&size=agent&window=${window}`);
+  await openReady(page, `/#view=space&x=apiRequestCount&y=apiRequestCount&z=outputTokens&size=agent&window=${window}`);
   await expect(body(page)).toHaveAttribute('data-inside', '1');
   // 下へ引いて、いちばん上から見下ろす向きにする（高さの角は上限で止まる）。
   const box = (await page.locator('#screen').boundingBox())!;

@@ -15,7 +15,7 @@ use hexascope_core::{
     edges, even_step, labels, levels, origin, pick_by, positions_in, project, scales_in, ticks_by,
 };
 
-use crate::app::{fits_within, listed, mute, text_width, tooltip, unit};
+use crate::app::{fits_within, mute, text_width, tooltip, unit};
 use crate::form;
 use crate::i18n::{self, t, t_args};
 use crate::state::{Chosen, SpaceSlots};
@@ -439,9 +439,7 @@ impl Room {
         self.chosen = self
             .chosen
             .take()
-            .and_then(|(key, _)| key.find(view))
-            // data-selected の字は、今の答えの点から作り直す（同じ id のセッションの名が替わっていれば、今の名）。
-            .and_then(|i| Chosen::of(view, i).map(|chosen| (chosen, i)));
+            .and_then(|(chosen, _)| chosen.find(view).map(|i| (chosen, i)));
     }
 
     /// 最後に描いた、点 `i` の画面の上の位置。
@@ -492,7 +490,7 @@ impl Room {
                 // 折り返す（長い名と長い値で、盤の端を越えて窓の端で切れていた）。窓が低い時は巻く。
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let width = ui.available_width();
-                    let fields = listed(view);
+                    let fields = view.choices();
                     let names: Vec<RichText> = fields
                         .iter()
                         .map(|c| mute(&i18n::label(view, *c)))
@@ -731,7 +729,7 @@ impl Room {
         }
         if let Some((i, (at, r))) = hover.and_then(|i| seen(i).map(|s| (i, s))) {
             painter.circle_stroke(at, r + 3.0, Stroke::new(2.0, FG));
-            tooltip(&painter, frame, at, view, i);
+            tooltip(&painter, frame, at, view, i, &self.slots.columns(view));
         }
     }
 }
@@ -1268,8 +1266,15 @@ mod tests {
         serde_json::from_value(body).unwrap()
     }
 
+    /// `view` の列に合わせた、空間の割り当て（画面が答えを当てた後と同じ）。
+    fn fitted(view: &View) -> SpaceSlots {
+        let mut slots = SpaceSlots::default();
+        slots.fit(view);
+        slots
+    }
+
     #[test]
-    fn 読み直しで選んだ点を引き直すと_data_selected_の字も今の答えの名にする() {
+    fn 読み直しで_選んだ点を鍵で引き直し_鍵でない列の名が替わっても選んだまま() {
         // 同じセッションの id（sessionId）のまま、セッションの名が替わった答え（review-27）。
         let mut before = answer();
         before.session_ids = vec!["id-a".to_owned(), "id-b".to_owned()];
@@ -1278,22 +1283,15 @@ mod tests {
         let view = View::from_frame(&hexascope_core::usage_frame(&before));
         let mut room = Room::new(SpaceSlots::default());
         let chosen = Chosen::of(&view, 1).unwrap();
-        assert!(chosen.text().starts_with("tpm.1|"), "{}", chosen.text());
-        room.chosen = Some((chosen, 1));
+        room.chosen = Some((chosen.clone(), 1));
         room.answered(&View::from_frame(&hexascope_core::usage_frame(&after)));
-        let (chosen, i) = room.chosen.clone().expect("同じ id の点を選んだまま");
-        assert_eq!(i, 1);
-        assert!(
-            chosen.text().starts_with("tpm.renamed|"),
-            "{}",
-            chosen.text()
-        );
+        assert_eq!(room.chosen, Some((chosen, 1)));
     }
 
     #[test]
     fn 点を送り直すのは_答えか割り当てが替わった後の初めの枚だけ() {
         let view = View::from_frame(&hexascope_core::usage_frame(&answer()));
-        let mut room = Room::new(SpaceSlots::default());
+        let mut room = Room::new(fitted(&view));
         let fresh = |room: &mut Room| {
             dots(
                 &mut room.dots,
@@ -1361,19 +1359,13 @@ mod tests {
             window: None,
         };
         let edges = hexascope_core::space::EXTENT;
-        let dots = Dots::new(&timeless, &SpaceSlots::default(), None, lens, &[], edges);
+        let dots = Dots::new(&timeless, &fitted(&timeless), None, lens, &[], edges);
         assert_eq!(dots.t, [f32::MIN; 2]);
         // どの窓の始めの秒よりも前なので、GPU の窓の内外の決め（始めより前は外）で、窓が在れば窓の外に描く
         // （CPU の決め（時刻の無い点は窓の外）と同じ）。
         // 時刻の在る点は、期間の初めからの秒。
-        let dots = Dots::new(
-            &View::from_frame(&hexascope_core::usage_frame(&answer())),
-            &SpaceSlots::default(),
-            None,
-            lens,
-            &[],
-            edges,
-        );
+        let view = View::from_frame(&hexascope_core::usage_frame(&answer()));
+        let dots = Dots::new(&view, &fitted(&view), None, lens, &[], edges);
         assert_eq!(dots.t[0], lens.seconds(1_793_491_200_000));
     }
 
