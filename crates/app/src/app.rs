@@ -2574,34 +2574,21 @@ fn slot(
     chosen: &mut String,
 ) {
     // 名の横の ℹ: 押すと、選んだ欄の説明と、用語の項（列の `term`）への link と host（無ければ「用語なし」）を出す。
-    let (label, info) = ui
+    let label = ui
         .horizontal(|ui| {
             let label = ui.label(RichText::new(name).strong().size(12.5));
-            // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人のブラウザを動かす環境の font に依って四角に
-            // 描かれうる。
-            let info = ui.add(egui::Button::new(RichText::new("ℹ").size(11.5)).frame(false));
-            let about = t_args("term-info", &[("slot", name.into())]);
-            info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about));
-            (label, info)
+            // 枠の id は画面と置き場から作る（button の位置から作る自動の id だと、開いたまま画面を替えた時に、同じ位置の別の
+            // 欄の ℹ に当たりうる）。
+            term_info(
+                ui,
+                name,
+                egui::Id::unique(("term-info", screen.id(), id)),
+                view,
+                chosen.as_str(),
+            );
+            label
         })
         .inner;
-    egui::Popup::from_toggle_button_response(&info)
-        // 枠の id は画面と置き場から作る（button の位置から作る自動の id だと、開いたまま画面を替えた時に、同じ位置の別の
-        // 欄の ℹ に当たりうる）。
-        .id(egui::Id::unique(("term-info", screen.id(), id)))
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| {
-            ui.set_max_width(220.0);
-            ui.label(RichText::new(i18n::label(view, chosen.as_str())).strong());
-            if let Some(text) = i18n::description(view, chosen.as_str()) {
-                ui.add(egui::Label::new(RichText::new(text).size(11.5)).wrap());
-            }
-            term_link(
-                ui,
-                view.field(chosen.as_str()),
-                i18n::label(view, chosen.as_str()),
-            );
-        });
     let choices = view.choices();
     let response = egui::ComboBox::from_id_salt((screen.id(), id))
         .width(200.0)
@@ -2630,6 +2617,34 @@ fn slot(
     if let Some(text) = i18n::description(view, chosen.as_str()) {
         response.on_hover_text(text);
     }
+}
+
+/// 欄の名の横の ℹ。押すと、欄の名・説明（在れば）・用語の項への link と host（無ければ「用語なし」）を小さな枠に出す。
+/// 左の盤の欄の選び（[`slot`]）と、右の盤の用語の在る欄（`space.rs` の `detail`）が使う。読み上げの名は「<`name`> の説明」。
+/// 枠の id（`popup`）は、呼ぶ側が欄ごとに決まる物から作る。
+pub(crate) fn term_info(
+    ui: &mut egui::Ui,
+    name: &str,
+    popup: egui::Id,
+    view: &View,
+    column: impl hexascope_core::view::ColumnRef,
+) {
+    // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人のブラウザを動かす環境の font に依って四角に
+    // 描かれうる。
+    let info = ui.add(egui::Button::new(RichText::new("ℹ").size(11.5)).frame(false));
+    let about = t_args("term-info", &[("slot", name.into())]);
+    info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about));
+    egui::Popup::from_toggle_button_response(&info)
+        .id(popup)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_max_width(220.0);
+            ui.label(RichText::new(i18n::label(view, column)).strong());
+            if let Some(text) = i18n::description(view, column) {
+                ui.add(egui::Label::new(RichText::new(text).size(11.5)).wrap());
+            }
+            term_link(ui, view.field(column), i18n::label(view, column));
+        });
 }
 
 /// 用語の項と agent type の解説を開く時に `window.open` へ渡す features。opener も referrer も渡さない（開いた頁が `window.opener` で
