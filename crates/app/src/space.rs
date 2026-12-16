@@ -116,9 +116,10 @@ pub(crate) struct Lens {
 }
 
 impl Lens {
-    /// 時刻 `t_ms` の点が窓の内か（窓が無ければ真）。
-    pub(crate) fn inside(&self, t_ms: i64) -> bool {
-        self.window.is_none_or(|w| w.contains(t_ms))
+    /// 時刻 `t_ms` の点が窓の内か（窓が無ければ、時刻の無い点も内。窓が在れば、時刻の無い点は外）。
+    pub(crate) fn inside(&self, t_ms: Option<i64>) -> bool {
+        self.window
+            .is_none_or(|w| t_ms.is_some_and(|t| w.contains(t)))
     }
 
     /// 時刻 `t_ms` の、期間の初めからの秒（GPU に送る形）。f32 なので、1 年の期間の終わりの近くで 2 秒ほどの細かさ。だから
@@ -675,7 +676,7 @@ impl Room {
         let eye = self.eye;
         self.last = Some((area, m));
         // 点 `i` が時の窓の内か。
-        let inside = |i: usize| view.t_ms(i).is_some_and(|t| lens.inside(t));
+        let inside = |i: usize| lens.inside(view.t_ms(i));
         // 点 `i` を指で選べるか（窓の内で、絞りに合う）。
         let hit = |i: usize| inside(i) && dots.shown.get(i).copied().unwrap_or(false);
         let window = lens.window;

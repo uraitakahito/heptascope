@@ -3483,6 +3483,60 @@ fn 時刻の無い点は散布図に置いて選べ_時の窓が在れば窓の�
     );
 }
 
+/// 空間の点 `i` を Painter で描いた丸の塗り。
+fn painted(harness: &Harness<'_, App>, i: usize) -> egui::Color32 {
+    let at = spot(harness, i);
+    let circle = harness.output().shapes.iter().find_map(|s| match &s.shape {
+        egui::Shape::Circle(c) if c.center.distance(at) < 0.01 => Some(c.fill),
+        _ => None,
+    });
+    assert!(circle.is_some(), "点 {i} の丸が在る");
+    circle.unwrap()
+}
+
+#[test]
+fn 時刻の無い点は空間でも選べ_時の窓が在れば窓の外() {
+    let hash = "#view=space&x=latency&y=bytes&z=spend&color=host&size=latency";
+    let mut harness = framed(hash, &hosts(), Lang::Ja);
+    // 窓が無ければ、みな窓の内の側（ふつうの色）で描く。
+    let status = harness.state().status();
+    assert_eq!(
+        (
+            status.drawn,
+            status.probe.is_empty(),
+            status.probe_outside.as_str()
+        ),
+        (3, false, "")
+    );
+    // 点 0・1 の名は a、点 2 の名は b。
+    assert_ne!(painted(&harness, 0), painted(&harness, 2), "名ごとの色");
+    let at = spot(&harness, 1);
+    harness.hover_at(at);
+    harness.run();
+    assert_eq!(harness.state().hovered(), Some(1));
+    click_at(&mut harness, at);
+    assert!(!harness.state().status().selected.is_empty(), "選べる");
+    // 時の窓が在れば窓の外（灰で描き、指も当たらず、選ばない）。
+    let window = "&window=2026-11-27T00:00:00Z/2026-11-28T00:00:00Z";
+    let mut harness = framed(&format!("{hash}{window}"), &hosts(), Lang::Ja);
+    let status = harness.state().status();
+    assert_eq!(
+        (
+            status.drawn,
+            status.probe.as_str(),
+            status.probe_outside.is_empty()
+        ),
+        (3, "", false)
+    );
+    assert_eq!(painted(&harness, 0), painted(&harness, 2), "どれも灰");
+    let at = spot(&harness, 1);
+    harness.hover_at(at);
+    harness.run();
+    assert_eq!(harness.state().hovered(), None);
+    click_at(&mut harness, at);
+    assert_eq!(harness.state().status().selected, "");
+}
+
 // ---- 手がかり（hints。初めの割り当て・主の量・解説の列・出す画面） ----
 
 /// 手がかりの見本の解説の URL（[`docs`] の表を読んだ URL と同じ）。
@@ -5879,8 +5933,7 @@ fn 値の無い点は段に数えず_凡例の終わりに輪の行を出し_色
     assert!(shown(&harness, "値の無い点"));
     let at = spot(&harness, 1);
     assert_eq!(
-        // 時刻の列の無い frame の点は、窓の外の側の印に出る。
-        harness.state().status().probe_outside,
+        harness.state().status().probe,
         format!("{:.1},{:.1}", at.x, at.y),
         "値の在る、ただ 1 つの点"
     );
