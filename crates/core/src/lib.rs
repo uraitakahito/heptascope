@@ -1,7 +1,7 @@
-//! hexascope の芯: 受け渡しの frame（`hexascope/1`）と、画面の計算。
+//! heptascope の芯: 受け渡しの frame（`heptascope/1`）と、画面の計算。
 //!
 //! 画面を持たず、async でもなく、外にも触らない。server（frame を確かめて渡す側）と、画面（frame を読む側。`crates/app`）の両方が使う。
-//! - [`frame`]: 受け渡しの frame（`hexascope/1`。どのデータソースの行も同じ形で受ける）を読んで確かめ、型のある列にする（[`Frame`]）。
+//! - [`frame`]: 受け渡しの frame（`heptascope/1`。どのデータソースの行も同じ形で受ける）を読んで確かめ、型のある列にする（[`Frame`]）。
 //! - [`join`]: 名を付けた結び（手がかりの `joined`）で、いくつかの表の frame を、鍵ごとに束ねてから結ぶ（[`join::join`]）。
 //!   結んだ表は 1 つの [`Frame`] で、画面の計算は [`View::from_join`] で作る。
 //! - [`points`]: frame の行を、列の印（`bucket`・`key`・`agg`）のとおりに束ねて点にする、一般のまとめ方（[`points::merge`]・[`Merged`]）。

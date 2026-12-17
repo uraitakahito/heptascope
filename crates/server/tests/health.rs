@@ -1,4 +1,4 @@
-//! `GET /healthz`: hexascope 自身が生きているか。
+//! `GET /healthz`: heptascope 自身が生きているか。
 mod common;
 
 use axum::http::{StatusCode, header};

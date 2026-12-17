@@ -1,8 +1,8 @@
-# hexascope の server。多次元のデータを見る画面を配る所（アクセス制御・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources）。
+# heptascope の server。多次元のデータを見る画面を配る所（アクセス制御・/healthz・画面の file・データソースの frame を中継する /api/frame・データソースの一覧 /api/sources）。
 # data は持たない。
-# binary は hexascope-server（src/main.rs）。
+# binary は heptascope-server（src/main.rs）。
 [package]
-name = "hexascope"
+name = "heptascope"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,12 +11,12 @@ publish.workspace = true
 
 [[bin]]
 # server を起こす binary。
-name = "hexascope-server"
+name = "heptascope-server"
 path = "src/main.rs"
 
 [dependencies]
-# 受け渡しの frame（`hexascope/1`）の型と確かめ。
-hexascope-core = { path = "../core" }
+# 受け渡しの frame（`heptascope/1`）の型と確かめ。
+heptascope-core = { path = "../core" }
 # query は、/api/frame の引数（from・to）を読むため。
 axum = { version = "0.8.9", default-features = false, features = ["http1", "query", "tokio"] }
 # アクセス制御の層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。外のデータソースの答えの本文を、上限まで数えながら読む。

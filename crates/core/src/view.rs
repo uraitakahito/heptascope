@@ -1239,7 +1239,7 @@ mod tests {
     fn linked() -> View {
         let frame = Frame::parse(
             &serde_json::json!({
-                "protocol": "hexascope/1",
+                "protocol": "heptascope/1",
                 "source": {"name": "tracker"},
                 "from": "2026-12-01T00:00:00Z",
                 "to": "2026-12-08T00:00:00Z",
@@ -1270,7 +1270,7 @@ mod tests {
     fn 値の解説は_値の字で引き_無い値と解説の付かない列には無い() {
         let notes = |value: &str| serde_json::json!({"items": {value: {"text": {"ja": value}}}});
         let frame = serde_json::json!({
-            "protocol": "hexascope/1",
+            "protocol": "heptascope/1",
             "source": {"name": "shop"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
@@ -1325,7 +1325,7 @@ mod tests {
     #[test]
     fn 素の行の値の字は_点の字と同じ書き方() {
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "time", "type": "datetime", "role": "time"},
@@ -1359,7 +1359,7 @@ mod tests {
     fn 鍵は見せる字でなく値そのもので作り_数や時刻の鍵の列でも束ねた別の点は別の鍵() {
         // 数の鍵の列の 1.2 と 1.4 は、桁 0 の見せる字ではどちらも 1。時刻の鍵の列の 2 つは、同じ分の中で秒が違う（review-27）。
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "pid", "type": "number", "role": "dimension", "key": true, "decimals": 0},
@@ -2649,7 +2649,7 @@ mod tests {
     /// 走った回の数（整数）・1 回あたり（比・小数 3 桁）・分（小数 1 桁）・枝（latest）。主の量は金額。
     fn runs() -> Frame {
         let v = serde_json::json!({
-            "protocol": "hexascope/1",
+            "protocol": "heptascope/1",
             "source": {"name": "ci-runs"},
             "from": "2026-12-01T09:00:00Z",
             "to": "2026-12-01T12:00:00Z",
@@ -2688,7 +2688,7 @@ mod tests {
         let minutes = view.index("minutes").expect("minutes の列");
         assert_eq!(
             view.categories(repo),
-            ["uraitakahito/hexascope", "uraitakahito/webapp"]
+            ["uraitakahito/heptascope", "uraitakahito/webapp"]
         );
         // log の列: 下の端は書かれていなければ 1。
         assert_eq!(view.floor(minutes), 1.0);
@@ -2782,7 +2782,7 @@ mod tests {
     /// 時刻の列が無く、隠した鍵の列（`hostId`）の在る frame（ホストごとの待ち時間）。a は id の違う 2 つのホスト。
     fn hosts() -> Frame {
         let v = serde_json::json!({
-            "protocol": "hexascope/1",
+            "protocol": "heptascope/1",
             "source": {"name": "hosts"},
             "from": "2026-12-01T00:00:00Z",
             "to": "2026-12-02T00:00:00Z",

@@ -32,7 +32,7 @@ impl std::fmt::Display for Text {
 }
 
 /// 鍵の日本語の字（アクセス制御の層の鍵は、callboard の同じ鍵の字と同じ。`errors.method` と、中継のパスの鍵
-/// （`errors.rows.…`・`errors.source.…`）は hexascope の物）。
+/// （`errors.rows.…`・`errors.source.…`）は heptascope の物）。
 fn ja(key: &'static str) -> &'static str {
     match key {
         "errors.host" => "Host は 127.0.0.1 か localhost だけを受ける",
@@ -54,7 +54,7 @@ fn ja(key: &'static str) -> &'static str {
         "errors.source.upstream" => "データソースに聞けない",
         "errors.source.refused" => "データソースが問いを断った（{{n}}）",
         "errors.source.tooLarge" => "データソースの答えが {{n}} MiB を超えた",
-        "errors.source.invalid" => "データソースの答えが受け渡しの形（hexascope/1）でない",
+        "errors.source.invalid" => "データソースの答えが受け渡しの形（heptascope/1）でない",
         "errors.source.type" => "データソースの答えの型が application/json でない",
         "errors.source.mismatch" => {
             "データソースの答えが問いと合わない（データソースの名・期間・表のどれか）"

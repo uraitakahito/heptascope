@@ -3,29 +3,29 @@ import { expect, type Page } from '@playwright/test';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { inflateSync } from 'node:zlib';
 
-/** 既定のデータソース（どの hexascope でも、HEXASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
+/** 既定のデータソース（どの heptascope でも、HEPTASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
 export const RECORDS = 'records';
 
-/** 見本の行を読める hexascope（baseURL と同じ。データソースは records の 1 つ）。 */
-export const HEXASCOPE = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_PORT}`;
+/** 見本の行を読める heptascope（baseURL と同じ。データソースは records の 1 つ）。 */
+export const HEPTASCOPE = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_PORT}`;
 
-/** データソースに届かない hexascope（だれも待ち受けていない port に向けて起こした物）。 */
-export const DOWN = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_DOWN_PORT}`;
+/** データソースに届かない heptascope（だれも待ち受けていない port に向けて起こした物）。 */
+export const DOWN = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_DOWN_PORT}`;
 
 /**
  * 列の用語の項・値からの link・値の解説を frame が持つ見本（frame-stub.mjs のパス /records-configured。行は上と同じ）を読む
- * hexascope（playwright.config.ts の 3 つ目の hexascope）。
+ * heptascope（playwright.config.ts の 3 つ目の heptascope）。
  */
-export const CONFIGURED = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_CONFIGURED_PORT}`;
+export const CONFIGURED = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_CONFIGURED_PORT}`;
 
-/** データソースを 2 つ（records と、frame-stub.mjs の e2e）設定した hexascope（playwright.config.ts の 4 つ目の hexascope）。 */
-export const WITH_SOURCES = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_SOURCES_PORT}`;
+/** データソースを 2 つ（records と、frame-stub.mjs の e2e）設定した heptascope（playwright.config.ts の 4 つ目の heptascope）。 */
+export const WITH_SOURCES = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_SOURCES_PORT}`;
 
 /** データソースの代わり（e2e/frame-stub.mjs）。 */
-export const FRAME_STUB = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_FRAME_STUB_PORT}`;
+export const FRAME_STUB = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_FRAME_STUB_PORT}`;
 
-/** データソースを 3 つ（records と、frame-stub.mjs の e2e と tracker）設定した hexascope（playwright.config.ts の 5 つ目の hexascope）。 */
-export const WITH_JOINS = `http://127.0.0.1:${process.env.HEXASCOPE_E2E_JOINS_PORT}`;
+/** データソースを 3 つ（records と、frame-stub.mjs の e2e と tracker）設定した heptascope（playwright.config.ts の 5 つ目の heptascope）。 */
+export const WITH_JOINS = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_JOINS_PORT}`;
 
 /**
  * frame-stub.mjs の tracker の表が述べる結び（tracker の課題の見積もりの表と、e2e の usage の表を、課題で結ぶ。課題の表の

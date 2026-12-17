@@ -1,6 +1,6 @@
-# hexascope の本（mdBook）。作るのは `mdbook build docs`（CI の docs.yml も同じ）。
+# heptascope の本（mdBook）。作るのは `mdbook build docs`（CI の docs.yml も同じ）。
 [book]
-title = "hexascope"
+title = "heptascope"
 description = "多次元のデータを、見る人が選んだ項目で散布図と 3D の空間に描いて見比べられる可視化ツール"
 language = "ja"
 src = "src"
@@ -9,8 +9,8 @@ src = "src"
 build-dir = "book"
 
 [output.html]
-git-repository-url = "https://github.com/uraitakahito/hexascope"
-edit-url-template = "https://github.com/uraitakahito/hexascope/edit/main/docs/{path}"
-site-url = "/hexascope/"
+git-repository-url = "https://github.com/uraitakahito/heptascope"
+edit-url-template = "https://github.com/uraitakahito/heptascope/edit/main/docs/{path}"
+site-url = "/heptascope/"
 # 見た目を足す style（日本語の字・行の間・表とコード）。
-additional-css = ["assets/hexascope.css"]
+additional-css = ["assets/heptascope.css"]

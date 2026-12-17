@@ -33,7 +33,7 @@ pub fn eligible(view: &View, axes: &[Axis]) -> Vec<bool> {
         .collect()
 }
 
-/// そろえられない訳。画面に出す字は、画面（`hexascope-app` の `i18n`）が引く。
+/// そろえられない訳。画面に出す字は、画面（`heptascope-app` の `i18n`）が引く。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unaligned {
     /// 数の欄でない。
@@ -311,7 +311,7 @@ mod tests {
     #[test]
     fn 単位の字か通貨が同じ軸どうしだけ_unit_と_currency_は字が同じでもそろえない() {
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "a", "type": "number", "role": "measure", "unit": "USD"},

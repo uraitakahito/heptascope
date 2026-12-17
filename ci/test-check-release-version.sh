@@ -34,7 +34,7 @@ expect() {
 }
 
 cargo='[package]
-name = "hexascope"
+name = "heptascope"
 version = "0.1.0"
 
 [dependencies]
@@ -75,7 +75,7 @@ repo "$work/prefix" "$cargo" '# 変えたこと
 expect "節の名の頭だけが同じ" 1 v0.1.0 "$work/prefix"
 
 repo "$work/noversion" '[package]
-name = "hexascope"' "$changelog"
+name = "heptascope"' "$changelog"
 expect "Cargo.toml に版が無い" 1 v0.1.0 "$work/noversion"
 
 if [ "$fail" -ne 0 ]; then

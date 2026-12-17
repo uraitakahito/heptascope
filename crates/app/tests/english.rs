@@ -12,9 +12,9 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::{Value, json};
 
-use hexascope_app::{App, Lang, i18n};
-use hexascope_core::frame::{Term, Text, ValueNote, ValueNotes};
-use hexascope_core::{Answer, Frame, View, usage_frame};
+use heptascope_app::{App, Lang, i18n};
+use heptascope_core::frame::{Term, Text, ValueNote, ValueNotes};
+use heptascope_core::{Answer, Frame, View, usage_frame};
 
 /// 試験の道具: 行の無い見本の使用量の frame の写し（欄の id と刻み方を読む試験の列）。
 fn usage() -> &'static View {
@@ -313,7 +313,7 @@ fn 狭い窓では_言語の切り替えを今の言語でない名だけにし_
         items.into_iter().map(|(name, _)| name).collect()
     };
     let named =
-        |harness: &Harness<'_, App>| top_items(harness).iter().any(|(n, _)| n == "hexascope");
+        |harness: &Harness<'_, App>| top_items(harness).iter().any(|(n, _)| n == "heptascope");
     let at = |harness: &Harness<'_, App>, name: &str| {
         top_items(harness)
             .into_iter()

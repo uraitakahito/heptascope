@@ -1072,18 +1072,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "hermit-abi"
-version = "0.5.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
-
-[[package]]
-name = "hexascope"
-version = "0.34.0"
+name = "heptascope"
+version = "0.35.0"
 dependencies = [
  "axum",
  "flate2",
- "hexascope-core",
+ "heptascope-core",
  "http-body",
  "http-body-util",
  "hyper",
@@ -1102,8 +1096,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "hexascope-app"
-version = "0.34.0"
+name = "heptascope-app"
+version = "0.35.0"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -1115,7 +1109,7 @@ dependencies = [
  "ehttp",
  "fluent-bundle",
  "fluent-syntax",
- "hexascope-core",
+ "heptascope-core",
  "log",
  "serde_json",
  "time",
@@ -1126,14 +1120,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "hexascope-core"
-version = "0.34.0"
+name = "heptascope-core"
+version = "0.35.0"
 dependencies = [
  "regex",
  "serde",
  "serde_json",
  "time",
 ]
+
+[[package]]
+name = "hermit-abi"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
 name = "http"

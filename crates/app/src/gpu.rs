@@ -11,8 +11,8 @@
 //!   薄く重なり（奥の点を隠さない。Painter と同じ）、奥に在れば、手前の窓の内の点の深さで隠れる。灰の点どうしの重なりは、
 //!   描く順に依る（どれも薄いので、見分けにくい）。
 //!   秒は f32 なので、1 年の期間の終わりの近くで 2 秒ほどの細かさ。窓の端から 1 秒ほどの内の点は、CPU（ミリ秒）と内外が違いうる。
-//! - 写しは芯の [`hexascope_core::Eye::matrix`] の行列をそのまま使う（WGSL では `vec4(p, 1.0) * m`）ので、CPU の写し
-//!   （[`hexascope_core::project`]。指の下の点の選び・枠・字）と同じ所に点が写る。半径も [`hexascope_core::Eye::apparent`]
+//! - 写しは芯の [`heptascope_core::Eye::matrix`] の行列をそのまま使う（WGSL では `vec4(p, 1.0) * m`）ので、CPU の写し
+//!   （[`heptascope_core::project`]。指の下の点の選び・枠・字）と同じ所に点が写る。半径も [`heptascope_core::Eye::apparent`]
 //!   と同じ遠近の決まり。
 //! - 重なりは深さの buffer（[`DEPTH_BITS`]）で決める。描きは 3 度: 1 度目は、窓の内の点の塗りの芯（覆いが 1 の所）だけの深さを
 //!   書き、色は書かない。2 度目は窓の内の点、3 度目は窓の外の点を、深さを書かずに比べて（同じか手前なら通す）、色を重ねる。半透明の縁と端を滑らかにする画素は
@@ -24,8 +24,8 @@ use std::sync::Arc;
 
 use eframe::egui_wgpu::{self, wgpu};
 use egui::mutex::RwLock;
-use hexascope_core::Matrix;
-use hexascope_core::space::NEAR;
+use heptascope_core::Matrix;
+use heptascope_core::space::NEAR;
 
 use crate::form::FORMS;
 use crate::solid::{Parts, Solid};
@@ -229,7 +229,7 @@ const FIRST_CAPACITY: usize = 1024;
 
 fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("hexascope の点"),
+        label: Some("heptascope の点"),
         size: (capacity * size_of::<Instance>()) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
@@ -264,11 +264,11 @@ impl Gpu {
     pub(crate) fn new(state: &egui_wgpu::RenderState) -> Self {
         let device = &state.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("hexascope の点"),
+            label: Some("heptascope の点"),
             source: wgpu::ShaderSource::Wgsl(format!("{SHADER}{TO_LINEAR}").into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("hexascope の点"),
+            label: Some("heptascope の点"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -281,7 +281,7 @@ impl Gpu {
             }],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("hexascope の点"),
+            label: Some("heptascope の点"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
@@ -342,22 +342,22 @@ impl Gpu {
                 cache: None,
             })
         };
-        let depth = make("hexascope の点の深さ", "fs_depth", true, false);
-        let pipeline = make("hexascope の点", fragment, false, true);
+        let depth = make("heptascope の点の深さ", "fs_depth", true, false);
+        let pipeline = make("heptascope の点", fragment, false, true);
         let outside = make(
-            "hexascope の窓の外の点",
+            "heptascope の窓の外の点",
             &format!("{fragment}_outside"),
             false,
             true,
         );
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hexascope の目"),
+            label: Some("heptascope の目"),
             size: size_of::<Uniform>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("hexascope の目"),
+            label: Some("heptascope の目"),
             layout: &layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,

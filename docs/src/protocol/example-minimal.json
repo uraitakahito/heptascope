@@ -1,5 +1,5 @@
 {
-  "protocol": "hexascope/1",
+  "protocol": "heptascope/1",
   "source": {"name": "ci-runs", "title": {"ja": "CI の回", "en": "CI runs"}},
   "from": "2026-12-01T00:00:00.000Z",
   "to": "2026-12-08T00:00:00.000Z",
@@ -10,7 +10,7 @@
   ],
   "values": [
     ["2026-12-01T09:00:00.000Z", "2026-12-01T09:30:00.000Z"],
-    ["uraitakahito/hexascope", "uraitakahito/webapp"],
+    ["uraitakahito/heptascope", "uraitakahito/webapp"],
     [12.5, 4.0]
   ]
 }

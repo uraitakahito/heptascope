@@ -1,13 +1,13 @@
-//! 外のデータソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame` の中継（入口は `rows.rs`）。
+//! 外のデータソース（設定 `HEPTASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame` の中継（入口は `rows.rs`）。
 //!
-//! 外のデータソースは、受け渡しの frame（`hexascope/1`）をそのまま返す物。hexascope は、聞かれるたびにデータソースを `GET` し、返った本文を
+//! 外のデータソースは、受け渡しの frame（`heptascope/1`）をそのまま返す物。heptascope は、聞かれるたびにデータソースを `GET` し、返った本文を
 //! [`Frame::parse`] で確かめてから、字を変えずに画面に返す。行は覚えない（控えも cache も持たない）。覚えるのは、データソースごとに
 //! 最後に読めた frame の題（`source.title`）と、frame が述べた表の一覧（手がかりの `tables`）だけで、一覧のパス `/api/sources` の
 //! `title` と `tables` に出す（起こし直すと消える）。
 //!
 //! 頁を辿る: 答えに `next`（頁の印）があれば、同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、列ごとに継いで 1 つの frame
 //! にして返す（画面は頁を知らなくてよい）。
-//! - 頁ごとに、1 頁目と同じ確かめをする。2 頁目からは、列の記述（本文に書かれたままの `fields`。hexascope の知らない型の列も
+//! - 頁ごとに、1 頁目と同じ確かめをする。2 頁目からは、列の記述（本文に書かれたままの `fields`。heptascope の知らない型の列も
 //!   含む）と表の名（`table`）が 1 頁目と同じかも見る（違えば 502）。題・列・手がかり・`asOf` は 1 頁目の物。
 //! - 行は解釈しない。頁の本文から列の中身の字を切り出し（写さず、本文を指す）、列ごとに頁の順に流す。`next` の無い 1 頁だけの答えは、
 //!   今までどおり本文をそのまま返す（列も切り出さない）。
@@ -17,7 +17,7 @@
 //!   （途中までの行を、切れた印の無いまま見せない）。データソースが自分で切った頁（`truncated`）で止め、その印と訳はそのまま伝える。
 //!
 //! 守り:
-//! - `GET` だけを送る。送る header は `Host`（設定 `HEXASCOPE_SOURCE_HOSTS` に書いた字。書かなければ聞く先の `<host>:<port>` のまま）と
+//! - `GET` だけを送る。送る header は `Host`（設定 `HEPTASCOPE_SOURCE_HOSTS` に書いた字。書かなければ聞く先の `<host>:<port>` のまま）と
 //!   `Accept` だけで、browser から来た header は何も渡さない。移した先（3xx）へは、ついて行かない。接続は使い回さない。
 //! - 読む全体（並んで待つ時間・つなぐ・答えを読み終えるまで）に期限（[`crate::SOURCE_BUDGET`]）を置く。期限は問いを受けた時から
 //!   数え、並ぶ内に過ぎれば 503。1 頁目を読む内に過ぎれば 502 だが、並んで待った長さが読んだ長さより長ければ、期限を使ったのは
@@ -39,7 +39,7 @@ use std::time::Duration;
 use axum::body::{Body, Bytes};
 use axum::http::{Request, StatusCode, header};
 use axum::response::Response;
-use hexascope_core::frame::{Frame, SourceTable, Text as Title, slug};
+use heptascope_core::frame::{Frame, SourceTable, Text as Title, slug};
 use http_body_util::{BodyExt, Empty, LengthLimitError, Limited};
 use hyper_util::rt::TokioIo;
 use time::OffsetDateTime;
@@ -62,7 +62,7 @@ pub(crate) const PATH: &str = "/api/sources";
 /// 表の一覧 `tables`（`[{"name": …, "label": {"ja": …, "en": …}}, …]`。初めが既定の表）は設定に書かず、データソースが frame の
 /// 手がかり `tables` で述べる: 一度読めた後は、最後に読めた frame が述べた表の一覧を持つ（述べないデータソースは、書かないまま）。
 /// 一度読めた後は、その frame の題 `title`（`{"ja": …, "en": …}`。在る言語だけ）も持つ。
-/// 前の名（設定 `HEXASCOPE_SOURCE_ALIASES`）があれば、`aliases`（`{"前の名": "今の名", …}`）も書く。`title`・`tables`・`aliases` は任意の欄。
+/// 前の名（設定 `HEPTASCOPE_SOURCE_ALIASES`）があれば、`aliases`（`{"前の名": "今の名", …}`）も書く。`title`・`tables`・`aliases` は任意の欄。
 pub(crate) fn list(settings: &Settings, sources: &Sources) -> Response {
     let sources: Vec<_> = sources
         .list
@@ -311,7 +311,7 @@ impl Upstream {
             );
         }
         match (pages.len(), &end) {
-            // 1 頁だけで、hexascope が切っていない答えは、本文をそのまま返す。
+            // 1 頁だけで、heptascope が切っていない答えは、本文をそのまま返す。
             (1, End::Whole | End::Source(_)) => json(pages.remove(0)),
             // 継いだ答え（[`SOURCE_MAX_JOINED`](crate::SOURCE_MAX_JOINED) まで）は、読む順を本文に持たせ、流し終える（か、
             // 送り先が切る・限りの長さが過ぎる）まで握る。遅い送り先がいくつ並んでも、server が持つ継いだ答えは 1 つ分。
@@ -520,7 +520,7 @@ enum End {
     Whole,
     /// データソースが自分で切った頁で止めた（その頁の `truncatedBy`）。
     Source(Option<String>),
-    /// hexascope の上限で止めた（`truncatedBy` に書く字）。
+    /// heptascope の上限で止めた（`truncatedBy` に書く字）。
     Cut(&'static str),
 }
 

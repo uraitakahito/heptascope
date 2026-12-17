@@ -1,11 +1,11 @@
-//! 受け渡しの frame（`hexascope/1`。`docs/src/protocol.md`）を読み、確かめて、型のある値にする純な計算と、その値を書く物。
+//! 受け渡しの frame（`heptascope/1`。`docs/src/protocol.md`）を読み、確かめて、型のある値にする純な計算と、その値を書く物。
 //!
 //! データソース（データの持ち主）が返す JSON の frame 1 つを、[`Frame::parse`] で読む。書くのは [`Frame`] の `Serialize`（server の `/api/frame`）。
 //! 外に触らず、async でもない。
 //! server（データソースに聞く側）と、画面（WebAssembly）の両方が使う。
 //!
 //! 誤り（[`FrameError`]。そのデータソースだけを「読めない」にする）と、捨てる物を分ける:
-//! - 誤り: JSON の object でない・版が `hexascope/1` でない・要る欄の欠け・名の字の誤り・同じ列の名・
+//! - 誤り: JSON の object でない・版が `heptascope/1`（か、前の名の `hexascope/1`）でない・要る欄の欠け・名の字の誤り・同じ列の名・
 //!   時刻の役の列が 2 つ以上・時刻の役の列が `datetime` でない・`unit` と `currency` の両方・正でない `floor`・
 //!   0 から 12 の桁でない `decimals`・時刻の列でない `bucket`・読めない `bucket`・`dimension` でない `key`・役に合わない `agg`・
 //!   形の崩れた比・無い列か `measure` でない列か自分か比の列を指す比・数の役（`measure`）の列が数の型でない・
@@ -27,8 +27,11 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-/// 受ける版。
-pub const PROTOCOL: &str = "hexascope/1";
+/// 書く版。読む時も受ける。
+pub const PROTOCOL: &str = "heptascope/1";
+
+/// 前の名の版。形は [`PROTOCOL`] と同じで、読む時だけ受ける（データソースが名を替えるまでの間。書くのは [`PROTOCOL`] だけ）。
+pub const FORMER_PROTOCOL: &str = "hexascope/1";
 
 /// 読んで確かめた frame。列の記述（[`Frame::fields`]）と値（[`Frame::columns`]）は同じ並び。
 #[derive(Debug, Clone, PartialEq)]
@@ -470,7 +473,7 @@ impl Joined {
             .any(|(i, a)| names[..i].contains(a))
     }
 
-    /// 結びの表がみな、hexascope の知っている表か。`tables_of(データソースの名)` は、データソースの一覧に無いデータソースなら `None`、在れば
+    /// 結びの表がみな、heptascope の知っている表か。`tables_of(データソースの名)` は、データソースの一覧に無いデータソースなら `None`、在れば
     /// そのデータソースの表の一覧（`/api/sources` の `tables`。一覧を持たないデータソースなら `None`）。一覧を持つデータソースの既定の表（`table` を
     /// 書かない項）は、一覧の初めの表なので、知っている表とする。
     pub fn known<'a>(&self, tables_of: impl Fn(&str) -> Option<Option<&'a [String]>>) -> bool {
@@ -501,7 +504,7 @@ pub enum FrameError {
     Json(String),
     /// 頭が JSON の object でない。
     NotObject,
-    /// 版が `hexascope/1` でない（見えた版。無ければ `None`）。
+    /// 版が [`PROTOCOL`] でも [`FORMER_PROTOCOL`] でもない（見えた版。無ければ `None`）。
     Protocol(Option<String>),
     /// 要る欄が無い。
     Missing(String),
@@ -602,7 +605,10 @@ impl fmt::Display for FrameError {
             Self::Json(e) => write!(f, "JSON として読めない: {e}"),
             Self::NotObject => write!(f, "frame が JSON の object でない"),
             Self::Protocol(Some(seen)) => {
-                write!(f, "受けない版の frame（{seen}。受けるのは {PROTOCOL}）")
+                write!(
+                    f,
+                    "受けない版の frame（{seen}。受けるのは {PROTOCOL} と、前の名の {FORMER_PROTOCOL}）"
+                )
             }
             Self::Protocol(None) => write!(f, "frame に版（protocol）が無い"),
             Self::Missing(at) => write!(f, "要る欄 {at} が無い"),
@@ -676,7 +682,7 @@ impl Frame {
             });
         };
         match get(&top, "protocol") {
-            Some(Value::String(seen)) if seen == PROTOCOL => {}
+            Some(Value::String(seen)) if seen == PROTOCOL || seen == FORMER_PROTOCOL => {}
             Some(Value::String(seen)) => return Err(FrameError::Protocol(Some(seen.clone()))),
             Some(seen) => return Err(FrameError::Protocol(Some(seen.to_string()))),
             None => return Err(FrameError::Protocol(None)),
@@ -2146,7 +2152,7 @@ fn text(obj: &Object, key: &str, at: &str) -> Result<Text, FrameError> {
 ///   U+2066〜U+2069・U+FEFF）・`\`（ブラウザは http・https の `\` を `/` と読む）を含まない。path の ASCII でない字（日本語の
 ///   目印など）は受ける。
 ///
-/// JSON Schema（`docs/src/protocol/hexascope-1.schema.json`）の `term` の型は、同じ決まりを正規表現で書いた物（試験が突き合わせる）。
+/// JSON Schema（`docs/src/protocol/heptascope-1.schema.json`）の `term` の型は、同じ決まりを正規表現で書いた物（試験が突き合わせる）。
 pub(crate) fn term(url: &str) -> Option<Term> {
     if url
         .chars()
@@ -2557,7 +2563,7 @@ mod tests {
     #[test]
     fn json_schema_の_term_の型は_芯と同じ字を受け_断る() {
         let schema: Value = serde_json::from_str(include_str!(
-            "../../../docs/src/protocol/hexascope-1.schema.json"
+            "../../../docs/src/protocol/heptascope-1.schema.json"
         ))
         .unwrap();
         let pattern = schema["properties"]["fields"]["items"]["properties"]["term"]["pattern"]
@@ -2680,7 +2686,7 @@ mod tests {
     #[test]
     fn json_schema_の_value_notes_は_芯と同じ上限と_term_の型を持つ() {
         let schema: Value = serde_json::from_str(include_str!(
-            "../../../docs/src/protocol/hexascope-1.schema.json"
+            "../../../docs/src/protocol/heptascope-1.schema.json"
         ))
         .unwrap();
         let field = &schema["properties"]["fields"]["items"]["properties"];
@@ -2701,7 +2707,7 @@ mod tests {
     #[test]
     fn 結びの例は今の芯で読め_json_schema_の_entity_と_joined_の型に合う() {
         let schema: Value = serde_json::from_str(include_str!(
-            "../../../docs/src/protocol/hexascope-1.schema.json"
+            "../../../docs/src/protocol/heptascope-1.schema.json"
         ))
         .unwrap();
         let pattern = |at: &Value, what: &str| {
@@ -3042,7 +3048,7 @@ mod tests {
     }
 
     #[test]
-    fn 結びの表が_hexascope_の知っている表か() {
+    fn 結びの表が_heptascope_の知っている表か() {
         let mut all = Frame::parse(ISSUES).unwrap().hints.joined;
         assert_eq!(all.len(), 1);
         let joined = all.remove(0);
@@ -3466,7 +3472,7 @@ mod tests {
     #[test]
     fn json_schema_の_links_の型は_芯と同じ字を受け_断る() {
         let schema: Value = serde_json::from_str(include_str!(
-            "../../../docs/src/protocol/hexascope-1.schema.json"
+            "../../../docs/src/protocol/heptascope-1.schema.json"
         ))
         .unwrap();
         let links = &schema["properties"]["fields"]["items"]["properties"]["links"];
@@ -3576,7 +3582,7 @@ mod tests {
         );
         assert_eq!(
             frame.columns[1],
-            Column::Text(vec![Some("uraitakahito/hexascope".into()), None])
+            Column::Text(vec![Some("uraitakahito/heptascope".into()), None])
         );
         assert_eq!(frame.columns[2], Column::Number(vec![None, Some(4.0)]));
         assert_eq!(frame.columns[3], Column::Number(vec![None, Some(3.0)]));
@@ -3733,7 +3739,7 @@ mod tests {
     #[test]
     fn json_schema_の手がかりの_tables_の型は_芯と同じ名を受け_断る() {
         let schema: Value = serde_json::from_str(include_str!(
-            "../../../docs/src/protocol/hexascope-1.schema.json"
+            "../../../docs/src/protocol/heptascope-1.schema.json"
         ))
         .unwrap();
         let tables = &schema["properties"]["hints"]["properties"]["tables"];
@@ -3782,6 +3788,17 @@ mod tests {
     }
 
     #[test]
+    fn 前の名の版も_今の名の版と同じに読み_書くのは今の名だけ() {
+        let now = minimal();
+        assert_eq!(now["protocol"], "heptascope/1");
+        let mut former = now.clone();
+        former["protocol"] = json!("hexascope/1");
+        let read = Frame::parse(&former.to_string()).unwrap();
+        assert_eq!(read, Frame::parse(&now.to_string()).unwrap());
+        assert_eq!(read.to_json()["protocol"], "heptascope/1");
+    }
+
+    #[test]
     fn 本文と頭の誤り() {
         assert!(matches!(
             Frame::parse("not json").unwrap_err(),
@@ -3792,11 +3809,26 @@ mod tests {
             FrameError::NotObject
         ));
 
-        let mut v = minimal();
-        v["protocol"] = json!("hexascope/2");
-        let e = err(v);
-        assert_eq!(e, FrameError::Protocol(Some("hexascope/2".into())));
-        assert!(e.to_string().contains("hexascope/2"), "{e}");
+        for other in [
+            "heptascope/2",
+            "hexascope/2",
+            "heptascope",
+            "hexascope",
+            "Hexascope/1",
+            "usagescope/1",
+            "",
+        ] {
+            let mut v = minimal();
+            v["protocol"] = json!(other);
+            let e = err(v);
+            assert_eq!(e, FrameError::Protocol(Some(other.into())));
+            assert!(
+                e.to_string().contains(&format!(
+                    "（{other}。受けるのは heptascope/1 と、前の名の hexascope/1）"
+                )),
+                "{e}"
+            );
+        }
 
         let mut v = minimal();
         v.as_object_mut().unwrap().remove("protocol");

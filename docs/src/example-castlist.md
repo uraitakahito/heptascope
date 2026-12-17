@@ -1,15 +1,15 @@
 # 例: castlist の使用量を見る
 
-[castlist](https://uraitakahito.github.io/castlist/) は、AI の agent が使ったトークンと金額・出来事・仕事の記録を持つサーバー。受け渡しの frame を返す口が在るので、hexascope のデータソースにできる。この頁は、そのデータを見る時だけの話を集めた物。画面の使い方は [画面](ui.md)、形の決まりは [受け渡し](protocol.md)。
+[castlist](https://uraitakahito.github.io/castlist/) は、AI の agent が使ったトークンと金額・出来事・仕事の記録を持つサーバー。受け渡しの frame を返す口が在るので、heptascope のデータソースにできる。この頁は、そのデータを見る時だけの話を集めた物。画面の使い方は [画面](ui.md)、形の決まりは [受け渡し](protocol.md)。
 
-ここに書く項目の名・意味・解説は、どれも castlist が frame に書いて渡す物で、hexascope は持たない。
+ここに書く項目の名・意味・解説は、どれも castlist が frame に書いて渡す物で、heptascope は持たない。
 
 ## 起こす
 
-castlist は **5.2.0 から**を使う（項目の名と、値の解説を渡す版）。`HEXASCOPE_SOURCES` に、使用量の frame の口を書く（ほかの設定は [動かす](run.md)）。
+castlist は **5.2.0 から**を使う（項目の名と、値の解説を渡す版）。`HEPTASCOPE_SOURCES` に、使用量の frame の口を書く（ほかの設定は [動かす](run.md)）。
 
 ```text
-HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage
+HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage
 ```
 
 agent type の値の解説は、castlist の設定（`CASTLIST_FRAME_AGENT_DOCS_URL`）で、解説の file の URL を渡すと付く。
@@ -60,7 +60,7 @@ http://127.0.0.1:<port>/#x=inputTokens&y=outputTokens&xscale=linear&yscale=linea
 | リクエスト数 | `apiRequestCount` | 数 | log。点の API リクエスト（model に頼みを 1 つ送り、レスポンスを 1 つ受けること）の数。人のプロンプトの数ではない |
 | 最大の total input tokens | `peakTotalInputTokens` | 数 | そのまま（等間隔）。total input tokens は、1 つの API リクエストで送った量（入力 ＋ cache 読み ＋ cache 書き。出力は入らない）。点の中で最も大きいリクエストの値を取る（点の中のリクエストの和ではない。和は金額に沿うが、この値は沿うとは限らない）。 |
 | total input tokens の和 | `totalInputTokens` | 数 | log。点の中の API リクエストの total input tokens の和（castlist が行ごとに出した `totalInputTokens` を足す）。金額によく沿う量（読み直しの多いリクエストほど大きい） |
-| 1 リクエストあたりの total input tokens | `totalInputTokensPerRequest` | 数 | そのまま（等間隔。最大の total input tokens と見比べる）。点の total input tokens の和 ÷ 点のリクエスト数（束ねた後に割る比。値は castlist の和から出し、hexascope は値を持たない）。和の無い点は値が無い |
+| 1 リクエストあたりの total input tokens | `totalInputTokensPerRequest` | 数 | そのまま（等間隔。最大の total input tokens と見比べる）。点の total input tokens の和 ÷ 点のリクエスト数（束ねた後に割る比。値は castlist の和から出し、heptascope は値を持たない）。和の無い点は値が無い |
 
 - 「log」と書いた項目は、初めの刻み方が log。下の端は、金額が 0.001 ドル、1 リクエストあたりの金額が 0.0001 ドル、金額の内訳の 4 つが 0.000001 ドル、トークンとリクエスト数が 1（列の `floor`）。
 - **金額の内訳**（cache 読みの金額・cache 書きの金額・出力の金額・入力の金額）は、castlist が frame に書く行の内訳（roster がリクエストごとに計算して送った物。どの行を frame に入れるかは castlist が決める）。点の 4 つの和は、点の金額に合う。単位は金額と同じ USD なので、金額・1 リクエストあたりの金額と、同じ尺度にそろえられる（トークンの項目とは、そろえられない）。

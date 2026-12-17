@@ -1,8 +1,8 @@
 //! 画面の状態のうち、描かない物: 期間・画面（散布図・空間）・欄の割り当て・選んだ点の鍵・初めの状態（URL の `#` の引数）・
 //! 次に読む問い・読めなかった訳・`data-` の欄に書く今の状態。
-use hexascope_core::align::{self, Note};
-use hexascope_core::frame::{self, Hints, Role, ViewName};
-use hexascope_core::{Axes, Axis, ColumnRef, Eye, Frame, Key, Kind, Spacing, View, Window};
+use heptascope_core::align::{self, Note};
+use heptascope_core::frame::{self, Hints, Role, ViewName};
+use heptascope_core::{Axes, Axis, ColumnRef, Eye, Frame, Key, Kind, Spacing, View, Window};
 use time::OffsetDateTime;
 
 use crate::i18n::{t, t_args};
@@ -1249,7 +1249,7 @@ fn utc(seconds: i64) -> String {
 /// 読めなかった訳。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// hexascope のサーバーにつながらない。
+    /// heptascope のサーバーにつながらない。
     Connect,
     /// サーバーがデータソースに聞けなかった（`/api/frame` の 502）。
     Source,
@@ -1512,10 +1512,10 @@ pub struct Status {
     /// 空間で、時の窓の外に描いた点（灰）のうち、いちばん手前の点の中心（`probe` と同じ形）。窓が無い時・窓の外の点を
     /// 描いていない時と、散布図の時は空。
     pub probe_outside: String,
-    /// 空間の原点（3 本の軸が始まる角。[`hexascope_core::ORIGIN`]）の丸の中心（`probe` と同じ形。丸は点の後に描くので、
+    /// 空間の原点（3 本の軸が始まる角。[`heptascope_core::ORIGIN`]）の丸の中心（`probe` と同じ形。丸は点の後に描くので、
     /// その画素は丸の色になる。e2e が見る）。原点が目の後ろで写らない時・寄って枠の外へ写る時と、散布図の時は空。
     pub origin: String,
-    /// 時の窓（[`hexascope_core::Window::text`]。`<始め>/<終わり>` の RFC 3339）。無ければ空。
+    /// 時の窓（[`heptascope_core::Window::text`]。`<始め>/<終わり>` の RFC 3339）。無ければ空。
     pub window: String,
     /// 再生しているか。
     pub playing: bool,
@@ -1567,7 +1567,7 @@ pub struct Status {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hexascope_core::{Answer, usage_frame};
+    use heptascope_core::{Answer, usage_frame};
 
     /// 試験の道具: 行の無い見本の使用量の frame の写し（欄の id と刻み方を読む試験の列）。
     fn usage() -> &'static View {
@@ -2428,11 +2428,11 @@ mod tests {
         fields.push(serde_json::json!({"name": "cost", "type": "number", "role": "measure"}));
         values.push(serde_json::json!([1.0, 2.0]));
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": fields, "values": values,
         });
-        View::from_frame(&hexascope_core::Frame::parse(&frame.to_string()).unwrap())
+        View::from_frame(&heptascope_core::Frame::parse(&frame.to_string()).unwrap())
     }
 
     #[test]
@@ -2467,7 +2467,7 @@ mod tests {
                 .collect()
         };
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "hosts"},
+            "protocol": "heptascope/1", "source": {"name": "hosts"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "host", "type": "string", "role": "dimension", "key": true, "hidden": true},
@@ -2476,7 +2476,7 @@ mod tests {
             ],
             "values": [column(0), column(1), column(2)],
         });
-        View::from_frame(&hexascope_core::Frame::parse(&frame.to_string()).unwrap())
+        View::from_frame(&heptascope_core::Frame::parse(&frame.to_string()).unwrap())
     }
 
     #[test]
@@ -2506,7 +2506,7 @@ mod tests {
         r.t[0] = r.t[1].clone();
         r.model[0] = r.model[1];
         r.agent[0] = r.agent[1];
-        let view = View::from_frame(&hexascope_core::usage_frame(&answer));
+        let view = View::from_frame(&heptascope_core::usage_frame(&answer));
         assert_eq!(view.len(), 2, "セッションの id で分かれる");
         let chosen = Chosen::of(&view, 1).unwrap();
         assert_ne!(Chosen::of(&view, 0), Some(chosen.clone()));
@@ -2516,7 +2516,7 @@ mod tests {
     #[test]
     fn 答えは_frame_で読み_frame_でない本文は読めない() {
         let frame = br#"{
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-10-28T12:34:56Z", "to": "2026-11-28T12:34:56Z", "asOf": "2026-11-28T12:34:56.789Z",
             "fields": [{"name": "n", "type": "number", "role": "measure"}],
             "values": [[1.0]]
@@ -2559,7 +2559,7 @@ mod tests {
     #[test]
     fn 読めなかった訳の字() {
         for (why, text) in [
-            (Failure::Connect, "hexascope のサーバーにつながりません"),
+            (Failure::Connect, "heptascope のサーバーにつながりません"),
             (Failure::Source, "サーバーが castlist に聞けません"),
             (
                 Failure::SourceUnreadable,
@@ -2587,7 +2587,7 @@ mod tests {
     #[test]
     fn 答えの読み方_200_は_frame_を読み_502_と_503_とほかの状態は訳にする() {
         let body = br#"{
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-10-28T12:34:56Z", "to": "2026-11-28T12:34:56Z", "asOf": "2026-11-28T12:34:56.789Z",
             "truncated": true, "truncatedBy": "pages",
             "fields": [

@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::http::{Request, StatusCode, header};
 use common::{Fake, MINIMAL, Stalled, echo, get, listed, refused, send, settings, with_host};
-use hexascope::Config;
-use hexascope_core::frame::Frame;
+use heptascope::Config;
+use heptascope_core::frame::Frame;
 use serde_json::{Value, json};
 
 const DAY: (&str, &str) = ("2026-11-22T00:00:00Z", "2026-11-23T00:00:00Z");
@@ -21,7 +21,7 @@ fn frame(from: &str, to: &str) -> String {
 
 /// この偽のデータソースだけを書いた Router。
 fn app(fake: &Fake, config: Config) -> Router {
-    hexascope::app_with(&settings(&listed(fake)), config)
+    heptascope::app_with(&settings(&listed(fake)), config)
 }
 
 /// 200 の答えを、読んで確かめた frame にして返す。
@@ -33,7 +33,7 @@ async fn ok(app: &Router, path: &str) -> Frame {
 
 #[tokio::test]
 async fn 引数が無い_読めない_期間が_366_日を超える問いは_400_で_データソースに聞かない() {
-    assert_eq!(hexascope::MAX_RANGE_DAYS, 366);
+    assert_eq!(heptascope::MAX_RANGE_DAYS, 366);
     let fake = echo(Duration::ZERO).await;
     let app = app(&fake, Config::default());
     let t = DAY.0;
@@ -170,13 +170,13 @@ async fn 答えは_json_で_csp_は付かず_nosniff_と_no_store_が付く_書�
 
 #[tokio::test]
 async fn api_frame_だけは長い時間切れ_ほかの道は今の時間切れのまま() {
-    assert_eq!(hexascope::REQUEST_TIMEOUT, Duration::from_secs(5));
-    assert_eq!(hexascope::ROWS_TIMEOUT, Duration::from_secs(20));
+    assert_eq!(heptascope::REQUEST_TIMEOUT, Duration::from_secs(5));
+    assert_eq!(heptascope::ROWS_TIMEOUT, Duration::from_secs(20));
     let config = Config::default();
-    assert_eq!(config.timeout, hexascope::REQUEST_TIMEOUT);
-    assert_eq!(config.rows_timeout, hexascope::ROWS_TIMEOUT);
+    assert_eq!(config.timeout, heptascope::REQUEST_TIMEOUT);
+    assert_eq!(config.rows_timeout, heptascope::ROWS_TIMEOUT);
     // データソースを読む全体の期限は、自分の時間切れより短い。
-    assert!(hexascope::SOURCE_BUDGET < hexascope::ROWS_TIMEOUT);
+    assert!(heptascope::SOURCE_BUDGET < heptascope::ROWS_TIMEOUT);
 
     // 短くした値で見る: ほかのパスは 200 ms、/api/frame は 5 秒。データソースは、どの問いにも 600 ms かかる。
     let fake = echo(Duration::from_millis(600)).await;

@@ -1,6 +1,6 @@
 # サーバーの API
 
-hexascope のサーバーが答えるパスのうち、画面が読む 2 つ（`/api/frame`・`/api/sources`）の決まり。パスの一覧とアクセス制御は [概要](index.md)。
+heptascope のサーバーが答えるパスのうち、画面が読む 2 つ（`/api/frame`・`/api/sources`）の決まり。パスの一覧とアクセス制御は [概要](index.md)。
 
 ## `/api/frame`
 
@@ -8,10 +8,10 @@ hexascope のサーバーが答えるパスのうち、画面が読む 2 つ（`
 GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表の名>][&next=<頁の印>]
 ```
 
-設定 `HEXASCOPE_SOURCES` に書いたデータソースを、聞かれるたびに読んで、その frame（[受け渡し](protocol.md) の `hexascope/1`）を中継する。画面は、これを読む。
+設定 `HEPTASCOPE_SOURCES` に書いたデータソースを、聞かれるたびに読んで、その frame（[受け渡し](protocol.md) の `heptascope/1`）を中継する。画面は、これを読む。
 
 - データソースは、受け渡しの frame をそのまま返す物。作り方は [データソースを作る](sources.md)、設定の書き方は [動かす](run.md) の「設定」。
-- hexascope は行を作らず、覚えない（控えも cache も持たない）。
+- heptascope は行を作らず、覚えない（控えも cache も持たない）。
 
 ### 引数
 
@@ -22,12 +22,12 @@ GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表の名>][
 | `table` | 任意 | 表の名。英小文字・数字・`-` の名 |
 | `next` | 任意 | 頁の印。書けば、その頁から辿る（下の「頁を辿る」） |
 
-- 既定のデータソースは、設定 `HEXASCOPE_DEFAULT_SOURCE` の名。設定が無ければ `HEXASCOPE_SOURCES` に初めに書いた名。
+- 既定のデータソースは、設定 `HEPTASCOPE_DEFAULT_SOURCE` の名。設定が無ければ `HEPTASCOPE_SOURCES` に初めに書いた名。
 - 時刻の帯（`+09:00` など）を付ける時は、URL では `+` を `%2B` と書く。
 
 ### データソースへの問い
 
-hexascope は、聞かれるたびにデータソースへ次を送る（答えに `next` があれば、続きの頁も。下の「頁を辿る」）。
+heptascope は、聞かれるたびにデータソースへ次を送る（答えに `next` があれば、続きの頁も。下の「頁を辿る」）。
 
 ```text
 GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
@@ -35,7 +35,7 @@ GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
 
 - `from`・`to` は UTC のミリ秒にそろえた字（ミリ秒より下は切る）。
 - `table`・`next` は、問いに書かれた時だけ、もらった字のまま渡す。
-- 送る header は `Host` と `Accept` だけ。`Host` は聞く先の `<host>:<port>` のまま（設定 `HEXASCOPE_SOURCE_HOSTS` にそのデータソースの字があれば、その字）。browser から来た header（`Origin`・`Cookie` など）は渡さない。
+- 送る header は `Host` と `Accept` だけ。`Host` は聞く先の `<host>:<port>` のまま（設定 `HEPTASCOPE_SOURCE_HOSTS` にそのデータソースの字があれば、その字）。browser から来た header（`Origin`・`Cookie` など）は渡さない。
 - 移した先（3xx）へは、ついて行かない。
 - データソースには `GET` しか送らない。
 
@@ -44,7 +44,7 @@ GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
 返った本文は、次をみな確かめてから、字を変えずに返す。
 
 - 型が `application/json`（`; charset=utf-8` などの引数は可）。
-- 受け渡しの形（`hexascope/1`）として読める。
+- 受け渡しの形（`heptascope/1`）として読める。
 - 問いと合う:
   - frame の `source.name` が設定の名と同じ。
   - `from`・`to` が問いと同じ時刻。字でなく時刻で比べる（`+09:00` の字やミリ秒を書かない字でもよい）。
@@ -63,13 +63,13 @@ GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
 
 ### frame が持つ物
 
-- 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・値の解説（列の `valueNotes`）は、みなデータソースの frame が持つ（hexascope の設定では足さない）。
+- 列・手がかり・用語の項（列の `term`）・値からの link（列の `links`）・値の解説（列の `valueNotes`）は、みなデータソースの frame が持つ（heptascope の設定では足さない）。
 
 ### 誤り
 
 | 状態 | `code` | 当たる時 |
 |---|---|---|
-| 404 `NotFound` | `errors.source.unknown` | 知らないデータソースの名。設定 `HEXASCOPE_SOURCE_ALIASES` の前の名も、知らない名 |
+| 404 `NotFound` | `errors.source.unknown` | 知らないデータソースの名。設定 `HEPTASCOPE_SOURCE_ALIASES` の前の名も、知らない名 |
 | 400 `ValidationException` | | 引数の誤り: `from`・`to` が無い・RFC 3339 として読めない・UTC に直すと年が 0〜9999 に収まらない・366 日を超える（下の「上限」） |
 | 400 | `errors.source.table` | `table` が英小文字・数字・`-` の名でない |
 | 502 `BadGateway` | `errors.source.upstream` | データソースに聞けない: つながらない・期限までに読み終えない・`200` でない答え（404・410・401・403・429 などの 4xx も） |
@@ -131,15 +131,15 @@ container の memory 200 MiB に余りを残す。
 
 ### 頁を辿る
 
-答えに `next`（頁の印）があれば、hexascope は同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、`next` の無い頁まで辿って、列ごとに継いだ 1 つの frame を返す。画面は頁を知らない。辿るかどうかの設定は無い。
+答えに `next`（頁の印）があれば、heptascope は同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、`next` の無い頁まで辿って、列ごとに継いだ 1 つの frame を返す。画面は頁を知らない。辿るかどうかの設定は無い。
 
-- **確かめ**: 頁ごとに、上の確かめ（型・受け渡しの形・問いと合うか）をする。2 頁目からは、列の記述（本文に書かれたままの `fields`。hexascope の知らない型の列も含む）と表の名（`table`。問いに書かれていない時も）が 1 頁目と同じかも見る。
+- **確かめ**: 頁ごとに、上の確かめ（型・受け渡しの形・問いと合うか）をする。2 頁目からは、列の記述（本文に書かれたままの `fields`。heptascope の知らない型の列も含む）と表の名（`table`。問いに書かれていない時も）が 1 頁目と同じかも見る。
 - **続きが読めない時**: 続きの頁が読めない・合わない・聞けない時は、1 頁目と同じ 502。読めた頁の行も返さない（切れた印の無い途中までを見せないため）。
 - **継ぎ方**: 継いだ frame の題・列・手がかり・`asOf` などは 1 頁目の物。値は、頁の本文の列の中身の字を、変えずに頁の順に並べる（数の字の書き方も、そのまま）。`next` の無い 1 頁だけの答えは、今までどおり本文をそのまま返す。継ぐ頁の本文に `values` が 2 度書かれていれば、列を切り出せないので 502。
 - **上限に届いた時**: 上の表の上限（行・頁・継いだ大きさ・全体の時間）に届いたら、頁の境で止める（読んだ頁は捨てず、頁の途中では切らない）。答えは 200 で、`truncated: true`・`truncatedBy`（`pages`・`size`・`time`）と、最後に読めた頁の `next`（続きの頁の印）を付ける。
 - **データソースが切った時**: データソースが自分で切った頁（`truncated: true`）に当たったら、そこで止め、その印・訳・`next` をそのまま返す。
 - **途中から**: 問いに `next` を書けば、その頁から辿る。
-- **記録**: 2 頁以上読んだ時と、hexascope が切った時は、記録に 1 行残す（`データソースの頁を辿った`。`source`・`pages`・`rows`・`bytes`・`end`）。
+- **記録**: 2 頁以上読んだ時と、heptascope が切った時は、記録に 1 行残す（`データソースの頁を辿った`。`source`・`pages`・`rows`・`bytes`・`end`）。
 
 ## `/api/sources`
 
@@ -169,7 +169,7 @@ GET /api/sources
 
 | 欄 | 中身 |
 |---|---|
-| `sources` | 設定 `HEXASCOPE_SOURCES` に書いた順 |
+| `sources` | 設定 `HEPTASCOPE_SOURCES` に書いた順 |
 | `kind` | どれも `external`（0.31.x までの `builtin` は無い） |
 | `default` | 既定のデータソースの名。いつも書く |
 | `tables` | データソースの表の一覧（任意） |
@@ -177,8 +177,8 @@ GET /api/sources
 | `aliases` | 前の名から今の名への組（任意） |
 
 - **聞く先の URL は出さない**: 画面はデータソースを直に読まないので要らず、中の host と port を外に見せない。
-- **`default`**: `source` の無い `/api/frame` が回る先。設定 `HEXASCOPE_DEFAULT_SOURCE`。無ければ `sources` の初めの名。
+- **`default`**: `source` の無い `/api/frame` が回る先。設定 `HEPTASCOPE_DEFAULT_SOURCE`。無ければ `sources` の初めの名。
 - **`tables`**: 形は [受け渡し](protocol.md) の「表と結び」。並びの初めが既定の表。設定に書かず、データソースが frame の手がかり `tables` で述べる。server がそのデータソースから最後に読めた（問いと合った）、表の一覧を述べた frame の物を書く。まだ読めていないデータソースと、表の一覧を述べないデータソースには書かない。
 - **`title`**: server がそのデータソースから最後に読めた（問いと合った）、題の在る frame の題（`source.title`。字の在る言語だけ）。まだ読めていないデータソースと、題の無い frame しか読めていないデータソースには書かない。画面は、切り替えの button に題を出す（[画面](ui.md) の「データソース」）。
 - `title` も `tables` も memory に持つだけで、起こし直すと消える。
-- **`aliases`**: 設定 `HEXASCOPE_SOURCE_ALIASES` の前の名から今の名への組（`{"前の名": "今の名", …}`）。設定が無ければ書かない。server は前の名で中継しない（`/api/frame?source=<前の名>` は 404 `errors.source.unknown`）。画面が、入口の URL の `#source=<前の名>` を今の名で開く。
+- **`aliases`**: 設定 `HEPTASCOPE_SOURCE_ALIASES` の前の名から今の名への組（`{"前の名": "今の名", …}`）。設定が無ければ書かない。server は前の名で中継しない（`/api/frame?source=<前の名>` は 404 `errors.source.unknown`）。画面が、入口の URL の `#source=<前の名>` を今の名で開く。

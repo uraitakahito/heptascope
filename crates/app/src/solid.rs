@@ -11,7 +11,7 @@
 //! - 描きは 2 度: 窓の内の点を深さ付きで描き、その後に窓の外の点を、深さを比べるだけで書かずに、灰で薄く重ねる（丸の道と同じ決まり。
 //!   形は保つ）。時の窓が動いても、点は送り直さない。
 use eframe::egui_wgpu::{self, wgpu};
-use hexascope_core::Matrix;
+use heptascope_core::Matrix;
 
 use crate::form::{self, FORMS, LIGHT, SHADE, Vertex};
 use crate::gpu::{DEPTH_BITS, Instance, TO_LINEAR, Uniform, fragment};
@@ -197,7 +197,7 @@ pub(crate) struct Solid {
     target: Option<Target>,
 }
 
-const LABEL: Option<&str> = Some("hexascope の立体");
+const LABEL: Option<&str> = Some("heptascope の立体");
 
 fn texture(
     device: &wgpu::Device,

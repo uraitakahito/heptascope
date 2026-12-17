@@ -4,7 +4,7 @@
 //! 中央の下のタイムライン（棒・時の窓・再生）。空間の画面は [`crate::space`]、タイムラインは [`crate::strip`]。
 //!
 //! 点の種類: データソースのまま（今のデータソースの既定の表の行）か、読んだ frame の手がかりの `joined` で名を付けた結び。結びは、結びの表を
-//! 1 つずつ読み（[`App::poll`]）、みな読めたら芯で結んで（[`hexascope_core::join::join`]）出す。結んだ物も覚えない。
+//! 1 つずつ読み（[`App::poll`]）、みな読めたら芯で結んで（[`heptascope_core::join::join`]）出す。結んだ物も覚えない。
 //!
 //! 最後に触った図（[`App::screen`]。`data-view`）: 図の枚の中を押す（引く・押して選ぶも）か、その tab を開くと、その図に
 //! なる。上の帯の「散布図」「空間」も、その図にして、その tab を開く。左の盤が替えるのは、この図の割り当て。
@@ -15,11 +15,11 @@
 use std::collections::VecDeque;
 
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
-use hexascope_core::align::{self, Note};
-use hexascope_core::frame::{Agg, Hints, Joined, Role, Text, ValueNote};
-use hexascope_core::join::{self, Join, JoinError, Measure};
-use hexascope_core::view::{cell, grouped, number_text};
-use hexascope_core::{
+use heptascope_core::align::{self, Note};
+use heptascope_core::frame::{Agg, Hints, Joined, Role, Text, ValueNote};
+use heptascope_core::join::{self, Join, JoinError, Measure};
+use heptascope_core::view::{cell, grouped, number_text};
+use heptascope_core::{
     Axis, Bars, Cut, Eye, Frame, Kind, Levels, Matcher, RADIUS_MAX, Spacing, Span, Unit, View,
     Window, level_texts, ramp,
 };
@@ -38,7 +38,7 @@ use crate::theme::{
     self, ACCENT, BAND, BG, CARD, DIVIDER, DIVIDER_WIDTH, FG, MUTE, NOTICE_BG, NOTICE_FG, OUTSIDE,
     OUTSIDE_FADE,
 };
-use hexascope_core::space::{Plane, bands, painted, spread};
+use heptascope_core::space::{Plane, bands, painted, spread};
 
 /// 色の凡例に出すカテゴリの数（越えた分は「ほか」にまとめる）。
 const LEGEND_NAMES: usize = 12;
@@ -381,7 +381,7 @@ pub struct App {
     matcher: Option<Matcher>,
     /// 表の枚。
     sheet: Sheet,
-    /// 上の帯の、名（hexascope）の後ろから「読み直す」までの幅（前の枚で量った物。狭い窓で名を落とすかを決める）。
+    /// 上の帯の、名（heptascope）の後ろから「読み直す」までの幅（前の枚で量った物。狭い窓で名を落とすかを決める）。
     top_rest: f32,
 }
 
@@ -389,7 +389,7 @@ pub struct App {
 #[derive(Debug, Default)]
 struct Waiting {
     sort: Option<(String, bool)>,
-    pick: Option<hexascope_core::Key>,
+    pick: Option<heptascope_core::Key>,
     eye: Option<[i32; 3]>,
 }
 
@@ -477,7 +477,7 @@ impl App {
         (round.key == self.key()).then_some(round)
     }
 
-    /// データソースの名で、データソースの一覧（結びの表を照らす。[`Joined::known`]・[`hexascope_core::frame::JoinTable::names`]）を引く: 一覧に
+    /// データソースの名で、データソースの一覧（結びの表を照らす。[`Joined::known`]・[`heptascope_core::frame::JoinTable::names`]）を引く: 一覧に
     /// 在るデータソース（一覧がまだ無ければ、名を知った既定のデータソースだけ）は、その表の一覧（`/api/sources` の `tables` か、届いた frame の手がかりの
     /// `tables`。どちらにも書かれていなければ、表の一覧を知らないデータソース）。
     fn tables_of<'s>(&'s self) -> impl Fn(&str) -> Option<Option<&'s [String]>> + 's {
@@ -1643,7 +1643,7 @@ impl App {
             ui.horizontal_centered(|ui| {
                 // 名は、窓が狭くて、名を置くと言語の切り替え（今の言語でない名だけの形）が入らない時は落とす（画面の部品と
                 // 言語の切り替えを先に残す）。名の後ろの幅は前の枚で量った物（名を落としても替わらないので、1 枚で落ち着く）。
-                let name = RichText::new("hexascope").strong().size(15.0);
+                let name = RichText::new("heptascope").strong().size(15.0);
                 let others: Vec<Lang> = Lang::ALL.into_iter().filter(|l| *l != self.lang).collect();
                 let spacing = ui.spacing().item_spacing.x;
                 let named = text_width(ui, &name) + spacing + SEPARATOR + spacing;
@@ -2603,7 +2603,7 @@ pub(crate) fn term_info(
     name: &str,
     popup: egui::Id,
     view: &View,
-    column: impl hexascope_core::view::ColumnRef,
+    column: impl heptascope_core::view::ColumnRef,
 ) {
     // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人のブラウザを動かす環境の font に依って四角に
     // 描かれうる。
@@ -2629,7 +2629,7 @@ pub const OPEN_FEATURES: &str = "noopener,noreferrer";
 
 /// 押された link（用語の項・値の解説の頁など）の URL を、描く間だけ置く egui の一時の置き場の id。
 fn opened_id() -> egui::Id {
-    egui::Id::unique("hexascope-opened-terms")
+    egui::Id::unique("heptascope-opened-terms")
 }
 
 /// 押された link の URL を [`opened_id`] の置き場に積む。[`App::ui`] が描いた後に取り出し、[`App::take_opens`] で入口が
@@ -2659,7 +2659,7 @@ fn terms(view: &View, slots: [(&str, &str); 6]) -> String {
 /// 新しい tab で開く（画面は先を読まない）。欄の選びと右の盤に、積む先を引数で通さないため。
 pub(crate) fn term_link(
     ui: &mut egui::Ui,
-    field: Option<&hexascope_core::frame::Field>,
+    field: Option<&heptascope_core::frame::Field>,
     label: String,
 ) {
     match field.and_then(|f| f.term.as_ref()) {
@@ -2922,7 +2922,7 @@ fn color_legend(ui: &mut egui::Ui, view: &View, column: usize) {
         for (n, name) in names.iter().take(LEGEND_NAMES).enumerate() {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
-                let color = hexascope_core::PALETTE[n % hexascope_core::PALETTE.len()];
+                let color = heptascope_core::PALETTE[n % heptascope_core::PALETTE.len()];
                 ui.painter()
                     .circle_filled(rect.center(), 5.0, theme::color(color));
                 let label = ui.label(RichText::new(i18n::name(name)).size(11.5));
@@ -3651,7 +3651,7 @@ mod tests {
         assert!(size_notes(Screen::Scatter, None).is_empty());
     }
 
-    use hexascope_core::Answer;
+    use heptascope_core::Answer;
 
     /// 行が 1 つの答え（散布図の目盛りは、欄の種類と見えている幅だけで決まる）。
     fn view() -> View {
@@ -3665,7 +3665,7 @@ mod tests {
                 "cacheWriteTokens": [0], "cacheReadCostMicroUsd": [0], "cacheWriteCostMicroUsd": [0], "outputCostMicroUsd": [0], "inputCostMicroUsd": [0], "apiRequestCount": [1], "peakTotalInputTokens": [100]
             }
         });
-        View::from_frame(&hexascope_core::usage_frame(
+        View::from_frame(&heptascope_core::usage_frame(
             &serde_json::from_value::<Answer>(body).unwrap(),
         ))
     }
@@ -3940,7 +3940,7 @@ mod tests {
     fn 吹き出しは_時刻と名の列と_図に使っている量の列を_frame_の並びで_名と値の_1_行ずつ出す() {
         crate::i18n::set(Lang::Ja);
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "host", "type": "string", "role": "dimension",
@@ -3997,7 +3997,7 @@ mod tests {
     fn 使用量の形で_どの列の解説も_吹き出しのその列の行の下に出る() {
         crate::i18n::set(Lang::Ja);
         let body = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "model", "type": "string", "role": "dimension",
@@ -4026,7 +4026,7 @@ mod tests {
     fn 値に改行のある列が在っても_解説の行は_その列の行の後に付く() {
         crate::i18n::set(Lang::Ja);
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "note", "type": "string", "role": "dimension"},

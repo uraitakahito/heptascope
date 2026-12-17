@@ -1,10 +1,10 @@
-// データソースの代わり: 受け渡しの frame（hexascope/1）を返すデータソースを 3 つ（hexascope の設定 HEXASCOPE_SOURCES に書く）。
+// データソースの代わり: 受け渡しの frame（heptascope/1）を返すデータソースを 3 つ（heptascope の設定 HEPTASCOPE_SOURCES に書く）。
 // - パス /records と /records-configured （データソースの名は records）: 使用量の見本。表は 3 つ（usage が既定の表。?table=usage・
 //   ?table=events・?table=work）。列と手がかり（表の一覧 tables・初めの割り当て defaults・主の量 primary・図 views・結び joined の
 //   usage-events と usage-work）は、AI の使用量の記録を持つデータソースが frame の口で返す形。行は、起きた時の「今」から 1 度だけ
 //   決め（下の「見本の行」）、問いの窓 [from, to) の内の行だけを返す。画面が数える数は tests/helpers.ts の SAMPLE。
 //   /records は、用語の項も値からの link も値の解説も持たない形。/records-configured は、同じ行に、列の用語の項（term）と、課題の列
-//   （key）の値からの link（links）と、使用量の表の列 agent の値の解説（valueNotes）を足した形（これらは hexascope の設定でなく、
+//   （key）の値からの link（links）と、使用量の表の列 agent の値の解説（valueNotes）を足した形（これらは heptascope の設定でなく、
 //   データソースの frame が持つ）。
 // - パス / （データソースの名は e2e）: 既定の表は、使用量でない形（CI の回: 時刻・repo・分・回の数と、手がかり）。行は、問いの窓
 //   [from, to) の中に置く（to の前の、区切りの揃った 1 時間の枠の中と、その 1 日前・2 日前）。時刻の列の枠は 1 時間・鍵は
@@ -16,7 +16,7 @@
 //   みな残す）を述べる（受け渡しの定め: 結びは、その結びに入る表の frame が述べる）。tests/helpers.ts の JOINED。
 // 知らないパス・知らない表・読めない from と to は 404。
 // 待ち受ける所は、環境変数 FRAME_STUB_LISTEN（<host>:<port>。既定は 127.0.0.1:0）。port が 0 なら空いた port を取り、取った port を
-// 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。hexascope-server と同じ形）。
+// 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。heptascope-server と同じ形）。
 import { createServer } from 'node:http';
 
 const HOUR = 60 * 60 * 1000;
@@ -28,7 +28,7 @@ const columns = (rows, width) => Array.from({ length: width }, (_, c) => rows.ma
 
 // ---- records（使用量の見本） ----
 
-/** データソースの名（frame の source.name と、HEXASCOPE_SOURCES に書く名）。 */
+/** データソースの名（frame の source.name と、HEPTASCOPE_SOURCES に書く名）。 */
 const RECORDS = 'records';
 /** ラベルの無い値の字。 */
 const NO_NAME = '（無し）';
@@ -428,11 +428,11 @@ const recordTables = (configured) => ({
 /** e2e の既定の表（CI の回）。 */
 function runs({ base }) {
   const rows = [
-    [base + 5 * MINUTE, 'hexascope', 12.5, 3],
-    [base + 20 * MINUTE, 'hexascope', 4.0, 1],
+    [base + 5 * MINUTE, 'heptascope', 12.5, 3],
+    [base + 20 * MINUTE, 'heptascope', 4.0, 1],
     [base + 30 * MINUTE, 'roster', 30.0, 7],
     [base - 24 * HOUR, 'pagetray', 2.5, 2],
-    [base - 48 * HOUR, 'hexascope', 8.0, 4],
+    [base - 48 * HOUR, 'heptascope', 8.0, 4],
   ].map(([t, ...rest]) => [new Date(t).toISOString(), ...rest]);
   return {
     source: { name: 'e2e', title: { ja: 'CI の回（試験の見本）', en: 'CI runs (test sample)' } },
@@ -529,7 +529,7 @@ const server = createServer((request, response) => {
   // to の前の、区切りの揃った 1 時間の枠の初め（to より前なので、窓の中）。
   const base = Math.floor(Date.parse(to) / HOUR) * HOUR - HOUR;
   const body = {
-    protocol: 'hexascope/1',
+    protocol: 'heptascope/1',
     from,
     to,
     asOf: new Date().toISOString(),

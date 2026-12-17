@@ -15,7 +15,7 @@ CI の job `advisories` の cargo-deny は、release の binary を版と checks
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked --target wasm32-unknown-unknown -p hexascope-app -- -D warnings   # wasm の時だけ build する code（ブラウザの入口）
+cargo clippy --locked --target wasm32-unknown-unknown -p heptascope-app -- -D warnings   # wasm の時だけ build する code（ブラウザの入口）
 cargo test --locked                                                # 画面（wasm）は build せず、代わりの物を埋め込んだ server で流す
 ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」と、特定のデータだけの言葉が無いか
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
@@ -25,27 +25,27 @@ ci/test-docs-only.sh                                               # PR が文�
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
 ci/build-web.sh                                                    # 画面を WebAssembly にして、server が埋め込む置き場に置く（下の「画面を build する」）
 (cd e2e && pnpm test)                                              # 画面を、データソースの代わり（e2e/frame-stub.mjs）を相手に、本物のブラウザで見る（先に ci/build-web.sh。下の「ブラウザの試験」）
-HEXASCOPE_LISTEN=127.0.0.1:18814 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin hexascope-server   # 手元で起こす（止めるのは Ctrl-C。データソースは読むだけ。例は、手元の castlist の frame の口）
+HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin heptascope-server   # 手元で起こす（止めるのは Ctrl-C。データソースは読むだけ。例は、手元の castlist の frame の口）
 mdbook build docs                                                  # この本を作る
-uvx --from check-jsonschema check-jsonschema --schemafile docs/src/protocol/hexascope-1.schema.json docs/src/protocol/example-*.json   # 受け渡しの例を JSON Schema でみな確かめる（CI では流さない。CI の frame.rs の試験は、Schema の pattern・型・語の一覧だけを例と照らす）
+uvx --from check-jsonschema check-jsonschema --schemafile docs/src/protocol/heptascope-1.schema.json docs/src/protocol/example-*.json   # 受け渡しの例を JSON Schema でみな確かめる（CI では流さない。CI の frame.rs の試験は、Schema の pattern・型・語の一覧だけを例と照らす）
 shellcheck ci/*.sh                                                 # ci/ の script の書き方
-cargo test --locked --release -p hexascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山   # /api/frame が上限ちょうどの frame を中継した時の memory の山を測る（CI では流さない）
-cargo test --locked --release -p hexascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山   # データソースの頁を上限まで辿った時の memory の山を測る（CI では流さない）
+cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山   # /api/frame が上限ちょうどの frame を中継した時の memory の山を測る（CI では流さない）
+cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山   # データソースの頁を上限まで辿った時の memory の山を測る（CI では流さない）
 ```
 
 設定は環境変数 6 つ。形が違えば、訳を出して起きない。
 
 | 名 | 中身 | 既定 |
 |---|---|---|
-| `HEXASCOPE_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行（`hexascope <版> listen=… sources=… default=…`）に出る | `0.0.0.0:8080` |
-| `HEXASCOPE_SOURCES` | データソースの一覧。`名=http://<host>:<port>/<path>` を `,` で並べる（名は英小文字・数字・`-` で、英小文字か数字で始まり、重ならない。パスは無くてよく、英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）が無い。`https://`・`?`・`#`・利用者の名は受けない）。server だけが読み、画面にも CSP にも出さない | 無い（**要る**。1 つは書く） |
-| `HEXASCOPE_DEFAULT_SOURCE` | 既定のデータソースの名（`source` の無い問いが読み、画面が初めに開く物）。`HEXASCOPE_SOURCES` に在る名だけ（前の名（別名）は書けない。空の値は無いのと同じ）。`/api/sources` の `default` で画面に渡す | `HEXASCOPE_SOURCES` の初めの名 |
-| `HEXASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEXASCOPE_SOURCES` に在り、重ならない。host は英数字と `.`・`-`、port は無くてよく、書くなら 1〜65535） | 無い（聞く先の `<host>:<port>` のまま送る） |
-| `HEXASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（名はどちらも英小文字・数字・`-` で、英小文字か数字で始まる。今の名は `HEXASCOPE_SOURCES` に在り、前の名は `HEXASCOPE_SOURCES` に無く、重ならない。空の値は無いのと同じ）。`/api/sources` の `aliases` で画面に渡し、画面が `#source=<前の名>` を今の名で開く。server は前の名で中継しない | 無い（別名は無い） |
+| `HEPTASCOPE_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行（`heptascope <版> listen=… sources=… default=…`）に出る | `0.0.0.0:8080` |
+| `HEPTASCOPE_SOURCES` | データソースの一覧。`名=http://<host>:<port>/<path>` を `,` で並べる（名は英小文字・数字・`-` で、英小文字か数字で始まり、重ならない。パスは無くてよく、英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）が無い。`https://`・`?`・`#`・利用者の名は受けない）。server だけが読み、画面にも CSP にも出さない | 無い（**要る**。1 つは書く） |
+| `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソースの名（`source` の無い問いが読み、画面が初めに開く物）。`HEPTASCOPE_SOURCES` に在る名だけ（前の名（別名）は書けない。空の値は無いのと同じ）。`/api/sources` の `default` で画面に渡す | `HEPTASCOPE_SOURCES` の初めの名 |
+| `HEPTASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEPTASCOPE_SOURCES` に在り、重ならない。host は英数字と `.`・`-`、port は無くてよく、書くなら 1〜65535） | 無い（聞く先の `<host>:<port>` のまま送る） |
+| `HEPTASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（名はどちらも英小文字・数字・`-` で、英小文字か数字で始まる。今の名は `HEPTASCOPE_SOURCES` に在り、前の名は `HEPTASCOPE_SOURCES` に無く、重ならない。空の値は無いのと同じ）。`/api/sources` の `aliases` で画面に渡し、画面が `#source=<前の名>` を今の名で開く。server は前の名で中継しない | 無い（別名は無い） |
 
 <!-- check-wording: off -->
 
-0.31.x まで読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS` と、0.33.x まで読んだ `HEXASCOPE_AGENT_DOCS_URL` は読まない（値の形も見ない。環境に在れば、起きる時に stderr に「読まない」と 1 行ずつ出す。[動かす](run.md) の「0.31.x から上げる」）。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、データソースが frame に書く（[受け渡しの形](protocol.md)）。
+前の名（頭が `HEXASCOPE_`。0.34.x まで）の設定は読まない。1 つでも環境に在れば、値は見ずに、前の名ごとに今の名（今は読まない名なら「消す」）を出して起きない（[動かす](run.md) の「設定」の「前の名の設定」。0.31.x まで読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS` と、0.33.x まで読んだ `HEXASCOPE_AGENT_DOCS_URL` も、これに当たる）。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、データソースが frame に書く（[受け渡しの形](protocol.md)）。
 
 <!-- check-wording: on -->
 
@@ -53,13 +53,13 @@ cargo test --locked --release -p hexascope --test rows_memory -- --ignored --noc
 
 | 所 | 中身 |
 |---|---|
-| `crates/server/` | server（package `hexascope`・binary `hexascope-server`）。`src/config.rs` 設定・`src/guard.rs` アクセス制御・`src/errors.rs` 断る答えの形・`src/lib.rs` パス（`/healthz` と、層の重ね方）・`src/web.rs` 画面を配るパス・`src/rows.rs` frame のパスの入口（`/api/frame`。引数の形・期間の確かめ・読む順の並び）・`src/sources.rs` データソースの一覧（`/api/sources`）と中継（データソースに聞く・頁を辿る・上限）・`src/licenses.rs` 許しの文のパス・`build.rs` build した画面（無ければ代わりの物）を埋め込む支度 |
+| `crates/server/` | server（package `heptascope`・binary `heptascope-server`）。`src/config.rs` 設定・`src/guard.rs` アクセス制御・`src/errors.rs` 断る答えの形・`src/lib.rs` パス（`/healthz` と、層の重ね方）・`src/web.rs` 画面を配るパス・`src/rows.rs` frame のパスの入口（`/api/frame`。引数の形・期間の確かめ・読む順の並び）・`src/sources.rs` データソースの一覧（`/api/sources`）と中継（データソースに聞く・頁を辿る・上限）・`src/licenses.rs` 許しの文のパス・`build.rs` build した画面（無ければ代わりの物）を埋め込む支度 |
 | `crates/server/web-src/` | 画面の入口の HTML・style・起こす script・tab の印（`index.html`・`app.css`・`boot.js`・`favicon.svg`）。inline の script・style は書かない（CSP が断る） |
-| `crates/server/web/` | build した画面（`hexascope.js`・`hexascope_bg.wasm`）。`ci/build-web.sh` が置く。**git には入れない** |
-| `crates/app/` | 画面（package `hexascope-app`。egui）。`src/app.rs` 画面（`App`。HTTP を持たない）・`src/space.rs` 空間の画面（3D。軸の箱を Painter で描き、目を回す・寄る・点を選ぶ。点は渡された描き手が描き、無ければ Painter）・`src/gpu.rs` 空間の点を GPU で描く描き手（wasm の時だけ。eframe の wgpu の paint callback と WGSL の shader）・`src/form.rs` 点の形（段ごとの立体と、値の無い点の輪。頂点と面・GPU に送る網目・凡例の絵）・`src/solid.rs` 形を選んだ時の、点の GPU の描き（wasm の時だけ。`src/gpu.rs` の callback が呼ぶ）・`src/state.rs` 描かない状態（期間・画面・割り当て・選んだ点の鍵・URL の `#` の引数で渡す初めの状態・次に読む問い・読めなかった訳・`data-` の欄に書く状態）・`src/theme.rs` 色・`src/i18n.rs` 画面の字（訳の file を鍵で引く。下の「画面の字」）・`locales/<言語>.ftl` 訳の file・`src/web.rs` ブラウザの入口（wasm の時だけ。URL の `#` の引数を読み、`/api/frame` を読んで frame を画面に渡す。開いた時と読み直しの時に、`/api/sources` を読んで渡す）。native でも build・test でき、eframe・ehttp・wasm-bindgen・bytemuck は wasm の時だけの依存 |
-| `crates/core/` | 芯（package `hexascope-core`）。受け渡しの frame（`src/frame.rs` 読んで確かめる・書く・`src/points.rs` frame の行を列の印のとおりに束ねて点にする一般のまとめ方・`src/join.rs` 名を付けた結びで、いくつかの表の frame を鍵ごとに束ねてから結び、1 つの frame にする）と、画面の計算（`src/dim.rs` 項目と単位・`src/align.rs` 同じ単位・同じ刻み方の軸をそろえる選び・`src/view.rs` 行をまとめる・点を座標と目盛りの字と色と大きさに写す・`src/timeline.rs` タイムラインの計算・`src/shape.rs` 点の形の段（値を段に分ける・段の値の幅の字））と、試験の見本の frame の作り手（`src/sample.rs`。試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。画面を持たず、async でもない。server と画面の両方が使う |
+| `crates/server/web/` | build した画面（`heptascope.js`・`heptascope_bg.wasm`）。`ci/build-web.sh` が置く。**git には入れない** |
+| `crates/app/` | 画面（package `heptascope-app`。egui）。`src/app.rs` 画面（`App`。HTTP を持たない）・`src/space.rs` 空間の画面（3D。軸の箱を Painter で描き、目を回す・寄る・点を選ぶ。点は渡された描き手が描き、無ければ Painter）・`src/gpu.rs` 空間の点を GPU で描く描き手（wasm の時だけ。eframe の wgpu の paint callback と WGSL の shader）・`src/form.rs` 点の形（段ごとの立体と、値の無い点の輪。頂点と面・GPU に送る網目・凡例の絵）・`src/solid.rs` 形を選んだ時の、点の GPU の描き（wasm の時だけ。`src/gpu.rs` の callback が呼ぶ）・`src/state.rs` 描かない状態（期間・画面・割り当て・選んだ点の鍵・URL の `#` の引数で渡す初めの状態・次に読む問い・読めなかった訳・`data-` の欄に書く状態）・`src/theme.rs` 色・`src/i18n.rs` 画面の字（訳の file を鍵で引く。下の「画面の字」）・`locales/<言語>.ftl` 訳の file・`src/web.rs` ブラウザの入口（wasm の時だけ。URL の `#` の引数を読み、`/api/frame` を読んで frame を画面に渡す。開いた時と読み直しの時に、`/api/sources` を読んで渡す）。native でも build・test でき、eframe・ehttp・wasm-bindgen・bytemuck は wasm の時だけの依存 |
+| `crates/core/` | 芯（package `heptascope-core`）。受け渡しの frame（`src/frame.rs` 読んで確かめる・書く・`src/points.rs` frame の行を列の印のとおりに束ねて点にする一般のまとめ方・`src/join.rs` 名を付けた結びで、いくつかの表の frame を鍵ごとに束ねてから結び、1 つの frame にする）と、画面の計算（`src/dim.rs` 項目と単位・`src/align.rs` 同じ単位・同じ刻み方の軸をそろえる選び・`src/view.rs` 行をまとめる・点を座標と目盛りの字と色と大きさに写す・`src/timeline.rs` タイムラインの計算・`src/shape.rs` 点の形の段（値を段に分ける・段の値の幅の字））と、試験の見本の frame の作り手（`src/sample.rs`。試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。画面を持たず、async でもない。server と画面の両方が使う |
 | `crates/core/src/space.rs` | 3D の空間の計算（芯の内）。目（向き・距離と、引いて回す・輪で寄る量の決まり）と、その行列（CPU の写しと GPU の shader が同じ物を使う）・点を画面の位置と深さに写す・指に近い点を選ぶ・項目の割り当てから点の 3D の位置を作る（カテゴリの項目は、点のまとめの鍵の字から決まる散らし）・軸の写しと目盛り・重なる目盛りの字の間引き・そろえた軸の箱の辺（`edges`。今の箱を越えない）と、刻みを決めた目盛り（`ticks_by`）。画面（`crates/app`）が呼ぶ |
-| `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と hexascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
+| `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
 | `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」） |
@@ -70,14 +70,14 @@ cargo test --locked --release -p hexascope --test rows_memory -- --ignored --noc
 画面（`crates/app`）は、WebAssembly にして server に埋め込む。
 
 ```sh
-ci/build-web.sh        # crates/server/web/ に hexascope.js と hexascope_bg.wasm を置き、大きさ（byte と gzip 後）を出す
-HEXASCOPE_LISTEN=127.0.0.1:18814 HEXASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin hexascope-server
+ci/build-web.sh        # crates/server/web/ に heptascope.js と heptascope_bg.wasm を置き、大きさ（byte と gzip 後）を出す
+HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin heptascope-server
 # ブラウザで http://127.0.0.1:18814/ を開く
 ```
 
-- `ci/build-web.sh` は、`cargo build --release --locked --target wasm32-unknown-unknown -p hexascope-app` の後、`wasm-bindgen --target web` で、JavaScript から読む形にする。`wasm-opt` は掛けない。release の profile は `strip = true` だが、それだと wasm-bindgen が読む節（`target_features`）まで落ちるので、この build だけ strip を `debuginfo` にし、名の節は wasm-bindgen に落とさせる。
+- `ci/build-web.sh` は、`cargo build --release --locked --target wasm32-unknown-unknown -p heptascope-app` の後、`wasm-bindgen --target web` で、JavaScript から読む形にする。`wasm-opt` は掛けない。release の profile は `strip = true` だが、それだと wasm-bindgen が読む節（`target_features`）まで落ちるので、この build だけ strip を `debuginfo` にし、名の節は wasm-bindgen に落とさせる。
 - server の `build.rs` は、`crates/server/web/` の 2 つが在れば埋め込み、無ければ代わりの物（「画面はまだ build されていません（ci/build-web.sh を流す）」と書いた小さな JavaScript と、中身の無い wasm）を埋め込む。だから `cargo test`・`cargo clippy` は、wasm の道具が無くても通る。どちらを埋め込んだかは `/healthz` の `web` の欄（`built`・`placeholder`）。`ci/build-web.sh` の後に `cargo build`・`cargo run` を打てば、build した物に替わる（`build.rs` が `web/` を見張る）。
-- **wasm-bindgen の CLI は、`Cargo.lock` の crate の `wasm-bindgen` と同じ版でなければ動かない。** `ci/build-web.sh` は、版を `Cargo.lock` から読み、その版の release の binary を、script の中の表（版 × target の SHA-256）と突き合わせて `~/.cache/hexascope-wasm-bindgen/` に取る。表に無い組は、取らずに止まる。
+- **wasm-bindgen の CLI は、`Cargo.lock` の crate の `wasm-bindgen` と同じ版でなければ動かない。** `ci/build-web.sh` は、版を `Cargo.lock` から読み、その版の release の binary を、script の中の表（版 × target の SHA-256）と突き合わせて `~/.cache/heptascope-wasm-bindgen/` に取る。表に無い組は、取らずに止まる。
   - 取る target は、動かす環境の OS・CPU で決まる: macOS arm64 は `aarch64-apple-darwin`、Linux x86_64 は `x86_64-unknown-linux-musl`、Linux arm64 は `aarch64-unknown-linux-gnu`（alpine など libc が musl なら `aarch64-unknown-linux-musl`）。
   - **image の build**（`Containerfile` の build の段。alpine で、libc は musl）が取るのは、CI と release の runner（arm64）では `aarch64-unknown-linux-musl`。x86_64 の環境で image を作る時は `x86_64-unknown-linux-musl`。どちらも表に在る。
   - 環境変数 `WASM_BINDGEN` に CLI の path を渡すと、取りに行かずにそれを使う（版が違えば止まる）。
@@ -111,7 +111,7 @@ ui.label(t_args("top-read-at", &[("time", time.into()), ("rows", rows.into()), (
 
 ## ブラウザの試験
 
-`e2e/` の試験（Playwright）は、データソースの代わり（`e2e/frame-stub.mjs`。受け渡しの frame を返す小さな server）と、同じ commit の hexascope を、それぞれが自分で取った port（`127.0.0.1:0`。取れた port は、起きた行の `listen=` から読む）で起こして、画面を Chromium で開く。ほかのサービスも DB も要らない。画面は canvas 1 枚（egui）で DOM を持たないので、見るのは `document.body` の `data-` の欄（[画面](ui.md) の「`data-` の欄」）・canvas の写しの色の数・console・HTTP の答え。canvas の中の部品（期間の選び・項目の選び・「読み直す」）は DOM から押せないので、期間と項目は、入口の URL の `#` の引数（[画面](ui.md) の「URL の引数」）で替える。絵の比べはしない。
+`e2e/` の試験（Playwright）は、データソースの代わり（`e2e/frame-stub.mjs`。受け渡しの frame を返す小さな server）と、同じ commit の heptascope を、それぞれが自分で取った port（`127.0.0.1:0`。取れた port は、起きた行の `listen=` から読む）で起こして、画面を Chromium で開く。ほかのサービスも DB も要らない。画面は canvas 1 枚（egui）で DOM を持たないので、見るのは `document.body` の `data-` の欄（[画面](ui.md) の「`data-` の欄」）・canvas の写しの色の数・console・HTTP の答え。canvas の中の部品（期間の選び・項目の選び・「読み直す」）は DOM から押せないので、期間と項目は、入口の URL の `#` の引数（[画面](ui.md) の「URL の引数」）で替える。絵の比べはしない。
 
 要る道具は、Rust（上の「道具」）と、Node・pnpm（版は `e2e/.node-version` と `e2e/package.json` の `packageManager`）。
 
@@ -125,21 +125,21 @@ pnpm test
 
 | 環境変数 | 中身 |
 |---|---|
-| `HEXASCOPE_E2E_SERVER` | 起こす hexascope-server の binary。無ければ、`cargo build --locked --bin hexascope-server` してから `target/debug/hexascope-server` を起こす |
-| `HEXASCOPE_E2E_CHANNEL` | Playwright の Chromium の代わりに、その環境に入っているブラウザを使う時の名（`chrome` など） |
+| `HEPTASCOPE_E2E_SERVER` | 起こす heptascope-server の binary。無ければ、`cargo build --locked --bin heptascope-server` してから `target/debug/heptascope-server` を起こす |
+| `HEPTASCOPE_E2E_CHANNEL` | Playwright の Chromium の代わりに、その環境に入っているブラウザを使う時の名（`chrome` など） |
 
-- **起こす物**（`e2e/playwright.config.ts`。port は、流すたびに空いた物を取る）: データソースの代わり（`e2e/frame-stub.mjs`）と、hexascope を 5 つ。試験が終われば、どれも止まる。動いているサービスには触らない。
+- **起こす物**（`e2e/playwright.config.ts`。port は、流すたびに空いた物を取る）: データソースの代わり（`e2e/frame-stub.mjs`）と、heptascope を 5 つ。試験が終われば、どれも止まる。動いているサービスには触らない。
 - **データソースの代わり**（`e2e/frame-stub.mjs`。待ち受ける所は環境変数 `FRAME_STUB_LISTEN`。既定は `127.0.0.1:0`）は、パスごとにデータソースを 3 つ返す。知らないパス・知らない表・読めない `from` と `to` は 404。
   <!-- check-wording: off -->
-  - パス `/records` と `/records-configured`（データソースの名は `records`）: 使用量の見本。表は 3 つ（`usage` が既定の表。`?table=events`・`?table=work`）。列と手がかり（表の一覧・初めの割り当て・図・結び `usage-events` と `usage-work`）は、[castlist](example-castlist.md) が frame の口で返す形。`/records` は、用語の項も値からの link も値の解説も持たない。`/records-configured` は、同じ行に、列の用語の項（`term`）と、課題の列（`key`）の値からの link（`links`）と、`agent` の列の値の解説（`valueNotes`）を足した形（これらは hexascope の設定でなく、データソースの frame が持つ）。
+  - パス `/records` と `/records-configured`（データソースの名は `records`）: 使用量の見本。表は 3 つ（`usage` が既定の表。`?table=events`・`?table=work`）。列と手がかり（表の一覧・初めの割り当て・図・結び `usage-events` と `usage-work`）は、[castlist](example-castlist.md) が frame の口で返す形。`/records` は、用語の項も値からの link も値の解説も持たない。`/records-configured` は、同じ行に、列の用語の項（`term`）と、課題の列（`key`）の値からの link（`links`）と、`agent` の列の値の解説（`valueNotes`）を足した形（これらは heptascope の設定でなく、データソースの frame が持つ）。
   <!-- check-wording: on -->
   - パス `/`（名は `e2e`）: 既定の表は、使用量でない形の frame（CI の回）で、問いの窓の中の 5 行（4 点）。`?table=usage` は、課題（`entity: issue`）を持つ使用量の形の表。
   - パス `/tracker`（名は `tracker`）: 課題の見積もりの表を返し、その手がかりの `joined` に、自分の表と `e2e` の `usage` の表の結び `issue-cost` を書く。
-- **hexascope の 5 つ**: どれも `HEXASCOPE_SOURCES` の初め（既定のデータソース）が `records`。
+- **heptascope の 5 つ**: どれも `HEPTASCOPE_SOURCES` の初め（既定のデータソース）が `records`。
   - `/records` に向けた物（データソースは 1 つ。多くの試験が開く）。
   - だれも待ち受けていない port（`127.0.0.1:1`）に向けた物（データソースに届かない時の画面を見る。`e2e/tests/unreachable.spec.ts`）。
   - `/records-configured` に向けた物（`e2e/tests/notes.spec.ts`・`e2e/tests/terms.spec.ts`・`e2e/tests/links.spec.ts`。用語集・解説の頁・link の行き先は起こさない。画面は link を出すだけ）。
-  - `records` に続けて `e2e` を書いた物（`HEXASCOPE_SOURCES=records=…/records,e2e=…/`。前の名 `HEXASCOPE_SOURCE_ALIASES=e2e-old=e2e` も書く。`e2e/tests/sources.spec.ts`）。
+  - `records` に続けて `e2e` を書いた物（`HEPTASCOPE_SOURCES=records=…/records,e2e=…/`。前の名 `HEPTASCOPE_SOURCE_ALIASES=e2e-old=e2e` も書く。`e2e/tests/sources.spec.ts`）。
   - `records` に続けて `e2e` と `tracker` を書いた物（データソースをまたぐ結びを見る。`e2e/tests/joins.spec.ts`）。
 <!-- check-wording: off -->
 - **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ `agent` で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
@@ -153,17 +153,17 @@ pnpm test
 出す image は、release の workflow が作る（[release を出す](release.md)）。PR では、CI の job `image` が同じ `Containerfile` で作り、同じ確かめを流す。手元で同じことをする時:
 
 ```sh
-docker build --provenance=false --sbom=false -t hexascope:dev -f Containerfile .
-ci/check-image.sh hexascope:dev     # 中身の一覧・設定・秘密の走査
-ci/smoke-image.sh hexascope:dev     # 空の image の中で起こし、データソースの代わり（e2e/frame-stub.mjs）を相手に見る
+docker build --provenance=false --sbom=false -t heptascope:dev -f Containerfile .
+ci/check-image.sh heptascope:dev     # 中身の一覧・設定・秘密の走査
+ci/smoke-image.sh heptascope:dev     # 空の image の中で起こし、データソースの代わり（e2e/frame-stub.mjs）を相手に見る
 ci/scan-binary.sh <binary>           # binary の中の字だけを見る（image は要らない）
 ```
 
-- `Containerfile` の build の段は、`ci/build-web.sh` で画面を WebAssembly にしてから、それを埋め込んだ server を build する（`cargo build --release --locked -p hexascope`）。build の段の image（`rust:<版>-alpine`）の Rust は rustup で入れた物で、wasm の target（`wasm32-unknown-unknown`）は `rustup target add` で足す。足す道具は `musl-dev`・`bash`・`curl`（`ci/build-web.sh` が使う `tar`・`gzip`・`sha256sum`・`awk` は、alpine に初めから在る）。build の段の image の版は `rust-toolchain.toml` と合わせ、digest で固める。
+- `Containerfile` の build の段は、`ci/build-web.sh` で画面を WebAssembly にしてから、それを埋め込んだ server を build する（`cargo build --release --locked -p heptascope`）。build の段の image（`rust:<版>-alpine`）の Rust は rustup で入れた物で、wasm の target（`wasm32-unknown-unknown`）は `rustup target add` で足す。足す道具は `musl-dev`・`bash`・`curl`（`ci/build-web.sh` が使う `tar`・`gzip`・`sha256sum`・`awk` は、alpine に初めから在る）。build の段の image の版は `rust-toolchain.toml` と合わせ、digest で固める。
 - **build には memory が要る**: 画面（egui・wgpu）の wasm と、server の release の build（LTO）を、cache 無しで初めから流す。memory の小さい builder（2 GiB ほど）では、compile の途中で空回りして進まなくなった（1 時間を超えて、出力が止まったまま）。手元で作るなら、memory の大きい builder で流す。CI の runner では通る。
 - build の中に入るのは、`.dockerignore` が名指した物だけ。`crates/server/web/`（手元で build した画面）は入れず、image の中で作り直す。
 - script は `docker` の命令を呼ぶ（CI の runner に在る物）。`ci/check-image.sh` は、GNU の `find`・`tar` と bash 4（`mapfile`）と `jq`・`strings`・`gitleaks` が要るので、Linux で流す。`ci/smoke-image.sh` は `jq`・`curl`・Node（データソースの代わりを起こす）が要る。
-- `ci/smoke-image.sh` は、データソースの代わり（`e2e/frame-stub.mjs`）を container の外に起こし（port は `SMOKE_SOURCE_PORT`。既定 `18815`）、image を `HEXASCOPE_SOURCES=records=http://host.docker.internal:<port>/records` で起こす。container の名は `smoke-hexascope`、port は `127.0.0.1:18814`（`SMOKE_NAME`・`SMOKE_PORT` で替えられる）。終われば、どれも止めて消す。動いている hexascope の container には触らない。
+- `ci/smoke-image.sh` は、データソースの代わり（`e2e/frame-stub.mjs`）を container の外に起こし（port は `SMOKE_SOURCE_PORT`。既定 `18815`）、image を `HEPTASCOPE_SOURCES=records=http://host.docker.internal:<port>/records` で起こす。container の名は `smoke-heptascope`、port は `127.0.0.1:18814`（`SMOKE_NAME`・`SMOKE_PORT` で替えられる）。終われば、どれも止めて消す。動いている heptascope の container には触らない。
 - `ci/scan-binary.sh` を手元の build に掛けると、home の path が当たって落ちる（build した人の home の下の path が binary に入るため。だから、出す image は workflow だけが作る）。
 
 ## CI が流す job
@@ -199,10 +199,10 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 | 層 | 中身 | 在り処 |
 |---|---|---|
 | 受け入れ | 本物の binary を空いた port で起こし、HTTP で叩く（起きる・設定の誤りで起きない（データソースが 1 つも無い・既定の名が一覧に無い）・待ち受けられなければ起きない・起きた時の行（データソースの名と既定の名）・前の版の設定を読まずに起き、読まないと知らせる・アクセス制御が断った要求を記録に残す・止める合図で終わる） | `crates/server/tests/server.rs` |
-| 道筋 | データソースの代わりに、決めた答えを返す偽の server を process の中に立て、Router を直に呼ぶ。偽の server が受けた要求（method・path・引数・header）も見る | `crates/server/tests/` の `guard.rs`（アクセス制御の層・無いパス）・`health.rs`・`web.rs`（画面を配るパス: 型・`ETag` と 304・gzip・`HEAD`・入口の HTML に inline の script と style が無い。build した画面でも代わりの物でも通り、`HEXASCOPE_EXPECT_WEB=built` を付けると、build した物であることも見る。CI の job `web`）・`frame.rs`（frame のパスの入口: 引数の誤りと 366 日を超える期間の 400・答えの header・前のパス `/api/rows` が無い・時間切れ。既定のデータソースで見る）・`sources.rs`（データソース: `/api/sources` の形（書いた順の名・既定の名 `default`・読めた frame の題 `title` と表の一覧 `tables`・前の名 `aliases`）・`source` の無い問いが既定のデータソースへ回る・中継で引数が届き本文がそのまま返る・`Host` はデータソースの host のまま（書けばその字）・形の悪い答え・答えの型・問いと合わない答え（データソースの名・期間・表）・期限・データソースみなで 1 つの並び・大きすぎる答え・データソースが 4xx で断った時（`errors.source.refused`）・知らないデータソースの名・データソースが落ちている時）・`source_pages.rs`（データソースの頁を辿る: 列ごとに継ぐ・続きの頁の確かめ・行と頁と継いだ大きさの上限と期限で止める印・流し終えるまで次を読まない・並んで待った問いの 503）・`config.rs`（前の版で外したパスが無いことと、前の版で外した設定を書いても CSP が替わらないこと）・`licenses.rs`（許しの文のパス）・`nowhere.rs`（試験の道具の「だれも待っていない所」が使えるか）（道具は `crates/server/tests/common/`） |
+| 道筋 | データソースの代わりに、決めた答えを返す偽の server を process の中に立て、Router を直に呼ぶ。偽の server が受けた要求（method・path・引数・header）も見る | `crates/server/tests/` の `guard.rs`（アクセス制御の層・無いパス）・`health.rs`・`web.rs`（画面を配るパス: 型・`ETag` と 304・gzip・`HEAD`・入口の HTML に inline の script と style が無い。build した画面でも代わりの物でも通り、`HEPTASCOPE_EXPECT_WEB=built` を付けると、build した物であることも見る。CI の job `web`）・`frame.rs`（frame のパスの入口: 引数の誤りと 366 日を超える期間の 400・答えの header・前のパス `/api/rows` が無い・時間切れ。既定のデータソースで見る）・`sources.rs`（データソース: `/api/sources` の形（書いた順の名・既定の名 `default`・読めた frame の題 `title` と表の一覧 `tables`・前の名 `aliases`）・`source` の無い問いが既定のデータソースへ回る・中継で引数が届き本文がそのまま返る・`Host` はデータソースの host のまま（書けばその字）・形の悪い答え・答えの型・問いと合わない答え（データソースの名・期間・表）・期限・データソースみなで 1 つの並び・大きすぎる答え・データソースが 4xx で断った時（`errors.source.refused`）・知らないデータソースの名・データソースが落ちている時）・`source_pages.rs`（データソースの頁を辿る: 列ごとに継ぐ・続きの頁の確かめ・行と頁と継いだ大きさの上限と期限で止める印・流し終えるまで次を読まない・並んで待った問いの 503）・`config.rs`（前の版で外したパスが無いことと、前の版で外した設定を書いても CSP が替わらないこと）・`licenses.rs`（許しの文のパス）・`nowhere.rs`（試験の道具の「だれも待っていない所」が使えるか）（道具は `crates/server/tests/common/`） |
 | 単体 | 外に触らない純な関数（設定の読み方 `crates/server/src/config.rs`・受け渡しの frame を読んで確かめる・書く `crates/core/src/frame.rs`・frame の行を束ねて点にする `crates/core/src/points.rs`・表を鍵で束ねてから結ぶ `crates/core/src/join.rs`・項目 `crates/core/src/dim.rs`・行のまとめと写し `crates/core/src/view.rs`・点の形の段 `crates/core/src/shape.rs`・3D の空間 `crates/core/src/space.rs`・画面の描かない状態と URL の `#` の引数の読み方 `crates/app/src/state.rs`・`ETag` `crates/server/src/web.rs`）と、データソースを読む順の並び（`crates/server/src/rows.rs`） | 各 file の `#[cfg(test)]` |
 | 画面 | 画面（`App`）を egui_kittest の枠に載せ、部品を名で引いて見る（項目の選び替え・行が 0・届かない時・途中までの帯・期間・10 分おきの読み直し・「読み直す」・散布図と空間の切り替えと画面ごとの割り当て・空間の目（引く・輪・2 度押し）とその決まり・押した点の盤と鍵で持つ選び）。空間の点は、画面が最後に描いた位置（`App::spot`）を指で押す。HTTP は使わず、読めた答え・読めなかった訳・今の時刻を、試験が画面に渡す。絵の比べはしない。日本語の字は試験の font に無いので、描けない字を許して流す（`allow_missing_glyphs`）。入力の部品に名が無ければ、egui_kittest が誤りにする | `crates/app/tests/screen.rs` |
-| ブラウザ | データソースの代わり（`e2e/frame-stub.mjs`）と、同じ commit の hexascope（build した画面を埋め込んだ物）を、それぞれが自分で取った port（`127.0.0.1:0`）で起こし、Chromium で開く。`data-` の欄（状態・行と点の数・割り当て・途中までの印）・console の誤りと CSP の違反が 0・canvas が窓の幅と、下の licenses の link の行（高さ 18）を除いた高さで 1 色でない・licenses の link が canvas の下の行に在って重ならない（散布図と空間・2 つの窓の大きさ）・wasm の型と CSP と gzip・データソースに届かない時の `error`・URL の `#` の引数（期間と画面と項目）・空間の画面の印（`data-view`・`data-z`・`data-renderer`）・点の形（`shape.spec.ts`。`data-shape`・`data-shape-steps` と、描いた画素）を見る | `e2e/`（Playwright。CI の job `e2e`。Node の依存の弱点は job `advisories` の `pnpm audit`） |
+| ブラウザ | データソースの代わり（`e2e/frame-stub.mjs`）と、同じ commit の heptascope（build した画面を埋め込んだ物）を、それぞれが自分で取った port（`127.0.0.1:0`）で起こし、Chromium で開く。`data-` の欄（状態・行と点の数・割り当て・途中までの印）・console の誤りと CSP の違反が 0・canvas が窓の幅と、下の licenses の link の行（高さ 18）を除いた高さで 1 色でない・licenses の link が canvas の下の行に在って重ならない（散布図と空間・2 つの窓の大きさ）・wasm の型と CSP と gzip・データソースに届かない時の `error`・URL の `#` の引数（期間と画面と項目）・空間の画面の印（`data-view`・`data-z`・`data-renderer`）・点の形（`shape.spec.ts`。`data-shape`・`data-shape-steps` と、描いた画素）を見る | `e2e/`（Playwright。CI の job `e2e`。Node の依存の弱点は job `advisories` の `pnpm audit`） |
 | image | 空の image の中で起き、埋め込んだ画面が build した物（`/healthz` の `web` が `built`・wasm が本物）で、container の外のデータソースの代わりに届いて `/api/sources` と `/api/frame` が答え、データソースの代わりを止めると 502 を返し、断るべき物を断り、止める合図で終わって起こし直せる | `ci/smoke-image.sh <image>`（CI の job `image`） |
 | memory の測り | 偽のデータソースに向けて、本物の binary の `/api/frame` を呼び、memory の山（peak RSS）を出す（答えの上限ちょうどの frame を続けて中継した時と、頁を上限まで辿った時）。CI では流さない（`#[ignore]`） | `crates/server/tests/rows_memory.rs` |
 | release の版 | tag と `Cargo.toml` の版・`CHANGELOG.md` の節の突き合わせを、通る形と落ちる形で打つ | `ci/test-check-release-version.sh`（CI の job `test`） |

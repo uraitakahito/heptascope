@@ -1,4 +1,4 @@
-//! 試験の道具: データソースの代わりに、決めた答えを返す偽の server を process の中に立て、hexascope の Router を直に呼ぶ。
+//! 試験の道具: データソースの代わりに、決めた答えを返す偽の server を process の中に立て、heptascope の Router を直に呼ぶ。
 // 試験ごとに使う物が違う。
 #![allow(dead_code)]
 
@@ -15,7 +15,7 @@ use axum::extract::{Query, Request};
 use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use hexascope::config::Settings;
+use heptascope::config::Settings;
 use http_body_util::BodyExt;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -131,18 +131,18 @@ pub fn json(status: StatusCode, body: &str) -> Response {
 /// つながない所を聞く先にした、データソース 1 つ（名 [`SPARE`]）の設定の字。データソースを読まないパスの試験が使う。
 pub const SPARE: &str = "spare";
 
-/// 環境変数 `HEXASCOPE_SOURCES` の字から読んだ設定（ほかは既定）。
+/// 環境変数 `HEPTASCOPE_SOURCES` の字から読んだ設定（ほかは既定）。
 pub fn settings(sources: &str) -> Settings {
-    Settings::read(|name| (name == "HEXASCOPE_SOURCES").then(|| sources.to_owned())).unwrap()
+    Settings::read(|name| (name == "HEPTASCOPE_SOURCES").then(|| sources.to_owned())).unwrap()
 }
 
 /// データソースを読まないパス（アクセス制御の層・入口・`/healthz`）の試験の Router。聞く先は書くだけで、つながない。
 pub fn app() -> Router {
-    app_with(hexascope::Config::default())
+    app_with(heptascope::Config::default())
 }
 
-pub fn app_with(config: hexascope::Config) -> Router {
-    hexascope::app_with(&settings(&format!("{SPARE}=http://127.0.0.1:9")), config)
+pub fn app_with(config: heptascope::Config) -> Router {
+    heptascope::app_with(&settings(&format!("{SPARE}=http://127.0.0.1:9")), config)
 }
 
 /// いちばん小さい frame（本の「データソースを作る」の例。名は [`NAME`]）。
@@ -171,7 +171,7 @@ pub async fn echo(delay: Duration) -> Fake {
     Fake::start(routes).await
 }
 
-/// 偽のデータソース 1 つ（パス [`FRAMES`]）を、名 [`NAME`] で書いた `HEXASCOPE_SOURCES` の字。
+/// 偽のデータソース 1 つ（パス [`FRAMES`]）を、名 [`NAME`] で書いた `HEPTASCOPE_SOURCES` の字。
 pub fn listed(fake: &Fake) -> String {
     format!("{NAME}={}{FRAMES}", fake.url())
 }

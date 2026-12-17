@@ -1,13 +1,13 @@
 //! memory の測り: 本物の binary の `/api/frame` を、偽のデータソースに向けて呼び、その process の memory の山（peak RSS）を出す。
 //! 1 つは、答えの上限ちょうど（4 MiB に近い）の frame を 1 度で返すデータソースの中継を、続けて呼んだ時の山。
-//! もう 1 つは、頁（`next`）で返すデータソースを hexascope が上限まで辿った時の山（行の上限に届く小さな行・継いだ大きさの
+//! もう 1 つは、頁（`next`）で返すデータソースを heptascope が上限まで辿った時の山（行の上限に届く小さな行・継いだ大きさの
 //! 上限に届く大きな行・使用量の 22 列の行の 3 つの形）。
 //!
 //! 遅いので、ふだんの `cargo test` と CI では流さない（`#[ignore]`）。流し方（出す binary と同じ release の作りで測る）:
 //!
 //! ```sh
-//! cargo test --locked --release -p hexascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山
-//! cargo test --locked --release -p hexascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山
+//! cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山
+//! cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山
 //! ```
 //!
 //! 偽のデータソースは、この試験の process の中に立てる（測る binary とは別の process なので、偽のデータソースの memory は数に入らない）。
@@ -26,7 +26,7 @@ use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use common::{Fake, json};
-use hexascope_core::frame::Frame;
+use heptascope_core::frame::Frame;
 use serde_json::{Value, json};
 
 /// セッションの数。
@@ -68,23 +68,23 @@ struct Served {
     before: u64,
 }
 
-/// 本物の binary を起こす（`sources` は設定 `HEXASCOPE_SOURCES`）。止めるのは [`stop`]。
+/// 本物の binary を起こす（`sources` は設定 `HEPTASCOPE_SOURCES`）。止めるのは [`stop`]。
 // 子は std の wait でなく wait4 で待つ（その子だけの memory の山を読むため）。
 #[allow(clippy::zombie_processes)]
 fn start(sources: &str) -> Served {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_hexascope-server"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_heptascope-server"));
     for (name, _) in std::env::vars() {
-        if name.starts_with("HEXASCOPE_") {
+        if name.starts_with("HEPTASCOPE_") {
             command.env_remove(name);
         }
     }
     command
-        .env("HEXASCOPE_LISTEN", "127.0.0.1:0")
-        .env("HEXASCOPE_SOURCES", sources);
+        .env("HEPTASCOPE_LISTEN", "127.0.0.1:0")
+        .env("HEPTASCOPE_SOURCES", sources);
     let mut child = command
         .stdout(Stdio::piped())
         .spawn()
-        .expect("hexascope-server を起こす");
+        .expect("heptascope-server を起こす");
     let mut lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
     let line = lines.next().expect("起きた時の行").expect("stdout を読む");
     let port: u16 = line
@@ -162,7 +162,7 @@ fn stop(pid: u32) -> u64 {
     }
 }
 
-/// データソースの答えの上限（`hexascope::SOURCE_MAX_BYTES`）。
+/// データソースの答えの上限（`heptascope::SOURCE_MAX_BYTES`）。
 const SOURCE_LIMIT: usize = 4 * 1024 * 1024;
 
 /// データソースの名。
@@ -196,7 +196,7 @@ fn frame_of(n: usize, pad: usize, next: Option<&str>) -> String {
         (0..n).map(|i| 45_678 + i).collect::<Vec<_>>(),
     ]);
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": SOURCE, "title": {"ja": "大きなデータソース", "en": "Big data source"}},
         "from": WINDOW.0,
         "to": WINDOW.1,
@@ -233,7 +233,7 @@ const RELAYS: usize = 50;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "memory の測り。遅いので、手で流す（file の頭の命令）"]
 async fn 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山() {
-    assert_eq!(hexascope::SOURCE_MAX_BYTES, SOURCE_LIMIT);
+    assert_eq!(heptascope::SOURCE_MAX_BYTES, SOURCE_LIMIT);
     let (rows, big) = frame_at_limit();
     let big = Arc::new(big);
     let answer = big.clone();
@@ -273,7 +273,7 @@ async fn 上限ちょうどの_frame_を返すデータソースを続けて読�
         rows
     );
 
-    println!("hexascope-server (pid {pid})");
+    println!("heptascope-server (pid {pid})");
     println!(
         "  中継: {rows} 行・{:.2} MiB（{} byte。上限 {SOURCE_LIMIT} byte）・{RELAYS} 度（いちばん長い 1 度は {slowest:.2?}）",
         mib(body.len() as u64),
@@ -441,7 +441,7 @@ fn usage_frame_of(n: usize, next: Option<&str>) -> String {
         .collect();
     let values: Vec<&Value> = columns.iter().map(|(_, _, _, values)| values).collect();
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": SOURCE, "title": {"ja": "大きなデータソース", "en": "Big data source"}},
         "from": WINDOW.0,
         "to": WINDOW.1,
@@ -528,7 +528,7 @@ const SHAPES: [(&str, Shape, &str); 3] = [
     ("使用量の行", Shape::Usage, "pages"),
 ];
 
-/// 継いだ答えを確かめ、行の数を返す: hexascope が上限で切り、次の頁の印を付けている。
+/// 継いだ答えを確かめ、行の数を返す: heptascope が上限で切り、次の頁の印を付けている。
 fn cut_rows(body: &[u8], per_page: usize, by: &str) -> usize {
     let frame = Frame::parse(std::str::from_utf8(body).unwrap()).unwrap();
     assert!(frame.truncated);
@@ -536,9 +536,9 @@ fn cut_rows(body: &[u8], per_page: usize, by: &str) -> usize {
     assert!(frame.next.is_some());
     assert_eq!(frame.rows() % per_page, 0, "切るのは頁の境");
     match by {
-        "pages" => assert!(frame.rows() >= hexascope::SOURCE_MAX_ROWS),
+        "pages" => assert!(frame.rows() >= heptascope::SOURCE_MAX_ROWS),
         _ => assert!(
-            body.len() + SOURCE_LIMIT > hexascope::SOURCE_MAX_JOINED - SOURCE_LIMIT,
+            body.len() + SOURCE_LIMIT > heptascope::SOURCE_MAX_JOINED - SOURCE_LIMIT,
             "継いだ大きさの上限の近くまで読む: {} byte",
             body.len()
         ),
@@ -550,7 +550,7 @@ fn cut_rows(body: &[u8], per_page: usize, by: &str) -> usize {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "memory の測り。遅いので、手で流す（file の頭の命令）"]
 async fn 頁で返すデータソースを上限まで辿った時の_memory_の山() {
-    assert_eq!(hexascope::SOURCE_MAX_BYTES, SOURCE_LIMIT);
+    assert_eq!(heptascope::SOURCE_MAX_BYTES, SOURCE_LIMIT);
     for (name, shape, by) in SHAPES {
         let (per_page, page) = page_at_limit(shape);
         let page_bytes = page.len();
@@ -566,7 +566,7 @@ async fn 頁で返すデータソースを上限まで辿った時の_memory_の
         .unwrap();
         let rows = cut_rows(&body, per_page, by);
 
-        println!("hexascope-server (pid {pid})・{name}");
+        println!("heptascope-server (pid {pid})・{name}");
         println!(
             "  頁: {per_page} 行・{:.2} MiB（{page_bytes} byte。1 行 {} byte ほど）を {} 頁",
             mib(page_bytes as u64),

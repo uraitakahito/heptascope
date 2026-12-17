@@ -1,9 +1,9 @@
-//! 点の形: 段（芯の [`hexascope_core::shape`]）ごとの立体 4 つと、値の無い点の輪。頂点と面・大きさ・GPU に送る網目・凡例の絵。
+//! 点の形: 段（芯の [`heptascope_core::shape`]）ごとの立体 4 つと、値の無い点の輪。頂点と面・大きさ・GPU に送る網目・凡例の絵。
 //!
 //! どの形も、点の半径を 1 とした大きさで持つ。座標は、目から見て右・上・手前（形はいつも同じ向きを目に見せるので、どこへ回しても
 //! 同じ絵になる）。立体の大きさは、点の丸（半径 1）と同じくらいの面積に見えるようにそろえてあり、角は丸の外へ出る（[`reach`]）。
 use egui::{Color32, Mesh, Painter, Pos2, Stroke, vec2};
-use hexascope_core::LEVELS;
+use heptascope_core::LEVELS;
 
 /// 値の無い点の形（中の抜けた輪）の番号。段 `k` の形の番号は `k`（面の少ない形から）。
 pub(crate) const RING: usize = LEVELS;

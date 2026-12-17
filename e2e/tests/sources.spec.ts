@@ -1,8 +1,8 @@
 // データソースの切り替え（docs/src/ui.md の「データソース」）。相手は、データソースを 2 つ（既定の records と、e2e/frame-stub.mjs の e2e）
-// 設定した hexascope（playwright.config.ts の 4 つ目の hexascope）と、データソースが records だけの hexascope（baseURL）。切り替えの button は
+// 設定した heptascope（playwright.config.ts の 4 つ目の heptascope）と、データソースが records だけの heptascope（baseURL）。切り替えの button は
 // canvas の中なので、画面が data-sources-at に書く中心を押す。
 import { expect, test, type Page } from '@playwright/test';
-import { HEXASCOPE, RECORDS, SAMPLE, STUB, WITH_SOURCES, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
+import { HEPTASCOPE, RECORDS, SAMPLE, STUB, WITH_SOURCES, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
 
 /** データソースの切り替えの `k` 番目の button の中心（`data-sources-at`）。 */
 async function sourceAt(page: Page, k: number): Promise<{ x: number; y: number }> {
@@ -14,13 +14,13 @@ async function sourceAt(page: Page, k: number): Promise<{ x: number; y: number }
 
 test('データソースが 1 つだけなら、切り替えを出さず、data-source はその（既定の）データソースの名', async ({ page, request }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${HEXASCOPE}/`);
+  await openReady(page, `${HEPTASCOPE}/`);
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expect(body(page)).toHaveAttribute('data-sources', '');
   await expect(body(page)).toHaveAttribute('data-sources-at', '');
   // 一覧は、既定のデータソースの名を述べる。一度読めたデータソースの項は、frame の題と、表の一覧（使用量・出来事・仕事。初めが
   // 既定の表）も持つ。
-  expect(await (await request.get(`${HEXASCOPE}/api/sources`)).json()).toEqual({
+  expect(await (await request.get(`${HEPTASCOPE}/api/sources`)).json()).toEqual({
     sources: [
       {
         name: RECORDS,

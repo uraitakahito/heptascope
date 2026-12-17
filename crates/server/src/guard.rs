@@ -6,10 +6,10 @@
 //! 4. [`limit`]: 本文を上限まで読む。超えれば 413。
 //!
 //! browser に画面を出す所なので、アクセス制御を自分の入口に持つ。
-//! hexascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
+//! heptascope は書くパスを持たないので、`GET`・`HEAD` のほかの method は、パスに届く前に断る。
 //! 時間切れの長さは、パスごとに決める（データソースの頁を辿る `/api/frame` だけ長い）。
 //! 断る答えは [`reply`] の形。[`guard`] が断った要求は、記録に 1 行残す（問い合わせごとの行は出さない。
-//! hexascope は volume を持たず、記録は stdout だけなので）。
+//! heptascope は volume を持たず、記録は stdout だけなので）。
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -23,7 +23,7 @@ use http_body_util::{BodyExt, LengthLimitError, Limited};
 use crate::BODY_LIMIT;
 use crate::errors::{Text, reply};
 
-/// host（hexascope を動かす環境）の中からの、読む要求だけを受ける。
+/// host（heptascope を動かす環境）の中からの、読む要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
 /// - `GET`・`HEAD` のほかの要求に `Origin` が付いていれば 403（browser の中のページからは書かせない）。
 /// - `GET`・`HEAD` のほかの要求は、`Origin` が無くても 405（書くパスは無い。本文も読まない）。
