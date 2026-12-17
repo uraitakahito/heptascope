@@ -5,12 +5,12 @@
 //! 点を描くのは、渡された描き手（[`Renderer`]。wasm の入口が GPU の描き手を渡す）。渡されていなければ（native の試験）、
 //! 点も egui の Painter で描く。
 //!
-//! 目と写しと選びと目盛りは芯（`hexascope_core::space`）の純な計算。ここは、それを描いて、指の操作を目に渡すだけ。
+//! 目と写しと選びと目盛りは芯（`heptascope_core::space`）の純な計算。ここは、それを描いて、指の操作を目に渡すだけ。
 use std::sync::Arc;
 
 use egui::{Color32, FontId, Galley, Pos2, RichText, Sense, Shape, Stroke, pos2, vec2};
-use hexascope_core::space::{LABEL_GAP, Plane, banded, bands, painted};
-use hexascope_core::{
+use heptascope_core::space::{LABEL_GAP, Plane, banded, bands, painted};
+use heptascope_core::{
     Axes, Eye, Kind, LEVELS, Label, Levels, Matrix, PALETTE, RADIUS_MIN, Rect, View, Window, align,
     edges, even_step, labels, levels, origin, pick_by, positions_in, project, scales_in, ticks_by,
 };
@@ -1248,7 +1248,7 @@ fn raw_rows(ui: &mut egui::Ui, raw: &[Raw]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hexascope_core::Answer;
+    use heptascope_core::Answer;
 
     /// 行が 2 つ（点も 2 つ）の答え。
     fn answer() -> Answer {
@@ -1280,17 +1280,17 @@ mod tests {
         before.session_ids = vec!["id-a".to_owned(), "id-b".to_owned()];
         let mut after = before.clone();
         after.sessions[1] = "tpm.renamed".to_owned();
-        let view = View::from_frame(&hexascope_core::usage_frame(&before));
+        let view = View::from_frame(&heptascope_core::usage_frame(&before));
         let mut room = Room::new(SpaceSlots::default());
         let chosen = Chosen::of(&view, 1).unwrap();
         room.chosen = Some((chosen.clone(), 1));
-        room.answered(&View::from_frame(&hexascope_core::usage_frame(&after)));
+        room.answered(&View::from_frame(&heptascope_core::usage_frame(&after)));
         assert_eq!(room.chosen, Some((chosen, 1)));
     }
 
     #[test]
     fn 点を送り直すのは_答えか割り当てが替わった後の初めの枚だけ() {
-        let view = View::from_frame(&hexascope_core::usage_frame(&answer()));
+        let view = View::from_frame(&heptascope_core::usage_frame(&answer()));
         let mut room = Room::new(fitted(&view));
         let fresh = |room: &mut Room| {
             dots(
@@ -1300,7 +1300,7 @@ mod tests {
                 None,
                 Lens::default(),
                 &[],
-                hexascope_core::space::EXTENT,
+                heptascope_core::space::EXTENT,
                 &mut room.resend,
             )
             .1
@@ -1345,7 +1345,7 @@ mod tests {
     fn 時刻の無い点の_gpu_の時刻は_どの窓より前で_窓が在れば窓の外に描く() {
         // 時刻の列の無い frame（どの点も時刻が無い）と、使用量の答え（時刻の在る点）。
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "host", "type": "string", "role": "dimension"},
@@ -1353,18 +1353,19 @@ mod tests {
             ],
             "values": [["a", "b"], [1.0, 2.0]]
         });
-        let timeless = View::from_frame(&hexascope_core::Frame::parse(&frame.to_string()).unwrap());
+        let timeless =
+            View::from_frame(&heptascope_core::Frame::parse(&frame.to_string()).unwrap());
         let lens = Lens {
             base_ms: 1_000,
             window: None,
         };
-        let edges = hexascope_core::space::EXTENT;
+        let edges = heptascope_core::space::EXTENT;
         let dots = Dots::new(&timeless, &fitted(&timeless), None, lens, &[], edges);
         assert_eq!(dots.t, [f32::MIN; 2]);
         // どの窓の始めの秒よりも前なので、GPU の窓の内外の決め（始めより前は外）で、窓が在れば窓の外に描く
         // （CPU の決め（時刻の無い点は窓の外）と同じ）。
         // 時刻の在る点は、期間の初めからの秒。
-        let view = View::from_frame(&hexascope_core::usage_frame(&answer()));
+        let view = View::from_frame(&heptascope_core::usage_frame(&answer()));
         let dots = Dots::new(&view, &fitted(&view), None, lens, &[], edges);
         assert_eq!(dots.t[0], lens.seconds(1_793_491_200_000));
     }
@@ -1555,7 +1556,7 @@ mod tests {
 
     #[test]
     fn 軸の矢の端は_原点から出る辺の正の端() {
-        use hexascope_core::space::EXTENT;
+        use heptascope_core::space::EXTENT;
         for edges in [EXTENT, [0.5, 1.0, 0.02]] {
             for k in 0..3 {
                 let end = axis_end(edges, k);
@@ -1565,6 +1566,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(origin(EXTENT), hexascope_core::ORIGIN);
+        assert_eq!(origin(EXTENT), heptascope_core::ORIGIN);
     }
 }

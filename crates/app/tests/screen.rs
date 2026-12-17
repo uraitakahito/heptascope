@@ -11,12 +11,12 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
-use hexascope_app::{
+use heptascope_app::{
     Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Renderer, Request, Scene,
     Screen, Slots, SpaceSlots, Spacings, Status,
 };
-use hexascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
-use hexascope_core::{
+use heptascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
+use heptascope_core::{
     Answer, Events, Eye, Frame, Matrix, ORIGIN, Rect, Spacing, Span, View, Window, events_frame,
     project, usage_frame,
 };
@@ -67,7 +67,7 @@ fn sample() -> Value {
     })
 }
 
-/// 使用量の答えの JSON（`hexascope_core::Answer` の形）を、server の翻訳（[`usage_frame`]）で使用量の frame にする。セッションの id は
+/// 使用量の答えの JSON（`heptascope_core::Answer` の形）を、server の翻訳（[`usage_frame`]）で使用量の frame にする。セッションの id は
 /// セッションの名（server は castlist のセッションの id を書く）。
 fn answer(json: Value) -> Frame {
     let mut answer: Answer = serde_json::from_value(json).unwrap();
@@ -267,7 +267,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
         }
     );
     let harness = harness(app);
-    assert!(shown(&harness, "hexascope"));
+    assert!(shown(&harness, "heptascope"));
     assert!(shown(&harness, READING));
     for period in ["1 時間", "1 日", "7 日", "31 日", "90 日", "1 年"] {
         assert!(shown(&harness, period), "{period}");
@@ -535,10 +535,10 @@ fn 初めて開いて届かない時は_訳と_もう_1_度_の_button_を出す
     assert!(app.poll(NOW).is_some());
     app.failed(Failure::Connect);
     let mut harness = harness(app);
-    // 題は訳ごと: hexascope のサーバーにつながらない時に、castlist の名を出さない。
+    // 題は訳ごと: heptascope のサーバーにつながらない時に、castlist の名を出さない。
     assert!(shown(&harness, "サーバーにつながりません"));
     assert!(!shown(&harness, UNREACHABLE));
-    assert!(shown(&harness, "hexascope のサーバーにつながりません"));
+    assert!(shown(&harness, "heptascope のサーバーにつながりません"));
     assert!(!shown(&harness, READING));
     assert!(!shown(&harness, "横: 時刻"));
     assert_eq!(harness.state().status().state, "error");
@@ -576,7 +576,7 @@ fn 帯と題は_読めなかった訳ごと_castlist_の名は_castlist_に聞�
         (
             Failure::Connect,
             "サーバーにつながりません",
-            "サーバーにつながりません（hexascope のサーバーにつながりません）。出しているのは、2026-11-28 12:34 UTC に読めた行です。",
+            "サーバーにつながりません（heptascope のサーバーにつながりません）。出しているのは、2026-11-28 12:34 UTC に読めた行です。",
         ),
         (
             Failure::Busy,
@@ -3288,7 +3288,7 @@ const MINIMAL: &str = include_str!("../../../docs/src/protocol/example-minimal.j
 /// 時刻の列が無く、隠した鍵の列（`hostId`）と label の在る frame（ホストごとの待ち時間）。a は id の違う 2 つのホスト。
 fn hosts() -> String {
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": "hosts"},
         "from": "2026-11-21T12:34:56Z",
         "to": "2026-11-28T12:34:56Z",
@@ -3507,7 +3507,7 @@ fn 時刻の無い点は空間でも選べ_時の窓が在れば窓の外() {
 /// 点は行の順に 3 つ（鍵も枠も無い）。`lane` の名は `main` と `Explore`。
 fn jobs(hints: Value) -> String {
     let mut frame = json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": "jobs"},
         "from": "2026-11-21T12:34:56Z",
         "to": "2026-11-28T12:34:56Z",
@@ -3759,7 +3759,7 @@ const STUB: &str = "e2e";
 /// 外のデータソースの frame（使用量でない形: 時刻・名・数の列と手がかり。e2e の frame-stub.mjs と同じ形）。点は 3 つ。
 fn runs() -> Value {
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": STUB, "title": {"ja": "CI の回", "en": "CI runs"}},
         "from": "2026-10-28T12:34:56Z",
         "to": "2026-11-28T12:34:56Z",
@@ -3775,7 +3775,7 @@ fn runs() -> Value {
         ],
         "values": [
             ["2026-11-27T09:00:00Z", "2026-11-27T10:00:00Z", "2026-11-28T09:00:00Z"],
-            ["hexascope", "roster", "pagetray"],
+            ["heptascope", "roster", "pagetray"],
             [12.5, 4.0, 30.0],
             [3, 1, 7]
         ],
@@ -4465,7 +4465,7 @@ fn with_term(mut frame: Frame, field: &str, url: &str, host: &str) -> Frame {
     let i = frame
         .index(field)
         .unwrap_or_else(|| panic!("欄 {field} が在る"));
-    frame.fields[i].term = Some(hexascope_core::frame::Term {
+    frame.fields[i].term = Some(heptascope_core::frame::Term {
         url: url.into(),
         host: host.into(),
     });
@@ -4602,7 +4602,7 @@ fn 右の盤の説明の印は_長い名の項目でも_名の頭の行の右に
 
 #[test]
 fn 用語の項は_opener_も_referrer_も渡さずに開く() {
-    assert_eq!(hexascope_app::app::OPEN_FEATURES, "noopener,noreferrer");
+    assert_eq!(heptascope_app::app::OPEN_FEATURES, "noopener,noreferrer");
 }
 
 #[test]
@@ -4637,7 +4637,7 @@ fn three() -> Vec<String> {
 /// 手がかりの `joined` で、自分の表と e2e の使用量の表 `usage` の結び（課題で結び、この表の課題をみな残す）を述べる。
 fn issues() -> Value {
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": TRACKER, "title": {"ja": "課題", "en": "Issues"}},
         "from": "2026-10-28T12:34:56Z",
         "to": "2026-11-28T12:34:56Z",
@@ -4695,7 +4695,7 @@ fn usage_rows(a1: usize) -> Value {
         cost.push(json!(c));
     }
     json!({
-        "protocol": "hexascope/1",
+        "protocol": "heptascope/1",
         "source": {"name": STUB, "title": {"ja": "CI の回", "en": "CI runs"}},
         "table": "usage",
         "from": "2026-10-28T12:34:56Z",
@@ -5101,7 +5101,7 @@ fn 結びの表のどれかが途中までなら_どの表かを帯に出す() {
 
 /// castlist の出来事の表（セッション se.1 に 2 つ・tpm.1 に 1 つ・使用量に無いセッション qa.1 に 1 つ）。
 fn events() -> Frame {
-    let row = |t: &str, session: &str, kind: &str| hexascope_core::Event {
+    let row = |t: &str, session: &str, kind: &str| heptascope_core::Event {
         t: t.to_owned(),
         session_id: session.to_owned(),
         session: session.to_owned(),

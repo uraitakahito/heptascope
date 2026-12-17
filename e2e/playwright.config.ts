@@ -1,16 +1,16 @@
-// 画面のブラウザの試験の設定。データソースの代わり（frame-stub.mjs。受け渡しの frame を返す）と、同じ commit の hexascope-server を、
+// 画面のブラウザの試験の設定。データソースの代わり（frame-stub.mjs。受け渡しの frame を返す）と、同じ commit の heptascope-server を、
 // それぞれが自分で取った port（127.0.0.1:0）で起こして向ける。ほかのサービスも DB も要らない。
-//   HEXASCOPE_E2E_SERVER    起こす hexascope-server の binary（既定は ../target/debug/hexascope-server を cargo build してから）。
+//   HEPTASCOPE_E2E_SERVER    起こす heptascope-server の binary（既定は ../target/debug/heptascope-server を cargo build してから）。
 //                            画面を埋め込んだ物でなければならない（先に ci/build-web.sh を流す。tests/ready.setup.ts が /healthz で確かめる）
-//   HEXASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
+//   HEPTASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
 // 見本の行は、frame-stub.mjs が、起きた時の「今」から作る（パス /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
-// hexascope は 5 つ起こす。どれも HEXASCOPE_SOURCES の初め（既定のデータソース）が records:
+// heptascope は 5 つ起こす。どれも HEPTASCOPE_SOURCES の初め（既定のデータソース）が records:
 //   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も値の解説も無い）
 //   - だれも待ち受けていない port（127.0.0.1:1）に向けた物（データソースに届かない時の画面を見る。tests/unreachable.spec.ts）
 //   - 見本の /records-configured（列の用語の項・値からの link・値の解説を frame が持つ。行き先は起こさない）に向けた物
 //     （tests/notes.spec.ts・tests/terms.spec.ts・tests/links.spec.ts）
-//   - records に続けて、使用量でない形のデータソース（frame-stub.mjs のパス /。名は e2e。前の名 e2e-old を HEXASCOPE_SOURCE_ALIASES に）を
+//   - records に続けて、使用量でない形のデータソース（frame-stub.mjs のパス /。名は e2e。前の名 e2e-old を HEPTASCOPE_SOURCE_ALIASES に）を
 //     書いた物（tests/sources.spec.ts）
 //   - records に続けて、frame-stub.mjs の 2 つのデータソース（e2e と tracker。tracker の表が、e2e の usage の表との結びを述べる）を
 //     書いた物（tests/joins.spec.ts）
@@ -24,15 +24,15 @@ import { defineConfig } from '@playwright/test';
 const listening = (name: string) => ({ stdout: new RegExp(` listen=127\\.0\\.0\\.1:(?<${name}>[1-9][0-9]*)\\s`) });
 // だれも待ち受けていない port。番号 1 は、OS が 127.0.0.1:0 で渡す帯の外なので、並ぶ物に取られない（AI-56）。
 const nowhere = 'http://127.0.0.1:1';
-const server = process.env.HEXASCOPE_E2E_SERVER;
-const build = server ? `exec "${server}"` : 'cargo build --locked --bin hexascope-server && exec ../target/debug/hexascope-server';
+const server = process.env.HEPTASCOPE_E2E_SERVER;
+const build = server ? `exec "${server}"` : 'cargo build --locked --bin heptascope-server && exec ../target/debug/heptascope-server';
 
 // データソースの代わり（frame-stub.mjs）のパスの URL（port は、起こす時の shell が読む）。
-const stub = (path: string) => `http://127.0.0.1:$HEXASCOPE_E2E_FRAME_STUB_PORT${path}`;
-// hexascope-server を起こす命令（HEXASCOPE_SOURCES に、名=URL を並びの順に書く。初めが既定のデータソース）。先に起きた物の port
-// （wait が置いた環境変数）は、起こす時の shell が読む。hexascope-server は、取った port を自分で起きた行に出す。
-const hexascope = (sources: string[], more: Record<string, string> = {}) =>
-  [`export HEXASCOPE_SOURCES="${sources.join(',')}"`, ...Object.entries(more).map(([name, value]) => `export ${name}="${value}"`), build].join(' && ');
+const stub = (path: string) => `http://127.0.0.1:$HEPTASCOPE_E2E_FRAME_STUB_PORT${path}`;
+// heptascope-server を起こす命令（HEPTASCOPE_SOURCES に、名=URL を並びの順に書く。初めが既定のデータソース）。先に起きた物の port
+// （wait が置いた環境変数）は、起こす時の shell が読む。heptascope-server は、取った port を自分で起きた行に出す。
+const heptascope = (sources: string[], more: Record<string, string> = {}) =>
+  [`export HEPTASCOPE_SOURCES="${sources.join(',')}"`, ...Object.entries(more).map(([name, value]) => `export ${name}="${value}"`), build].join(' && ');
 
 export default defineConfig({
   testDir: 'tests',
@@ -48,8 +48,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
   use: {
     // main の process で読む時は、まだ port が無い（使うのは、port を受けた後に起きる worker）。
-    baseURL: `http://127.0.0.1:${process.env.HEXASCOPE_E2E_PORT}`,
-    channel: process.env.HEXASCOPE_E2E_CHANNEL,
+    baseURL: `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_PORT}`,
+    channel: process.env.HEPTASCOPE_E2E_CHANNEL,
     timezoneId: 'Asia/Tokyo',
     locale: 'ja-JP',
     trace: 'retain-on-failure',
@@ -64,50 +64,50 @@ export default defineConfig({
       // データソースの代わり（受け渡しの frame を返す。使用量の見本の records と、使用量でない形の e2e と、課題の tracker）。
       command: 'exec node frame-stub.mjs',
       env: { FRAME_STUB_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_frame_stub_port'),
+      wait: listening('heptascope_e2e_frame_stub_port'),
       timeout: 60_000,
       reuseExistingServer: false,
     },
     {
-      // 見本を読む hexascope（baseURL。データソースは records の 1 つ）。
-      command: hexascope([`records=${stub('/records')}`]),
-      env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_port'),
+      // 見本を読む heptascope（baseURL。データソースは records の 1 つ）。
+      command: heptascope([`records=${stub('/records')}`]),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_port'),
       // cargo build の分も待つ。
       timeout: 600_000,
       reuseExistingServer: false,
     },
     {
-      // データソースに届かない hexascope（/healthz は、呼ぶ先に依らずに答える）。
-      command: hexascope([`records=${nowhere}/records`]),
-      env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_down_port'),
+      // データソースに届かない heptascope（/healthz は、呼ぶ先に依らずに答える）。
+      command: heptascope([`records=${nowhere}/records`]),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_down_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },
     {
-      // 用語の項・値からの link・値の解説を持つ見本を読む hexascope。
-      command: hexascope([`records=${stub('/records-configured')}`]),
-      env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_configured_port'),
+      // 用語の項・値からの link・値の解説を持つ見本を読む heptascope。
+      command: heptascope([`records=${stub('/records-configured')}`]),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_configured_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },
     {
-      // データソースを 2 つ（見本の records と、frame-stub のパス / の e2e）設定した hexascope（データソースが 2 つなので、画面は左の盤に
-      // データソースの切り替えを出す）。前の名 e2e-old は、画面が e2e に読み替える（HEXASCOPE_SOURCE_ALIASES）。
-      command: hexascope([`records=${stub('/records')}`, `e2e=${stub('/')}`], { HEXASCOPE_SOURCE_ALIASES: 'e2e-old=e2e' }),
-      env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_sources_port'),
+      // データソースを 2 つ（見本の records と、frame-stub のパス / の e2e）設定した heptascope（データソースが 2 つなので、画面は左の盤に
+      // データソースの切り替えを出す）。前の名 e2e-old は、画面が e2e に読み替える（HEPTASCOPE_SOURCE_ALIASES）。
+      command: heptascope([`records=${stub('/records')}`, `e2e=${stub('/')}`], { HEPTASCOPE_SOURCE_ALIASES: 'e2e-old=e2e' }),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_sources_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },
     {
-      // データソースを 3 つ（見本の records と、frame-stub のパス / の e2e と、/tracker の tracker）設定した hexascope（tracker の表が
+      // データソースを 3 つ（見本の records と、frame-stub のパス / の e2e と、/tracker の tracker）設定した heptascope（tracker の表が
       // 結びを述べるので、画面は左の盤に点の種類の段を出す。データソースをまたぐ結び）。
-      command: hexascope([`records=${stub('/records')}`, `e2e=${stub('/')}`, `tracker=${stub('/tracker')}`]),
-      env: { HEXASCOPE_LISTEN: '127.0.0.1:0' },
-      wait: listening('hexascope_e2e_joins_port'),
+      command: heptascope([`records=${stub('/records')}`, `e2e=${stub('/')}`, `tracker=${stub('/tracker')}`]),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_joins_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },

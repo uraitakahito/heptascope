@@ -3,7 +3,7 @@
 //!
 //! 欄そのもの（id・名・単位・既定の刻み方）は、frame の列の記述（[`crate::frame::Field`]）が持つ。列ごとの値は
 //! [`crate::View`] が引く（[`crate::View::kind`]・[`crate::View::unit`]・[`crate::View::spacing`]）。
-//! 画面に出す名は、画面（`hexascope-app` の `i18n`）が、列の `label` か言語ごとの訳の file から引く（芯は言語を知らない）。
+//! 画面に出す名は、画面（`heptascope-app` の `i18n`）が、列の `label` か言語ごとの訳の file から引く（芯は言語を知らない）。
 
 /// 欄の種類（列の値の形から決まる: 時刻の列は時刻・字の列はカテゴリ・数の列は数。frame の役で言えば、`time` は時刻・
 /// `dimension` はカテゴリ（字の列）・`measure` は数）。

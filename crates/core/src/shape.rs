@@ -172,7 +172,7 @@ mod tests {
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
         let frame = json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-08T00:00:00Z",
             "fields": [{"name": "time", "type": "datetime", "role": "time"}, column],
             "values": [["2026-12-02T00:00:00Z"], [1]]

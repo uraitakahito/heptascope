@@ -4,14 +4,14 @@
 //! - 初めの並びは主の量（frame の手がかりの `primary`）の大きい順。主の量が無ければ並べ替えず、点の
 //!   並び。欄の名を押すと、その欄で並べ替える（もう 1 度押すと向きが替わる。▲ は小さい順、▼ は大きい順）。
 //! - 行を押すと、その点を選ぶ（空間と右の盤と同じ選び）。図で点を選ぶと、表はその行まで巻いて、行を明るくする。
-//! - 上に、「しまう」の button と、絞りの字の欄（[`hexascope_core::View::matcher`]）と、点の数。表をしまっている間は、同じ 1 行を
+//! - 上に、「しまう」の button と、絞りの字の欄（[`heptascope_core::View::matcher`]）と、点の数。表をしまっている間は、同じ 1 行を
 //!   中央の下のしまった帯に出す（button は「表を出す」。[`filter_row`]）。
 //!
 //! 4.9 万点でも重くしない: 並べ替えは、答えか並べる欄が替わった時だけ（全部の点を並べて持つ）。窓か絞りが替わった時は、その
 //! 並びから行を拾い直すだけ。描くのは見えている行だけ（egui_table）。
 use egui::{Align, Color32, FontId, RichText, Sense};
 use egui_table::{CellInfo, Column, HeaderCellInfo, HeaderRow, Table, TableDelegate};
-use hexascope_core::{Kind, View, Window};
+use heptascope_core::{Kind, View, Window};
 
 use crate::i18n::{self, t, t_args};
 use crate::state::Chosen;

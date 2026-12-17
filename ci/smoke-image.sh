@@ -5,8 +5,8 @@
 # データソースは、ブラウザの試験と同じ偽の物（e2e/frame-stub.mjs。Node で動く）を、host（container の外）に起こす。
 # container からは、名 host.docker.internal（docker の host-gateway）で届く。
 # 使い方: ci/smoke-image.sh <image>
-# container の名は smoke-hexascope で始める（動いている hexascope の設定の守りの match（--name hexascope など）に当てないため）。
-# 手元で流す時は、名と port を SMOKE_NAME・SMOKE_PORT・SMOKE_SOURCE_PORT で替えられる（既定は smoke-hexascope と 18814・18815。
+# container の名は smoke-heptascope で始める（動いている heptascope の設定の守りの match（--name heptascope など）に当てないため）。
+# 手元で流す時は、名と port を SMOKE_NAME・SMOKE_PORT・SMOKE_SOURCE_PORT で替えられる（既定は smoke-heptascope と 18814・18815。
 # 動いているサービスの port（8801〜8804）とは別の port にする）。
 set -euo pipefail
 
@@ -16,7 +16,7 @@ if [ $# -ne 1 ]; then
   echo "$usage" >&2
   exit 2
 fi
-name=${SMOKE_NAME:-smoke-hexascope}
+name=${SMOKE_NAME:-smoke-heptascope}
 port=${SMOKE_PORT:-18814}
 url=http://127.0.0.1:$port
 tmp=${RUNNER_TEMP:-/tmp}
@@ -62,16 +62,16 @@ for _ in $(seq 1 40); do
   kill -0 "$stub_pid" 2>/dev/null || ng "偽のデータソースが起きなかった: $(cat "$tmp/frame-stub.log")"
   sleep 0.25
 done
-# データソースは、設定で渡す（hexascope は、設定が無ければ起きない）。host.docker.internal は、container から見た host。
+# データソースは、設定で渡す（heptascope は、設定が無ければ起きない）。host.docker.internal は、container から見た host。
 docker run -d --name "$name" --add-host host.docker.internal:host-gateway -p "127.0.0.1:$port:8080" \
-  -e "HEXASCOPE_SOURCES=$source_name=http://host.docker.internal:$source_port$source_path" \
+  -e "HEPTASCOPE_SOURCES=$source_name=http://host.docker.internal:$source_port$source_path" \
   "$image"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok" and (.version | length > 0) and (.now | length > 0)' "$tmp/healthz.json" >/dev/null
 # 埋め込んだ画面が、build した物か（画面を作らずに build すると、代わりの物が埋め込まれ、ここが placeholder になる。その image は通さない）。
 jq -e '.web == "built"' "$tmp/healthz.json" >/dev/null || ng "/healthz の web が built でない（画面が埋め込まれていない image）: $(cat "$tmp/healthz.json")"
 
-# アクセス制御: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（hexascope は書くパスを持たない）。
+# アクセス制御: 外の Host は 403・Origin の付いた書く要求は 403・Origin の無い書く要求は 405（heptascope は書くパスを持たない）。
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 test "$(code -H 'Host: evil.example' "$url/healthz")" = 403
 test "$(code -X POST -H 'Origin: https://evil.example' --data '{}' "$url/")" = 403
@@ -98,37 +98,37 @@ grep -qF '<script type="module" src="boot.js"></script>' "$tmp/index.html" || ng
 test "$(code "$url/no/such")" = 404
 
 # 画面の wasm: 型が application/wasm で、頭の 4 byte が wasm の印（\0asm）で、1 MB より大きい（代わりの物は 100 byte ほど）。
-curl -fsS -D "$tmp/wasm-head.txt" -o "$tmp/hexascope_bg.wasm" "$url/hexascope_bg.wasm"
+curl -fsS -D "$tmp/wasm-head.txt" -o "$tmp/heptascope_bg.wasm" "$url/heptascope_bg.wasm"
 tr -d '\r' <"$tmp/wasm-head.txt" | grep -qix 'content-type: application/wasm'
 tr -d '\r' <"$tmp/wasm-head.txt" | grep -qix 'x-content-type-options: nosniff'
-magic=$(head -c 4 "$tmp/hexascope_bg.wasm" | od -An -tx1 | tr -d ' \n')
-test "$magic" = 0061736d || ng "/hexascope_bg.wasm の頭が wasm の印でない（${magic}）"
-size=$(wc -c <"$tmp/hexascope_bg.wasm" | tr -d ' ')
-test "$size" -gt 1048576 || ng "/hexascope_bg.wasm が小さい（${size} byte。1 MB より大きいはず）"
+magic=$(head -c 4 "$tmp/heptascope_bg.wasm" | od -An -tx1 | tr -d ' \n')
+test "$magic" = 0061736d || ng "/heptascope_bg.wasm の頭が wasm の印でない（${magic}）"
+size=$(wc -c <"$tmp/heptascope_bg.wasm" | tr -d ' ')
+test "$size" -gt 1048576 || ng "/heptascope_bg.wasm が小さい（${size} byte。1 MB より大きいはず）"
 # wasm を読む JavaScript: JavaScript の型で、代わりの物の字が無い。
-curl -fsS -D "$tmp/js-head.txt" -o "$tmp/hexascope.js" "$url/hexascope.js"
+curl -fsS -D "$tmp/js-head.txt" -o "$tmp/heptascope.js" "$url/heptascope.js"
 tr -d '\r' <"$tmp/js-head.txt" | grep -qi '^content-type: text/javascript'
-if grep -qF 'ci/build-web.sh' "$tmp/hexascope.js"; then
-  ng "/hexascope.js が代わりの物"
+if grep -qF 'ci/build-web.sh' "$tmp/heptascope.js"; then
+  ng "/heptascope.js が代わりの物"
 fi
 
 # 画面と一緒に配る物の許しの文（/licenses/<名>）: 画面の crate の一覧は text で、Rust の std の HTML は、画面より狭い CSP で返る。
 # 決めた名のほか（server だけの一覧・musl の文・path の形）は 404。
 licenses_csp="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-curl -fsS -D "$tmp/lic-head.txt" -o "$tmp/web.third-party.txt" "$url/licenses/hexascope-web.third-party.txt"
-tr -d '\r' <"$tmp/lic-head.txt" | grep -qix 'content-type: text/plain; charset=utf-8' || ng "/licenses/hexascope-web.third-party.txt の型が text/plain でない"
-test "$(head -n 1 "$tmp/web.third-party.txt")" = "Third-party licenses" || ng "/licenses/hexascope-web.third-party.txt の頭の行が違う"
-grep -q '^  - egui' "$tmp/web.third-party.txt" || ng "/licenses/hexascope-web.third-party.txt に画面の crate（egui）が無い"
+curl -fsS -D "$tmp/lic-head.txt" -o "$tmp/web.third-party.txt" "$url/licenses/heptascope-web.third-party.txt"
+tr -d '\r' <"$tmp/lic-head.txt" | grep -qix 'content-type: text/plain; charset=utf-8' || ng "/licenses/heptascope-web.third-party.txt の型が text/plain でない"
+test "$(head -n 1 "$tmp/web.third-party.txt")" = "Third-party licenses" || ng "/licenses/heptascope-web.third-party.txt の頭の行が違う"
+grep -q '^  - egui' "$tmp/web.third-party.txt" || ng "/licenses/heptascope-web.third-party.txt に画面の crate（egui）が無い"
 curl -fsS -D "$tmp/std-head.txt" -o /dev/null "$url/licenses/rust-std-COPYRIGHT.html"
 tr -d '\r' <"$tmp/std-head.txt" | grep -qi '^content-type: text/html' || ng "/licenses/rust-std-COPYRIGHT.html の型が text/html でない"
 tr -d '\r' <"$tmp/std-head.txt" | grep -qixF "content-security-policy: $licenses_csp" || ng "/licenses/rust-std-COPYRIGHT.html の CSP が違う"
-for lic in hexascope-server.third-party.txt musl-COPYRIGHT ..%2Fhexascope-server; do
+for lic in heptascope-server.third-party.txt musl-COPYRIGHT ..%2Fheptascope-server; do
   test "$(code "$url/licenses/$lic")" = 404 || ng "/licenses/$lic が 404 でない"
 done
 
 # 前の版が画面に設定を渡した口（/api/config）は無い。
 test "$(code "$url/api/config")" = 404 || ng "/api/config が 404 でない"
-grep -qF 'href="licenses/hexascope-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
+grep -qF 'href="licenses/heptascope-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
 
 # データソースの一覧（/api/sources）: 設定に書いた名が 1 つで、それが既定。
 curl -fsS -o "$tmp/sources.json" "$url/api/sources"
@@ -144,7 +144,7 @@ status=$(curl -s -D "$tmp/frame-head.txt" -o "$tmp/frame.json" -w '%{http_code}'
 test "$status" = 200 || ng "/api/frame が $status を返した（データソースに届いていない）: $(cat "$tmp/frame.json")"
 tr -d '\r' <"$tmp/frame-head.txt" | grep -qix 'content-type: application/json'
 tr -d '\r' <"$tmp/frame-head.txt" | grep -qix 'cache-control: no-store'
-jq -e '.protocol == "hexascope/1" and .truncated == false and (.asOf | length > 0) and (.values | type == "array") and (.fields | length > 0)' "$tmp/frame.json" >/dev/null
+jq -e '.protocol == "heptascope/1" and .truncated == false and (.asOf | length > 0) and (.values | type == "array") and (.fields | length > 0)' "$tmp/frame.json" >/dev/null
 # 名を書いた問いも、同じデータソースへ届く。一覧に無い名は 404（データソースには聞かない）。
 test "$(code "$frame&source=$source_name")" = 200
 test "$(code "$frame&source=nope")" = 404
@@ -161,11 +161,11 @@ jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
 # 起きた時の行に、版・待ち受ける所・データソースの名・既定の名が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
-grep -q "hexascope .* listen=0.0.0.0:8080 sources=$source_name default=$source_name" "$logs"
+grep -q "heptascope .* listen=0.0.0.0:8080 sources=$source_name default=$source_name" "$logs"
 grep -q 'signal SIGTERM' "$logs"
 rm -f "$logs"
 
-# データソースを止めても、hexascope は生きていると答え、入口は出る。データソースを読むパスは 502（restJson1 の形の BadGateway）。
+# データソースを止めても、heptascope は生きていると答え、入口は出る。データソースを読むパスは 502（restJson1 の形の BadGateway）。
 stop_stub
 curl -fsS "$url/healthz" >/dev/null
 curl -fsS -o /dev/null "$url/"

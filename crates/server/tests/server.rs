@@ -1,4 +1,4 @@
-//! 受け入れの試験: 本物の binary（hexascope-server）を空いた port で起こし、生の HTTP/1.1 で叩く。
+//! 受け入れの試験: 本物の binary（heptascope-server）を空いた port で起こし、生の HTTP/1.1 で叩く。
 //! データソースを読むパス（`/api/frame`）の中身は、偽のデータソースを process の中に立てる道筋の試験（`frame.rs`・`sources.rs`・
 //! `source_pages.rs`）で見る。ここで見るのは、起きる・起きないと、起きた時の行と、記録の行。
 // 試験の道具は同期で書く（async の中ではないので、糸を塞いでも困らない）。
@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 
 /// 起こす binary。
 fn binary() -> &'static str {
-    env!("CARGO_BIN_EXE_hexascope-server")
+    env!("CARGO_BIN_EXE_heptascope-server")
 }
 
-/// 設定の環境変数を付けた命令（外の `HEXASCOPE_…` は渡さない）。
+/// 設定の環境変数を付けた命令（外の `HEPTASCOPE_…` と、前の名の `HEXASCOPE_…` は渡さない）。
 fn command(env: &[(&str, &str)]) -> Command {
     let mut command = Command::new(binary());
     for (name, _) in std::env::vars() {
-        if name.starts_with("HEXASCOPE_") {
+        if name.starts_with("HEPTASCOPE_") || name.starts_with("HEXASCOPE_") {
             command.env_remove(name);
         }
     }
@@ -29,13 +29,13 @@ fn command(env: &[(&str, &str)]) -> Command {
 }
 
 /// データソースの一覧の、試験の値。`env` にデータソースの一覧が無い試験は `/api/frame` を呼ばないので、書くだけで、つながない。
-const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "spare=http://127.0.0.1:9");
+const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "spare=http://127.0.0.1:9");
 
-/// 起こした hexascope-server。落とす時に止める。
+/// 起こした heptascope-server。落とす時に止める。
 struct Server {
     child: Child,
     port: u16,
-    /// 起きた時の 1 行（`hexascope <版> listen=…`）。
+    /// 起きた時の 1 行（`heptascope <版> listen=…`）。
     line: String,
     /// その後に stdout に出た行。
     lines: Arc<Mutex<Vec<String>>>,
@@ -57,14 +57,14 @@ impl Server {
     /// 待ち受ける所とデータソースの一覧（`env` に無ければ [`SOURCES`]）に、`env` を足して起こす。
     fn start_with(env: &[(&str, &str)]) -> Self {
         let mut env = env.to_vec();
-        env.push(("HEXASCOPE_LISTEN", "127.0.0.1:0"));
+        env.push(("HEPTASCOPE_LISTEN", "127.0.0.1:0"));
         if !env.iter().any(|(name, _)| *name == SOURCES.0) {
             env.push(SOURCES);
         }
         let mut child = command(&env)
             .stdout(Stdio::piped())
             .spawn()
-            .expect("hexascope-server を起こす");
+            .expect("heptascope-server を起こす");
         let mut lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
         let line = lines
             .next()
@@ -159,7 +159,7 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
     assert!(
         server
             .line
-            .contains(&format!("hexascope {} listen=", env!("CARGO_PKG_VERSION"))),
+            .contains(&format!("heptascope {} listen=", env!("CARGO_PKG_VERSION"))),
         "{}",
         server.line
     );
@@ -169,7 +169,7 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
         server.line
     );
     // 記録の頭（時刻と水準）の後は、決まった欄だけ（前の版の castlist=・agent_docs= などは無い）。
-    let (_, told) = server.line.split_once("hexascope ").expect("版の欄");
+    let (_, told) = server.line.split_once("heptascope ").expect("版の欄");
     let names: Vec<&str> = told
         .split_whitespace()
         .skip(1)
@@ -265,7 +265,7 @@ fn refuses(env: &[(&str, &str)]) -> (Option<i32>, String) {
     let mut child = command(env)
         .stdout(Stdio::piped())
         .spawn()
-        .expect("hexascope-server を起こす");
+        .expect("heptascope-server を起こす");
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child.try_wait().expect("try_wait") {
@@ -291,10 +291,10 @@ fn refuses(env: &[(&str, &str)]) -> (Option<i32>, String) {
 #[test]
 fn 待ち受ける所が読めない値なら_訳を出して起きない() {
     for listen in ["なんでも", "127.0.0.1", "127.0.0.1:99999"] {
-        let (code, out) = refuses(&[("HEXASCOPE_LISTEN", listen), SOURCES]);
+        let (code, out) = refuses(&[("HEPTASCOPE_LISTEN", listen), SOURCES]);
         assert_eq!(code, Some(1), "{listen}");
         assert!(out.contains("ERROR"), "{listen}: {out}");
-        assert!(out.contains("HEXASCOPE_LISTEN"), "{listen}: {out}");
+        assert!(out.contains("HEPTASCOPE_LISTEN"), "{listen}: {out}");
         assert!(out.contains(listen), "{listen}: {out}");
         assert!(!out.contains(" listen="), "{out}");
     }
@@ -303,15 +303,10 @@ fn 待ち受ける所が読めない値なら_訳を出して起きない() {
 #[test]
 fn データソースが_1_つも無ければ_訳を出して起きない() {
     for env in [
-        &[("HEXASCOPE_LISTEN", "127.0.0.1:0")][..],
+        &[("HEPTASCOPE_LISTEN", "127.0.0.1:0")][..],
         &[
-            ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
-            ("HEXASCOPE_SOURCES", ""),
-        ][..],
-        // 前の版の聞く先だけを書いた起こし方（データソースの一覧が無い）。
-        &[
-            ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
-            ("HEXASCOPE_CASTLIST_URL", "http://127.0.0.1:9"),
+            ("HEPTASCOPE_LISTEN", "127.0.0.1:0"),
+            ("HEPTASCOPE_SOURCES", ""),
         ][..],
     ] {
         let (code, out) = refuses(env);
@@ -319,7 +314,7 @@ fn データソースが_1_つも無ければ_訳を出して起きない() {
         assert!(out.contains("ERROR"), "{out}");
         assert!(
             out.contains(
-                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
+                "HEPTASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEPTASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
             ),
             "{out}"
         );
@@ -330,85 +325,67 @@ fn データソースが_1_つも無ければ_訳を出して起きない() {
 #[test]
 fn 既定のデータソースが一覧に無い名なら_訳を出して起きない() {
     let (code, out) = refuses(&[
-        ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
+        ("HEPTASCOPE_LISTEN", "127.0.0.1:0"),
         SOURCES,
-        ("HEXASCOPE_DEFAULT_SOURCE", "nope"),
+        ("HEPTASCOPE_DEFAULT_SOURCE", "nope"),
     ]);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("ERROR"), "{out}");
     assert!(
-        out.contains("HEXASCOPE_DEFAULT_SOURCE の名 nope は、HEXASCOPE_SOURCES に無い"),
+        out.contains("HEPTASCOPE_DEFAULT_SOURCE の名 nope は、HEPTASCOPE_SOURCES に無い"),
         "{out}"
     );
     assert!(!out.contains(" listen="), "{out}");
 }
 
 #[test]
-fn 前の版の設定は_読めない値でも読まずに起き_読まないことを_stderr_に_1_行ずつ知らせる() {
-    let run = |env: &[(&str, &str)]| {
-        let mut child = command(env)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("hexascope-server を起こす");
-        let mut out = String::new();
-        BufReader::new(child.stdout.take().expect("stdout"))
-            .read_line(&mut out)
-            .expect("stdout を読む");
-        let _ = child.kill();
-        let _ = child.wait();
-        let mut err = String::new();
-        child
-            .stderr
-            .take()
-            .expect("stderr")
-            .read_to_string(&mut err)
-            .expect("stderr を読む");
-        (out, err)
-    };
-    let base = [
-        ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
-        ("HEXASCOPE_SOURCES", "ci-runs=http://127.0.0.1:9/frames/ci"),
-    ];
-    // 前の版では起きなかった値（形の違う聞く先・用語集の URL・JSON でない link・解説の URL）を書いても、起きる。
-    let sources = "0.32.0 から。データソースは HEXASCOPE_SOURCES に書く";
-    let old = [
-        ("HEXASCOPE_CASTLIST_URL", "なんでも", sources),
-        ("HEXASCOPE_CASTLIST_GLOSSARY_URL", "ftp://x", sources),
-        ("HEXASCOPE_CASTLIST_LINKS", "{", sources),
+fn 前の名の設定が_1_つでも残っていれば_今の名を出して起きず_値は出さない() {
+    let now = [("HEPTASCOPE_LISTEN", "127.0.0.1:0"), SOURCES];
+    for (name, value, want) in [
         (
-            "HEXASCOPE_AGENT_DOCS_URL",
-            "http://x/",
-            "0.34.0 から。値の解説は、データソースが列の valueNotes に書いた物を出す",
+            "HEXASCOPE_SOURCES",
+            "old=http://old.box:9/frames",
+            "HEXASCOPE_SOURCES は HEPTASCOPE_SOURCES と書く",
         ),
-    ];
-    let env = old.map(|(name, value, _)| (name, value));
-    let (out, err) = run(&[&base[..], &env[..]].concat());
-    // 起きた時の行は、書かなかった時と同じ欄（前の名の値は、どこにも出さない）。
+        (
+            "HEXASCOPE_DEFAULT_SOURCE",
+            "old-name",
+            "HEXASCOPE_DEFAULT_SOURCE は HEPTASCOPE_DEFAULT_SOURCE と書く",
+        ),
+        // 0.34 でもう読まなかった設定。
+        (
+            "HEXASCOPE_CASTLIST_URL",
+            "http://old.box:9",
+            "HEXASCOPE_CASTLIST_URL は消す",
+        ),
+    ] {
+        // 今の名の設定がそろっていても、起きない。
+        let (code, out) = refuses(&[&now[..], &[(name, value)]].concat());
+        assert_eq!(code, Some(1), "{name}: {out}");
+        assert!(out.contains("ERROR"), "{name}: {out}");
+        assert!(out.contains("前の名の設定が残っている"), "{name}: {out}");
+        assert!(out.contains(want), "{name}: {out}");
+        assert!(!out.contains(value), "{name}: {out}");
+        assert!(!out.contains(" listen="), "{name}: {out}");
+    }
+    // 前の名だけで起こした時も、「HEPTASCOPE_SOURCES が無い」ではなく、前の名を訳に出す。
+    let (code, out) = refuses(&[
+        ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
+        ("HEXASCOPE_SOURCES", "old=http://old.box:9/frames"),
+    ]);
+    assert_eq!(code, Some(1), "{out}");
     assert!(
-        out.trim_end().ends_with(" sources=ci-runs default=ci-runs"),
+        out.contains(
+            "HEXASCOPE_LISTEN は HEPTASCOPE_LISTEN と書く、HEXASCOPE_SOURCES は HEPTASCOPE_SOURCES と書く"
+        ),
         "{out}"
     );
-    for (name, value, why) in old {
-        assert_eq!(
-            err.lines()
-                .filter(|line| *line == format!("{name} は読まない（{why}）"))
-                .count(),
-            1,
-            "{name}: {err}"
-        );
-        assert!(!out.contains(value), "{name}: {out}");
-    }
-    // 書かなければ、知らせない。
-    let (out, err) = run(&base);
-    assert!(out.contains(" listen=127.0.0.1:"), "{out}");
-    assert!(!err.contains("読まない"), "{err}");
 }
 
 #[test]
 fn データソースを書けば_起きた時の行に_書いた順の名と既定の名が出て_聞く先は出さない() {
     let server = Server::start_with(&[(
-        "HEXASCOPE_SOURCES",
+        "HEPTASCOPE_SOURCES",
         "ci-runs=http://127.0.0.1:9/frames/ci,b2=http://localhost:9",
     )]);
     assert!(
@@ -420,11 +397,11 @@ fn データソースを書けば_起きた時の行に_書いた順の名と既
     // 送る Host を替えたデータソースだけ、名に host を添える（聞く先は出さない）。
     let hosts = Server::start_with(&[
         (
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             "ci-runs=http://ci-frames.box:9/frames/ci,b2=http://localhost:9",
         ),
-        ("HEXASCOPE_SOURCE_HOSTS", "ci-runs=127.0.0.1"),
-        ("HEXASCOPE_DEFAULT_SOURCE", "b2"),
+        ("HEPTASCOPE_SOURCE_HOSTS", "ci-runs=127.0.0.1"),
+        ("HEPTASCOPE_DEFAULT_SOURCE", "b2"),
     ]);
     assert!(
         hosts
@@ -455,24 +432,24 @@ fn データソースの一覧が読めない値なら_訳を出して起きな�
     for (value, want) in [
         (
             "ci",
-            "HEXASCOPE_SOURCES は 名=http://<host>:<port>/<path> を , で並べた形（ci）",
+            "HEPTASCOPE_SOURCES は 名=http://<host>:<port>/<path> を , で並べた形（ci）",
         ),
         (
             "CI=http://127.0.0.1:9",
-            "HEXASCOPE_SOURCES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（CI）",
+            "HEPTASCOPE_SOURCES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（CI）",
         ),
         (
             "a=http://127.0.0.1:9,a=http://127.0.0.1:10",
-            "HEXASCOPE_SOURCES の名 a が 2 度ある",
+            "HEPTASCOPE_SOURCES の名 a が 2 度ある",
         ),
         (
             "ci=https://127.0.0.1:9/x",
-            "HEXASCOPE_SOURCES の ci は http://<host>:<port>/<path> の形で、path は無くてよく、英数字と / - _ . ~ だけで、. と .. と空の段（//）が無い（https://127.0.0.1:9/x）",
+            "HEPTASCOPE_SOURCES の ci は http://<host>:<port>/<path> の形で、path は無くてよく、英数字と / - _ . ~ だけで、. と .. と空の段（//）が無い（https://127.0.0.1:9/x）",
         ),
     ] {
         let (code, out) = refuses(&[
-            ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
-            ("HEXASCOPE_SOURCES", value),
+            ("HEPTASCOPE_LISTEN", "127.0.0.1:0"),
+            ("HEPTASCOPE_SOURCES", value),
         ]);
         assert_eq!(code, Some(1), "{value}: {out}");
         assert!(out.contains("ERROR"), "{value}: {out}");
@@ -486,28 +463,5 @@ fn 引数を付けると_使い方を出して_2_で終わる() {
     let output = command(&[]).arg("serve").output().expect("起こす");
     assert_eq!(output.status.code(), Some(2));
     let err = String::from_utf8_lossy(&output.stderr);
-    assert!(err.contains("使い方: hexascope-server"), "{err}");
-}
-
-#[test]
-fn 前の版の_four_keys_と_callboard_の設定は_読まずに起きる() {
-    // 前の版が読んだ名は、読めない値を書いても読まない（前の起こし方の行のままでも起きる）。起きた時の行にも出さない。
-    let mut child = command(&[
-        ("HEXASCOPE_LISTEN", "127.0.0.1:0"),
-        SOURCES,
-        ("HEXASCOPE_FOUR_KEYS_URL", "https://127.0.0.1:8807"),
-        ("HEXASCOPE_CALLBOARD_LINK_URL", "http://Callboard.box:8803"),
-    ])
-    .stdout(Stdio::piped())
-    .spawn()
-    .expect("hexascope-server を起こす");
-    let mut out = String::new();
-    BufReader::new(child.stdout.take().expect("stdout"))
-        .read_line(&mut out)
-        .expect("stdout を読む");
-    let _ = child.kill();
-    let _ = child.wait();
-    assert!(out.contains(" listen=127.0.0.1:"), "{out}");
-    assert!(!out.contains("four_keys="), "{out}");
-    assert!(!out.contains("callboard_link="), "{out}");
+    assert!(err.contains("使い方: heptascope-server"), "{err}");
 }

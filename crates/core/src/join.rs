@@ -1,6 +1,6 @@
 //! 名を付けた結び（[`Joined`]。`docs/src/protocol.md` の「表と結び」）で、いくつかの表（[`Frame`]）を結ぶ純な計算。
 //!
-//! hexascope はデータを持たないので、結ぶのは、読んだ frame の上の計算だけ（結んだ物も覚えない）。順は定めのとおり:
+//! heptascope はデータを持たないので、結ぶのは、読んだ frame の上の計算だけ（結んだ物も覚えない）。順は定めのとおり:
 //! 1. 期間の絞り（`within`。その表の列の値が、その表の frame の窓 `[from, to)` に入る行だけ。`null` の行も外す）。
 //! 2. 表ごとに、`on` の `entity` の列の値（鍵）で束ねる（列ごとの `agg`。`latest` は表の時刻の列の遅い行、`median` は
 //!    2 行以上で無い。表の `key` の列と `bucket` は使わない。鍵の無い行は束ねない）。
@@ -576,7 +576,7 @@ mod tests {
     fn table(table: &str, fields: Value, values: Value, hints: Value) -> Frame {
         Frame::parse(
             &json!({
-                "protocol": "hexascope/1",
+                "protocol": "heptascope/1",
                 "source": {"name": "test"},
                 "table": table,
                 "from": "2026-12-01T00:00:00Z",

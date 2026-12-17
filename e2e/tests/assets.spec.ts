@@ -1,16 +1,16 @@
 // 配る物（画面の file と /api/frame）の答えを、ブラウザの外から見る: 型・CSP・gzip。
 import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { SAMPLE, HEXASCOPE, raw } from './helpers';
+import { SAMPLE, HEPTASCOPE, raw } from './helpers';
 
 test('wasm は application/wasm で配り、入口の答えの CSP は wasm だけを許す', async () => {
-  const wasm = await raw(`${HEXASCOPE}/hexascope_bg.wasm`);
+  const wasm = await raw(`${HEPTASCOPE}/heptascope_bg.wasm`);
   expect(wasm.status).toBe(200);
   expect(wasm.headers['content-type']).toBe('application/wasm');
   // wasm の頭（`\0asm`）。
   expect(wasm.body.subarray(0, 4)).toEqual(Buffer.from([0x00, 0x61, 0x73, 0x6d]));
 
-  const index = await raw(`${HEXASCOPE}/`);
+  const index = await raw(`${HEPTASCOPE}/`);
   expect(index.status).toBe(200);
   expect(index.headers['content-type']).toBe('text/html; charset=utf-8');
   const csp = String(index.headers['content-security-policy']);
@@ -24,10 +24,10 @@ test('wasm は application/wasm で配り、入口の答えの CSP は wasm だ�
 });
 
 test('画面の file と /api/frame は、gzip を受ける問いに gzip で返す', async () => {
-  for (const path of ['/', '/app.css', '/boot.js', '/hexascope.js', '/hexascope_bg.wasm']) {
-    const plain = await raw(`${HEXASCOPE}${path}`);
+  for (const path of ['/', '/app.css', '/boot.js', '/heptascope.js', '/heptascope_bg.wasm']) {
+    const plain = await raw(`${HEPTASCOPE}${path}`);
     expect(plain.headers['content-encoding'], path).toBeUndefined();
-    const zipped = await raw(`${HEXASCOPE}${path}`, { 'accept-encoding': 'gzip' });
+    const zipped = await raw(`${HEPTASCOPE}${path}`, { 'accept-encoding': 'gzip' });
     expect(zipped.status, path).toBe(200);
     expect(zipped.headers['content-encoding'], path).toBe('gzip');
     expect(zipped.headers['content-type'], path).toBe(plain.headers['content-type']);
@@ -37,12 +37,12 @@ test('画面の file と /api/frame は、gzip を受ける問いに gzip で返
 
   const to = new Date();
   const from = new Date(to.getTime() - 31 * 24 * 3_600_000);
-  const got = await raw(`${HEXASCOPE}/api/frame?from=${from.toISOString()}&to=${to.toISOString()}`, { 'accept-encoding': 'gzip' });
+  const got = await raw(`${HEPTASCOPE}/api/frame?from=${from.toISOString()}&to=${to.toISOString()}`, { 'accept-encoding': 'gzip' });
   expect(got.status).toBe(200);
   expect(got.headers['content-encoding']).toBe('gzip');
   expect(got.headers['content-type']).toBe('application/json');
   const frame = JSON.parse(gunzipSync(got.body).toString());
-  expect(frame.protocol).toBe('hexascope/1');
+  expect(frame.protocol).toBe('heptascope/1');
   expect(frame.table).toBe('usage');
   expect(frame.truncated).toBe(false);
   // 列ごとの値（列の名で引く）。

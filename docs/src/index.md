@@ -1,24 +1,26 @@
-# hexascope
+# heptascope
 
 表の形のデータを、見る人が選んだ項目（軸・色・大きさ・形）に当てて、散布図と回せる 3D の空間で見比べる道具。データは持たない。データソース（決まった形の JSON を返す、あなたのサーバー）から、見ている間だけ受け取る。項目の名・説明・値の解説も、データソースが渡した物をそのまま出すので、どのデータでも同じように使える。
 
+heptascope の hepta は 7。3D の空間で 1 つの点に同時に乗る 7 つ（X・Y・Z・色・大きさ・形・時刻）から名付けた。名付けた時（2026 年 12 月）の数で、後で乗る物が増えても減っても、名は変えない。0.34.0 までの名は hexascope。
+
 > [!IMPORTANT]
-> **hexascope はデータを持たない**（表示と分析に特化する）。
+> **heptascope はデータを持たない**（表示と分析に特化する）。
 >
-> - hexascope が持つのは、画面の言葉（`crates/app/locales/*.ftl`）・計算の仕方・URL の設定だけ。
+> - heptascope が持つのは、画面の言葉（`crates/app/locales/*.ftl`）・計算の仕方・URL の設定だけ。
 > - 値とその意味（行・項目の名と説明・値の解説など）は、持ち主（データソース）から、表示中だけ受け取って出す。控えも cache も写しも手元には残さない。
-> - 新しい項目や解説を足す時も、この決まりを守る。持ち主の側に置き、hexascope は読む。
+> - 新しい項目や解説を足す時も、この決まりを守る。持ち主の側に置き、heptascope は読む。
 
 ## 仕組み
 
 ```text
-ブラウザ（画面） ──GET /api/frame──▶ hexascope のサーバー ──GET <データソースのパス>──▶ データソース
+ブラウザ（画面） ──GET /api/frame──▶ heptascope のサーバー ──GET <データソースのパス>──▶ データソース
 ```
 
-- 画面は Rust と WebAssembly で作り、hexascope のサーバーが配る。
+- 画面は Rust と WebAssembly で作り、heptascope のサーバーが配る。
 - データは、設定に書いたデータソースから読む。データソースは、受け渡しの frame を返す口（作り方は [データソースを作る](sources.md)。実際の例は [例: castlist の使用量を見る](example-castlist.md)）。
-- hexascope が初めから持つデータソースは無い。設定に 1 つは書く（[動かす](run.md) の「設定」）。
-- hexascope は data を持たない（DB も volume も無い）。止めても、起こし直しても、失う物は無い。
+- heptascope が初めから持つデータソースは無い。設定に 1 つは書く（[動かす](run.md) の「設定」）。
+- heptascope は data を持たない（DB も volume も無い）。止めても、起こし直しても、失う物は無い。
 
 ## 画面でできること
 
@@ -48,20 +50,20 @@
 
 ## セキュリティ
 
-hexascope は、入口に次のアクセス制御を持つ。
+heptascope は、入口に次のアクセス制御を持つ。
 
 ### 受ける要求
 
 - `Host` が `127.0.0.1`・`localhost`（port は問わない）でない要求は 403。外の site が名前を付け替えて届ける要求を断る物。
-- hexascope は書くパスを持たない。`GET`・`HEAD` のほかの要求は、`Origin` が付いていれば 403（browser で開いたほかのページからの書き込みを断る物）、付いていなくても 405。
+- heptascope は書くパスを持たない。`GET`・`HEAD` のほかの要求は、`Origin` が付いていれば 403（browser で開いたほかのページからの書き込みを断る物）、付いていなくても 405。
 - 1 つの問い合わせは 5 秒まで（`/api/frame` だけは 20 秒まで。過ぎれば 503）。本文は 2 MiB まで（超えれば 413）。
 
 ### 答えに付ける header
 
 - 画面（HTML）の応答には Content-Security-Policy を付ける。
-  - hexascope 自身が配る script と style だけを許す。inline の script と style も断る（入口の HTML は、配る file を指すだけ）。
+  - heptascope 自身が配る script と style だけを許す。inline の script と style も断る（入口の HTML は、配る file を指すだけ）。
   - `script-src` には `'wasm-unsafe-eval'` を足してある。画面を WebAssembly で配るためで、wasm を組んで動かすことだけを許し、JavaScript の `eval` は許さない。
-  - `connect-src` は `'self'` だけ。画面が読むのは hexascope 自身だけで、外の site は読まない。
+  - `connect-src` は `'self'` だけ。画面が読むのは heptascope 自身だけで、外の site は読まない。
   - 許しの文の `/licenses/rust-std-COPYRIGHT.html`（外から来た HTML）だけは、より狭い `default-src 'none'` を付ける（何も読ませない）。
 - どの答えにも、型の推し量りを止める header（`X-Content-Type-Options: nosniff`）と、referrer を送らせない header（`Referrer-Policy: no-referrer`）を付ける。
 
@@ -72,4 +74,4 @@ hexascope は、入口に次のアクセス制御を持つ。
 
 ### 動かす所
 
-- 動かす時は、host（hexascope を動かす環境）の `127.0.0.1` だけに出す（[動かす](run.md)）。
+- 動かす時は、host（heptascope を動かす環境）の `127.0.0.1` だけに出す（[動かす](run.md)）。

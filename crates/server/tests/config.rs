@@ -1,33 +1,22 @@
-//! 前の版にあって、今は無いパスと設定。
+//! 前の版にあって、今は無いパスと、設定で替わらない CSP。
 //! - 画面に渡す設定のパス `/api/config`（0.33 まで。値の解説はデータソースが数に添える）と `/api/four-keys` は、無いパス（404）。
-//! - 前の版が読んだ設定を書いて起こしても、画面の CSP は替わらない（画面が読むのは hexascope 自身だけ）。
+//! - データソースを書いて起こしても、画面の CSP は替わらない（画面が読むのは heptascope 自身だけ）。
+//!
+//! 前の名の設定（`HEXASCOPE_…`）で起きないことは、`tests/server.rs` が見る。
 mod common;
 
 use axum::Router;
 use axum::http::{StatusCode, header};
 use common::{get, send};
-use hexascope::config::Settings;
+use heptascope::config::Settings;
 
-/// データソース 1 つと、前の版が読み、今は読まない設定。
-const OLD: [(&str, &str); 4] = [
-    ("HEXASCOPE_SOURCES", "spare=http://127.0.0.1:9"),
-    ("HEXASCOPE_FOUR_KEYS_URL", "http://127.0.0.1:1"),
-    ("HEXASCOPE_CALLBOARD_LINK_URL", "http://callboard.box:8080"),
-    (
-        "HEXASCOPE_AGENT_DOCS_URL",
-        "https://docs.example/notes.json",
-    ),
-];
-
-/// 環境変数の代わりの [`OLD`] から設定を読み、Router を組む。
+/// データソースを 1 つ書いた設定で、Router を組む。
 fn app() -> Router {
     let settings = Settings::read(|name| {
-        OLD.iter()
-            .find(|(n, _)| *n == name)
-            .map(|(_, v)| (*v).to_owned())
+        (name == "HEPTASCOPE_SOURCES").then(|| "spare=http://127.0.0.1:9".to_owned())
     })
     .unwrap();
-    hexascope::app(&settings)
+    heptascope::app(&settings)
 }
 
 #[tokio::test]
@@ -42,7 +31,7 @@ async fn 前の版の設定の道と_four_keys_の道は_無い() {
 }
 
 #[tokio::test]
-async fn 入口の_csp_は_前の版の設定があっても_外の_site_を許さない() {
+async fn 入口の_csp_は_データソースを書いても_外の_site_を許さない() {
     let (_, headers, _) = send(&app(), get("/")).await;
     assert_eq!(
         headers.get(header::CONTENT_SECURITY_POLICY).unwrap(),

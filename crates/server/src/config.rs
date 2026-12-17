@@ -2,36 +2,73 @@
 //!
 //! | 名 | 中身 | 既定 |
 //! |---|---|---|
-//! | `HEXASCOPE_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
-//! | `HEXASCOPE_SOURCES` | データソース（frame をそのまま返す物）の一覧。`名=http://<host>:<port>/<path>` を `,` で並べる | 無い（要る。1 つは書く） |
-//! | `HEXASCOPE_DEFAULT_SOURCE` | 既定のデータソース（`source` の無い問いが読む物）の名（`HEXASCOPE_SOURCES` に在る物） | `HEXASCOPE_SOURCES` の初めの名 |
-//! | `HEXASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEXASCOPE_SOURCES` に在る物） | 無い（どのデータソースにも、聞く先の `<host>:<port>` のまま送る） |
-//! | `HEXASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（今の名は `HEXASCOPE_SOURCES` に在る物）。画面は、URL の前の名を今の名と読む | 無い（別名は無い） |
+//! | `HEPTASCOPE_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
+//! | `HEPTASCOPE_SOURCES` | データソース（frame をそのまま返す物）の一覧。`名=http://<host>:<port>/<path>` を `,` で並べる | 無い（要る。1 つは書く） |
+//! | `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソース（`source` の無い問いが読む物）の名（`HEPTASCOPE_SOURCES` に在る物） | `HEPTASCOPE_SOURCES` の初めの名 |
+//! | `HEPTASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEPTASCOPE_SOURCES` に在る物） | 無い（どのデータソースにも、聞く先の `<host>:<port>` のまま送る） |
+//! | `HEPTASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（今の名は `HEPTASCOPE_SOURCES` に在る物）。画面は、URL の前の名を今の名と読む | 無い（別名は無い） |
 //!
-//! ここに無い名（前の版が読んだ名も。`main.rs` の `UNREAD`）は読まない（書いてあっても、読めない値でも起きる）。
+//! ここに無い名は読まない。ただし、前の名（`HEXASCOPE_` で始まる物）が 1 つでも在れば、起きない（[`refuse_former`]。
+//! 読まずに起きると、書いたはずの設定が黙って効かなくなるため）。
 //!
 //! データソースの聞く先は、server だけが読む先（画面は読まず、CSP にも書かない）。`http://<host>:<port>` に、
 //! パス（英数字と `/`・`-`・`_`・`.`・`~`。段に `.`・`..`・空（`//`）は置かない）を付けてよい形だけを受ける。
-//! 送る `Host` は、書かなければ聞く先の `<host>:<port>`。`Host` で名を確かめる先には、`HEXASCOPE_SOURCE_HOSTS` で、
+//! 送る `Host` は、書かなければ聞く先の `<host>:<port>`。`Host` で名を確かめる先には、`HEPTASCOPE_SOURCE_HOSTS` で、
 //! その先が受ける字（例 `127.0.0.1`）を書く。
 
 /// 待ち受ける所の既定（container の中）。
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:8080";
 
+/// 読む名の頭と、その後ろ。
+const PREFIX: &str = "HEPTASCOPE_";
+const NAMES: [&str; 5] = [
+    "LISTEN",
+    "SOURCES",
+    "DEFAULT_SOURCE",
+    "SOURCE_HOSTS",
+    "SOURCE_ALIASES",
+];
+
+/// 前の名の頭（0.34 まで。0.35.0 で [`PREFIX`] に替えた）。
+const FORMER_PREFIX: &str = "HEXASCOPE_";
+
+/// 環境変数の名の中に、前の名（[`FORMER_PREFIX`] で始まる物）が在れば、今の名を添えて断る。値は見ず、出さない。
+pub fn refuse_former(names: impl IntoIterator<Item = String>) -> Result<(), String> {
+    let mut found: Vec<String> = names
+        .into_iter()
+        .filter_map(|name| {
+            let rest = name.strip_prefix(FORMER_PREFIX)?;
+            Some(if NAMES.contains(&rest) {
+                format!("{name} は {PREFIX}{rest} と書く")
+            } else {
+                format!("{name} は消す")
+            })
+        })
+        .collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    found.sort();
+    Err(format!(
+        "前の名の設定が残っている（0.35.0 で、名の頭を {FORMER_PREFIX} から {PREFIX} に替えた）: {}",
+        found.join("、")
+    ))
+}
+
 /// 読んだ設定。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub listen: String,
-    /// データソース（`HEXASCOPE_SOURCES`。書いた順）。1 つは在る。
+    /// データソース（`HEPTASCOPE_SOURCES`。書いた順）。1 つは在る。
     pub sources: Vec<Source>,
-    /// 既定のデータソース（`source` の無い問いが読む物）の名（`HEXASCOPE_DEFAULT_SOURCE`。無ければ [`Settings::sources`] の
+    /// 既定のデータソース（`source` の無い問いが読む物）の名（`HEPTASCOPE_DEFAULT_SOURCE`。無ければ [`Settings::sources`] の
     /// 初めの名）。[`Settings::sources`] に在る名。
     pub default_source: String,
-    /// データソースの前の名（`HEXASCOPE_SOURCE_ALIASES`。書いた順の `(前の名, 今の名)`）。無ければ空。
+    /// データソースの前の名（`HEPTASCOPE_SOURCE_ALIASES`。書いた順の `(前の名, 今の名)`）。無ければ空。
     pub aliases: Vec<(String, String)>,
 }
 
-/// データソース 1 つ（`HEXASCOPE_SOURCES` の 1 項目）。frame（`hexascope/1`）をそのまま返す。
+/// データソース 1 つ（`HEPTASCOPE_SOURCES` の 1 項目）。frame（`heptascope/1`）をそのまま返す。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
     /// 名（英小文字・数字・`-`。英小文字か数字で始まる。frame の `source.name` と同じ決まり）。
@@ -40,7 +77,7 @@ pub struct Source {
     pub authority: String,
     /// 聞くパス（`/` で始まる。書かなければ `/`）。
     pub path: String,
-    /// 送る `Host` の字（`HEXASCOPE_SOURCE_HOSTS`。書かなければ [`Source::authority`] と同じ）。
+    /// 送る `Host` の字（`HEPTASCOPE_SOURCE_HOSTS`。書かなければ [`Source::authority`] と同じ）。
     pub host: String,
 }
 
@@ -52,38 +89,39 @@ impl Source {
 }
 
 impl Settings {
-    /// 環境変数から読む。形が違えば、その訳。
+    /// 環境変数から読む。形が違うか、前の名が残っていれば、その訳。
     pub fn from_env() -> Result<Self, String> {
+        refuse_former(std::env::vars_os().map(|(name, _)| name.to_string_lossy().into_owned()))?;
         Self::read(|name| std::env::var(name).ok())
     }
 
     /// 名から値を引く関数で読む（試験は環境変数を使わずに呼ぶ）。空の値は、無いのと同じ。
     pub fn read(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let get = |name: &str| get(name).filter(|v| !v.is_empty());
-        let mut sources = get("HEXASCOPE_SOURCES")
+        let mut sources = get("HEPTASCOPE_SOURCES")
             .map(|value| parse_sources(&value))
             .transpose()?
             .unwrap_or_default();
         let Some(first) = sources.first() else {
             return Err(
-                "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
+                "HEPTASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEPTASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
                     .to_owned(),
             );
         };
-        let name = "HEXASCOPE_DEFAULT_SOURCE";
+        let name = "HEPTASCOPE_DEFAULT_SOURCE";
         let default_source = match get(name) {
             Some(value) if sources.iter().any(|source| source.name == value) => value,
             Some(value) => {
-                return Err(format!("{name} の名 {value} は、HEXASCOPE_SOURCES に無い"));
+                return Err(format!("{name} の名 {value} は、HEPTASCOPE_SOURCES に無い"));
             }
             None => first.name.clone(),
         };
-        if let Some(value) = get("HEXASCOPE_SOURCE_HOSTS") {
+        if let Some(value) = get("HEPTASCOPE_SOURCE_HOSTS") {
             apply_source_hosts(&mut sources, &value)?;
         }
         Ok(Self {
-            listen: get("HEXASCOPE_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
-            aliases: get("HEXASCOPE_SOURCE_ALIASES")
+            listen: get("HEPTASCOPE_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_owned()),
+            aliases: get("HEPTASCOPE_SOURCE_ALIASES")
                 .map(|value| parse_aliases(&sources, &value))
                 .transpose()?
                 .unwrap_or_default(),
@@ -93,10 +131,10 @@ impl Settings {
     }
 }
 
-/// データソースの一覧（`名=http://<host>:<port>/<path>` を `,` で並べた字）を読む。形が違えば、訳（`HEXASCOPE_SOURCES` の名から始まる）。
-/// 名は frame の `source.name` と同じ決まり（[`hexascope_core::frame::slug`]）で、重ならない。
+/// データソースの一覧（`名=http://<host>:<port>/<path>` を `,` で並べた字）を読む。形が違えば、訳（`HEPTASCOPE_SOURCES` の名から始まる）。
+/// 名は frame の `source.name` と同じ決まり（[`heptascope_core::frame::slug`]）で、重ならない。
 fn parse_sources(value: &str) -> Result<Vec<Source>, String> {
-    const NAME: &str = "HEXASCOPE_SOURCES";
+    const NAME: &str = "HEPTASCOPE_SOURCES";
     let mut sources: Vec<Source> = Vec::new();
     for item in value.split(',') {
         let (name, url) = item
@@ -105,7 +143,7 @@ fn parse_sources(value: &str) -> Result<Vec<Source>, String> {
             .ok_or_else(|| {
                 format!("{NAME} は 名=http://<host>:<port>/<path> を , で並べた形（{item}）")
             })?;
-        if !hexascope_core::frame::slug(name) {
+        if !heptascope_core::frame::slug(name) {
             return Err(format!(
                 "{NAME} の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
             ));
@@ -129,17 +167,17 @@ fn parse_sources(value: &str) -> Result<Vec<Source>, String> {
 }
 
 /// データソースに送る `Host` の字（`名=<host>[:<port>]` を `,` で並べた字）を読み、名の合うデータソースの [`Source::host`] に書く。
-/// 名は `HEXASCOPE_SOURCES` に在る物だけで、重ならない。host は英数字と `.`・`-`、port は書かなくてよく、書くなら 1〜65535。
-/// 形が違えば、訳（`HEXASCOPE_SOURCE_HOSTS` の名から始まる）。
+/// 名は `HEPTASCOPE_SOURCES` に在る物だけで、重ならない。host は英数字と `.`・`-`、port は書かなくてよく、書くなら 1〜65535。
+/// 形が違えば、訳（`HEPTASCOPE_SOURCE_HOSTS` の名から始まる）。
 fn apply_source_hosts(sources: &mut [Source], value: &str) -> Result<(), String> {
-    const NAME: &str = "HEXASCOPE_SOURCE_HOSTS";
+    const NAME: &str = "HEPTASCOPE_SOURCE_HOSTS";
     let mut seen: Vec<&str> = Vec::new();
     for item in value.split(',') {
         let (name, host) = item
             .split_once('=')
             .filter(|(name, host)| !name.is_empty() && !host.is_empty())
             .ok_or_else(|| format!("{NAME} は 名=<host>[:<port>] を , で並べた形（{item}）"))?;
-        if !hexascope_core::frame::slug(name) {
+        if !heptascope_core::frame::slug(name) {
             return Err(format!(
                 "{NAME} の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
             ));
@@ -151,7 +189,7 @@ fn apply_source_hosts(sources: &mut [Source], value: &str) -> Result<(), String>
         let source = sources
             .iter_mut()
             .find(|source| source.name == name)
-            .ok_or_else(|| format!("{NAME} の名 {name} は、HEXASCOPE_SOURCES に無い"))?;
+            .ok_or_else(|| format!("{NAME} の名 {name} は、HEPTASCOPE_SOURCES に無い"))?;
         if !host_or_host_port(host) {
             return Err(format!(
                 "{NAME} の {name} は <host>[:<port>] の形で、host は英数字と . - だけ、port は 1〜65535（{host}）"
@@ -162,11 +200,11 @@ fn apply_source_hosts(sources: &mut [Source], value: &str) -> Result<(), String>
     Ok(())
 }
 
-/// データソースの前の名（`前の名=今の名` を `,` で並べた字）を読む。今の名は `HEXASCOPE_SOURCES` に在る名だけ。前の名は
-/// データソースの名の字の決まりで、`HEXASCOPE_SOURCES` に在る名（今あるデータソースの名）を使えず、重ならず、
-/// 今の名にもならない（別名の先を、また別名の元にしない）。形が違えば、訳（`HEXASCOPE_SOURCE_ALIASES` の名から始まる）。
+/// データソースの前の名（`前の名=今の名` を `,` で並べた字）を読む。今の名は `HEPTASCOPE_SOURCES` に在る名だけ。前の名は
+/// データソースの名の字の決まりで、`HEPTASCOPE_SOURCES` に在る名（今あるデータソースの名）を使えず、重ならず、
+/// 今の名にもならない（別名の先を、また別名の元にしない）。形が違えば、訳（`HEPTASCOPE_SOURCE_ALIASES` の名から始まる）。
 fn parse_aliases(sources: &[Source], value: &str) -> Result<Vec<(String, String)>, String> {
-    const NAME: &str = "HEXASCOPE_SOURCE_ALIASES";
+    const NAME: &str = "HEPTASCOPE_SOURCE_ALIASES";
     let mut aliases: Vec<(String, String)> = Vec::new();
     for item in value.split(',') {
         let (alias, target) = item
@@ -174,7 +212,7 @@ fn parse_aliases(sources: &[Source], value: &str) -> Result<Vec<(String, String)
             .filter(|(alias, target)| !alias.is_empty() && !target.is_empty())
             .ok_or_else(|| format!("{NAME} は 前の名=今の名 を , で並べた形（{item}）"))?;
         for name in [alias, target] {
-            if !hexascope_core::frame::slug(name) {
+            if !heptascope_core::frame::slug(name) {
                 return Err(format!(
                     "{NAME} の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
                 ));
@@ -190,7 +228,7 @@ fn parse_aliases(sources: &[Source], value: &str) -> Result<Vec<(String, String)
         }
         if !sources.iter().any(|source| source.name == target) {
             return Err(format!(
-                "{NAME} の今の名 {target} は、HEXASCOPE_SOURCES に無い"
+                "{NAME} の今の名 {target} は、HEPTASCOPE_SOURCES に無い"
             ));
         }
         aliases.push((alias.to_owned(), target.to_owned()));
@@ -259,9 +297,9 @@ mod tests {
     }
 
     /// データソースを 1 つだけ書いた設定（ほかの設定を見る試験の土台）。
-    const ONE: (&str, &str) = ("HEXASCOPE_SOURCES", "one=http://one.box:8080/frames");
+    const ONE: (&str, &str) = ("HEPTASCOPE_SOURCES", "one=http://one.box:8080/frames");
 
-    const NO_SOURCES: &str = "HEXASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEXASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）";
+    const NO_SOURCES: &str = "HEPTASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEPTASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）";
 
     #[test]
     fn データソースだけを書けば_ほかは既定() {
@@ -274,10 +312,10 @@ mod tests {
 
     #[test]
     fn 書いた値を使い_空の値は無いのと同じ() {
-        let settings = read(&[("HEXASCOPE_LISTEN", "127.0.0.1:18814"), ONE]).unwrap();
+        let settings = read(&[("HEPTASCOPE_LISTEN", "127.0.0.1:18814"), ONE]).unwrap();
         assert_eq!(settings.listen, "127.0.0.1:18814");
         assert_eq!(
-            read(&[("HEXASCOPE_LISTEN", ""), ONE]).unwrap().listen,
+            read(&[("HEPTASCOPE_LISTEN", ""), ONE]).unwrap().listen,
             "0.0.0.0:8080"
         );
     }
@@ -286,13 +324,12 @@ mod tests {
     fn データソースが_1_つも無ければ_書き方を添えて断る() {
         for pairs in [
             &[][..],
-            &[("HEXASCOPE_LISTEN", "127.0.0.1:18814")][..],
-            &[("HEXASCOPE_SOURCES", "")][..],
+            &[("HEPTASCOPE_LISTEN", "127.0.0.1:18814")][..],
+            &[("HEPTASCOPE_SOURCES", "")][..],
             // ほかの設定を書いても、データソースの代わりにはならない。
-            &[("HEXASCOPE_DEFAULT_SOURCE", "one")][..],
-            &[("HEXASCOPE_SOURCE_HOSTS", "a=h")][..],
-            &[("HEXASCOPE_SOURCE_ALIASES", "x=a")][..],
-            &[("HEXASCOPE_CASTLIST_URL", "http://castlist.box:8080")][..],
+            &[("HEPTASCOPE_DEFAULT_SOURCE", "one")][..],
+            &[("HEPTASCOPE_SOURCE_HOSTS", "a=h")][..],
+            &[("HEPTASCOPE_SOURCE_ALIASES", "x=a")][..],
         ] {
             assert_eq!(read(pairs).unwrap_err(), NO_SOURCES, "{pairs:?}");
         }
@@ -300,18 +337,18 @@ mod tests {
 
     #[test]
     fn 既定のデータソースは_書かなければ初めの名で_書けばその名() {
-        const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "b=http://h:2,a=http://h:1/x");
+        const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "b=http://h:2,a=http://h:1/x");
         // 書いた順の初め（名の順ではない）。
         assert_eq!(read(&[SOURCES]).unwrap().default_source, "b");
         // 空の値は、無いのと同じ。
         assert_eq!(
-            read(&[SOURCES, ("HEXASCOPE_DEFAULT_SOURCE", "")])
+            read(&[SOURCES, ("HEPTASCOPE_DEFAULT_SOURCE", "")])
                 .unwrap()
                 .default_source,
             "b"
         );
         for name in ["a", "b"] {
-            let settings = read(&[SOURCES, ("HEXASCOPE_DEFAULT_SOURCE", name)]).unwrap();
+            let settings = read(&[SOURCES, ("HEPTASCOPE_DEFAULT_SOURCE", name)]).unwrap();
             assert_eq!(settings.default_source, name);
             // 一覧の順は替えない。
             let names: Vec<&str> = settings.sources.iter().map(|s| s.name.as_str()).collect();
@@ -321,13 +358,13 @@ mod tests {
 
     #[test]
     fn 既定のデータソースが一覧に無い名なら_名を書いて断る() {
-        const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
+        const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
         // 前の名（別名）も、既定のデータソースには書けない。
-        let aliases = ("HEXASCOPE_SOURCE_ALIASES", "old-a=a");
+        let aliases = ("HEPTASCOPE_SOURCE_ALIASES", "old-a=a");
         for name in ["c", "A", " a", "old-a", "a,b"] {
             assert_eq!(
-                read(&[SOURCES, aliases, ("HEXASCOPE_DEFAULT_SOURCE", name)]).unwrap_err(),
-                format!("HEXASCOPE_DEFAULT_SOURCE の名 {name} は、HEXASCOPE_SOURCES に無い"),
+                read(&[SOURCES, aliases, ("HEPTASCOPE_DEFAULT_SOURCE", name)]).unwrap_err(),
+                format!("HEPTASCOPE_DEFAULT_SOURCE の名 {name} は、HEPTASCOPE_SOURCES に無い"),
                 "{name}"
             );
         }
@@ -345,7 +382,7 @@ mod tests {
     #[test]
     fn データソースの一覧は_書いた順の名と聞く先() {
         let settings = read(&[(
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             "ci-runs=http://127.0.0.1:18900/frames/ci,b2=http://Source.box:8080,x=http://localhost:1/a/b-c_d.e~f/,y=http://h:2/.well-known/a..b/",
         )])
         .unwrap();
@@ -379,9 +416,9 @@ mod tests {
             ("ci=", "ci="),
         ] {
             assert_eq!(
-                read(&[("HEXASCOPE_SOURCES", value)]).unwrap_err(),
+                read(&[("HEPTASCOPE_SOURCES", value)]).unwrap_err(),
                 format!(
-                    "HEXASCOPE_SOURCES は 名=http://<host>:<port>/<path> を , で並べた形（{item}）"
+                    "HEPTASCOPE_SOURCES は 名=http://<host>:<port>/<path> を , で並べた形（{item}）"
                 ),
                 "{value}"
             );
@@ -392,9 +429,9 @@ mod tests {
     fn データソースの名の字が違えば_名を書いて断る() {
         for name in ["CI", "c_i", "-ci", "c i", "c.i", "名"] {
             assert_eq!(
-                read(&[("HEXASCOPE_SOURCES", &format!("{name}=http://h:1/x"))]).unwrap_err(),
+                read(&[("HEPTASCOPE_SOURCES", &format!("{name}=http://h:1/x"))]).unwrap_err(),
                 format!(
-                    "HEXASCOPE_SOURCES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
+                    "HEPTASCOPE_SOURCES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
                 ),
                 "{name}"
             );
@@ -405,11 +442,11 @@ mod tests {
     fn データソースの名が重なれば_断る() {
         assert_eq!(
             read(&[(
-                "HEXASCOPE_SOURCES",
+                "HEPTASCOPE_SOURCES",
                 "a=http://h:1/x,b=http://h:2,a=http://h:3"
             )])
             .unwrap_err(),
-            "HEXASCOPE_SOURCES の名 a が 2 度ある"
+            "HEPTASCOPE_SOURCES の名 a が 2 度ある"
         );
     }
 
@@ -443,71 +480,79 @@ mod tests {
             "http://h:1/a/./",
         ] {
             assert_eq!(
-                read(&[("HEXASCOPE_SOURCES", &format!("ci={url}"))]).unwrap_err(),
+                read(&[("HEPTASCOPE_SOURCES", &format!("ci={url}"))]).unwrap_err(),
                 format!(
-                    "HEXASCOPE_SOURCES の ci は http://<host>:<port>/<path> の形で、path は無くてよく、英数字と / - _ . ~ だけで、. と .. と空の段（//）が無い（{url}）"
+                    "HEPTASCOPE_SOURCES の ci は http://<host>:<port>/<path> の形で、path は無くてよく、英数字と / - _ . ~ だけで、. と .. と空の段（//）が無い（{url}）"
                 ),
                 "{url}"
             );
         }
     }
 
+    /// [`NAMES`] は、[`Settings::read`] が引く名と同じ（前の名に添える今の名が、読む名からずれないように）。
     #[test]
-    fn 前の版の_four_keys_と_callboard_の名は_読めない値でも読まない() {
-        let settings = read(&[
-            ONE,
-            ("HEXASCOPE_FOUR_KEYS_URL", "https://four-keys.box:8080"),
-            ("HEXASCOPE_CALLBOARD_LINK_URL", "http://Callboard.box:8080"),
-        ])
+    fn 前の名に添える今の名は_読む名と同じ() {
+        let asked = std::cell::RefCell::new(std::collections::BTreeSet::new());
+        Settings::read(|name| {
+            asked.borrow_mut().insert(name.to_owned());
+            (name == ONE.0).then(|| ONE.1.to_owned())
+        })
         .unwrap();
-        assert_eq!(settings, read(&[ONE]).unwrap());
+        let names = NAMES.map(|rest| format!("{PREFIX}{rest}"));
+        assert_eq!(asked.into_inner(), names.into_iter().collect());
     }
 
     #[test]
-    fn 前の版の_値の解説の名は_読めない値でも読まない() {
-        for value in ["https://docs.example/notes.json", "なんでも"] {
-            let settings = read(&[ONE, ("HEXASCOPE_AGENT_DOCS_URL", value)]).unwrap();
-            assert_eq!(settings, read(&[ONE]).unwrap(), "{value}");
-        }
-    }
-
-    #[test]
-    fn 前の版の_castlist_の聞く先と用語集と_link_の名は_読めない値でも読まない() {
-        let plain = read(&[ONE]).unwrap();
-        for (url, glossary, links) in [
-            // 前の版が受けた形。
-            (
-                "http://castlist.box:8080",
-                "http://127.0.0.1:8808",
-                r#"{"key": [{"url": "https://tracker.example/tasks/{key}"}]}"#,
-            ),
-            // 前の版が断った形。
-            ("なんでも", "ftp://127.0.0.1:8808/x", "{"),
-        ] {
-            let settings = read(&[
-                ONE,
-                ("HEXASCOPE_CASTLIST_URL", url),
-                ("HEXASCOPE_CASTLIST_GLOSSARY_URL", glossary),
-                ("HEXASCOPE_CASTLIST_LINKS", links),
-            ])
-            .unwrap();
-            assert_eq!(settings, plain, "{url}");
+    fn 前の名が_1_つでも在れば_今の名を添えて断る() {
+        let refuse = |names: &[&str]| refuse_former(names.iter().map(|n| (*n).to_owned()));
+        let head = "前の名の設定が残っている（0.35.0 で、名の頭を HEXASCOPE_ から HEPTASCOPE_ に替えた）: ";
+        assert_eq!(refuse(&[]), Ok(()));
+        // 今の名・似た名・ほかの名は、断らない。
+        assert_eq!(
+            refuse(&[
+                "PATH",
+                "HEPTASCOPE_SOURCES",
+                "HEXASCOPE",
+                "MY_HEXASCOPE_LISTEN"
+            ]),
+            Ok(())
+        );
+        // 今も読む設定は今の名を、もう読まない設定は消すことを、名の順に添える（今の名と並べて書いてあっても断る）。
+        assert_eq!(
+            refuse(&[
+                "HEPTASCOPE_SOURCES",
+                "HEXASCOPE_SOURCES",
+                "HEXASCOPE_FOUR_KEYS_URL",
+                "HEXASCOPE_DEFAULT_SOURCE",
+            ]),
+            Err(format!(
+                "{head}HEXASCOPE_DEFAULT_SOURCE は HEPTASCOPE_DEFAULT_SOURCE と書く、\
+                 HEXASCOPE_FOUR_KEYS_URL は消す、HEXASCOPE_SOURCES は HEPTASCOPE_SOURCES と書く"
+            ))
+        );
+        for rest in NAMES {
+            assert_eq!(
+                refuse(&[&format!("HEXASCOPE_{rest}")]),
+                Err(format!(
+                    "{head}HEXASCOPE_{rest} は HEPTASCOPE_{rest} と書く"
+                ))
+            );
         }
     }
 
     #[test]
     fn 送る_host_は_書かなければ聞く先のままで_書けば名の合うデータソースだけに当たる() {
         const SOURCES: (&str, &str) = (
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             "a=http://source.box:8080/api/frames/x,b=http://h:2",
         );
         let settings = read(&[SOURCES]).unwrap();
         assert_eq!(settings.sources[0].host, "source.box:8080");
         assert_eq!(settings.sources[1].host, "h:2");
         // 空の値は、無いのと同じ。
-        let settings = read(&[SOURCES, ("HEXASCOPE_SOURCE_HOSTS", "")]).unwrap();
+        let settings = read(&[SOURCES, ("HEPTASCOPE_SOURCE_HOSTS", "")]).unwrap();
         assert_eq!(settings.sources[0].host, "source.box:8080");
-        let settings = read(&[SOURCES, ("HEXASCOPE_SOURCE_HOSTS", "a=127.0.0.1")]).unwrap();
+        let settings = read(&[SOURCES, ("HEPTASCOPE_SOURCE_HOSTS", "a=127.0.0.1")]).unwrap();
         assert_eq!(settings.sources[0].host, "127.0.0.1");
         // つなぐ先は替えない。
         assert_eq!(settings.sources[0].authority, "source.box:8080");
@@ -518,7 +563,7 @@ mod tests {
         assert_eq!(settings.sources[1].host, "h:2");
         let settings = read(&[
             SOURCES,
-            ("HEXASCOPE_SOURCE_HOSTS", "b=localhost:65535,a=Other-1.box"),
+            ("HEPTASCOPE_SOURCE_HOSTS", "b=localhost:65535,a=Other-1.box"),
         ])
         .unwrap();
         assert_eq!(settings.sources[0].host, "Other-1.box");
@@ -527,9 +572,9 @@ mod tests {
 
     #[test]
     fn 送る_host_の形が違えば_訳を書いて断る() {
-        const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
+        const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
         let refused =
-            |value: &str| read(&[SOURCES, ("HEXASCOPE_SOURCE_HOSTS", value)]).unwrap_err();
+            |value: &str| read(&[SOURCES, ("HEPTASCOPE_SOURCE_HOSTS", value)]).unwrap_err();
         for (value, item) in [
             ("a", "a"),
             ("=h", "=h"),
@@ -539,27 +584,27 @@ mod tests {
         ] {
             assert_eq!(
                 refused(value),
-                format!("HEXASCOPE_SOURCE_HOSTS は 名=<host>[:<port>] を , で並べた形（{item}）"),
+                format!("HEPTASCOPE_SOURCE_HOSTS は 名=<host>[:<port>] を , で並べた形（{item}）"),
                 "{value}"
             );
         }
         assert_eq!(
             refused("a=h,a=g"),
-            "HEXASCOPE_SOURCE_HOSTS の名 a が 2 度ある"
+            "HEPTASCOPE_SOURCE_HOSTS の名 a が 2 度ある"
         );
         // 項目の間の空白は、名の字の誤りとして断る（無い名とは言わない）。
         for name in [" b", "A", "-a"] {
             assert_eq!(
                 refused(&format!("a=h,{name}=g")),
                 format!(
-                    "HEXASCOPE_SOURCE_HOSTS の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
+                    "HEPTASCOPE_SOURCE_HOSTS の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
                 ),
                 "{name}"
             );
         }
         assert_eq!(
             refused("c=h"),
-            "HEXASCOPE_SOURCE_HOSTS の名 c は、HEXASCOPE_SOURCES に無い"
+            "HEPTASCOPE_SOURCE_HOSTS の名 c は、HEPTASCOPE_SOURCES に無い"
         );
         for host in [
             "h:0", "h:65536", "h:", ":1", "h:x", "h h", "h/x", "u@h", "h_1", "名",
@@ -567,7 +612,7 @@ mod tests {
             assert_eq!(
                 refused(&format!("a={host}")),
                 format!(
-                    "HEXASCOPE_SOURCE_HOSTS の a は <host>[:<port>] の形で、host は英数字と . - だけ、port は 1〜65535（{host}）"
+                    "HEPTASCOPE_SOURCE_HOSTS の a は <host>[:<port>] の形で、host は英数字と . - だけ、port は 1〜65535（{host}）"
                 ),
                 "{host}"
             );
@@ -576,10 +621,10 @@ mod tests {
 
     #[test]
     fn 前の名は_書かなければ空で_書けば書いた順の前の名と今の名() {
-        const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
+        const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
         assert_eq!(read(&[SOURCES]).unwrap().aliases, []);
         assert_eq!(
-            read(&[SOURCES, ("HEXASCOPE_SOURCE_ALIASES", "")])
+            read(&[SOURCES, ("HEPTASCOPE_SOURCE_ALIASES", "")])
                 .unwrap()
                 .aliases,
             []
@@ -587,7 +632,7 @@ mod tests {
         assert_eq!(
             read(&[
                 SOURCES,
-                ("HEXASCOPE_SOURCE_ALIASES", "old-a=a,old-b=b,older-a=a")
+                ("HEPTASCOPE_SOURCE_ALIASES", "old-a=a,old-b=b,older-a=a")
             ])
             .unwrap()
             .aliases,
@@ -601,9 +646,9 @@ mod tests {
 
     #[test]
     fn 前の名の形が違えば_訳を書いて断る() {
-        const SOURCES: (&str, &str) = ("HEXASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
+        const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "a=http://h:1,b=http://h:2");
         let refused =
-            |value: &str| read(&[SOURCES, ("HEXASCOPE_SOURCE_ALIASES", value)]).unwrap_err();
+            |value: &str| read(&[SOURCES, ("HEPTASCOPE_SOURCE_ALIASES", value)]).unwrap_err();
         for (value, item) in [
             ("x", "x"),
             ("=a", "=a"),
@@ -613,7 +658,7 @@ mod tests {
         ] {
             assert_eq!(
                 refused(value),
-                format!("HEXASCOPE_SOURCE_ALIASES は 前の名=今の名 を , で並べた形（{item}）"),
+                format!("HEPTASCOPE_SOURCE_ALIASES は 前の名=今の名 を , で並べた形（{item}）"),
                 "{value}"
             );
         }
@@ -621,24 +666,24 @@ mod tests {
             assert_eq!(
                 refused(value),
                 format!(
-                    "HEXASCOPE_SOURCE_ALIASES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
+                    "HEPTASCOPE_SOURCE_ALIASES の名は 英小文字・数字・- だけで、英小文字か数字で始まる（{name}）"
                 ),
                 "{value}"
             );
         }
-        // 今の名は HEXASCOPE_SOURCES に在る物だけ。
+        // 今の名は HEPTASCOPE_SOURCES に在る物だけ。
         assert_eq!(
             refused("x=c"),
-            "HEXASCOPE_SOURCE_ALIASES の今の名 c は、HEXASCOPE_SOURCES に無い"
+            "HEPTASCOPE_SOURCE_ALIASES の今の名 c は、HEPTASCOPE_SOURCES に無い"
         );
         // 前の名は、今あるデータソースの名を使えない。別名の先を、また別名の元にもしない。
         assert_eq!(
             refused("b=a"),
-            "HEXASCOPE_SOURCE_ALIASES の前の名 b は、今あるデータソースの名と重なる"
+            "HEPTASCOPE_SOURCE_ALIASES の前の名 b は、今あるデータソースの名と重なる"
         );
         assert_eq!(
             refused("x=a,x=b"),
-            "HEXASCOPE_SOURCE_ALIASES の前の名 x が 2 度ある"
+            "HEPTASCOPE_SOURCE_ALIASES の前の名 x が 2 度ある"
         );
     }
 
@@ -646,8 +691,8 @@ mod tests {
     fn 前の名に_決まった名の断りは無い_今あるデータソースの名だけを断る() {
         // 一覧に無い名なら、どの名も前の名に書ける。
         let settings = read(&[
-            ("HEXASCOPE_SOURCES", "usage=http://h:1"),
-            ("HEXASCOPE_SOURCE_ALIASES", "castlist=usage"),
+            ("HEPTASCOPE_SOURCES", "usage=http://h:1"),
+            ("HEPTASCOPE_SOURCE_ALIASES", "castlist=usage"),
         ])
         .unwrap();
         assert_eq!(
@@ -657,11 +702,11 @@ mod tests {
         // 一覧に在る名なら、同じ名でも断る。
         assert_eq!(
             read(&[
-                ("HEXASCOPE_SOURCES", "castlist=http://h:1,ci=http://h:2"),
-                ("HEXASCOPE_SOURCE_ALIASES", "castlist=ci"),
+                ("HEPTASCOPE_SOURCES", "castlist=http://h:1,ci=http://h:2"),
+                ("HEPTASCOPE_SOURCE_ALIASES", "castlist=ci"),
             ])
             .unwrap_err(),
-            "HEXASCOPE_SOURCE_ALIASES の前の名 castlist は、今あるデータソースの名と重なる"
+            "HEPTASCOPE_SOURCE_ALIASES の前の名 castlist は、今あるデータソースの名と重なる"
         );
     }
 }

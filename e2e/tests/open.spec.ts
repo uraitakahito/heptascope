@@ -1,4 +1,4 @@
-// 入口（/）を、本物の hexascope-server を相手に、本物のブラウザで開く。見本の行は、データソースの代わり（e2e/frame-stub.mjs の
+// 入口（/）を、本物の heptascope-server を相手に、本物のブラウザで開く。見本の行は、データソースの代わり（e2e/frame-stub.mjs の
 // records）が返す。
 // 画面は canvas 1 枚（egui）で DOM を持たないので、見るのは `document.body` の `data-` の欄と、canvas の写しと、console。
 import { expect, test } from '@playwright/test';
@@ -8,7 +8,7 @@ test('入口を開くと、見本の行を読んで、既定の割り当てで�
   const problems = collectProblems(page);
   const rows = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/frame');
   await openReady(page);
-  await expect(page).toHaveTitle('hexascope');
+  await expect(page).toHaveTitle('heptascope');
 
   // 初めの期間は直近 31 日: 40 日前の行は入らず、同じ枠の 2 行は 1 点にまとまる。
   await expectCounts(page, SAMPLE.month);
@@ -75,7 +75,7 @@ for (const [view, width, height] of [
 
     const link = page.locator('a#licenses');
     await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute('href', 'licenses/hexascope-web.third-party.txt');
+    await expect(link).toHaveAttribute('href', 'licenses/heptascope-web.third-party.txt');
     const canvas = (await page.locator('canvas#screen').boundingBox())!;
     const box = (await link.boundingBox())!;
     // link の上の端は canvas の下の端より下で、窓の内に収まり、右の端に寄っている。

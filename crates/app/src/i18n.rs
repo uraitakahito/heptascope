@@ -17,9 +17,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
-use hexascope_core::align::Unaligned;
-use hexascope_core::frame::{Field, Text};
-use hexascope_core::{ColumnRef, Frame, NO_NAME, Spacing, View};
+use heptascope_core::align::Unaligned;
+use heptascope_core::frame::{Field, Text};
+use heptascope_core::{ColumnRef, Frame, NO_NAME, Spacing, View};
 
 /// 日本語の訳の file。
 pub const JA: &str = include_str!("../locales/ja.ftl");
@@ -259,8 +259,8 @@ mod tests {
 
     /// 試験の道具: 行の無い見本の使用量の frame の写し。
     fn usage() -> View {
-        View::from_frame(&hexascope_core::usage_frame(
-            &hexascope_core::Answer::default(),
+        View::from_frame(&heptascope_core::usage_frame(
+            &heptascope_core::Answer::default(),
         ))
     }
 
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn 欄の名は_今の言語の_label_ほかの言語の_label_列の_id_の順に引く() {
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "s"},
+            "protocol": "heptascope/1", "source": {"name": "s"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "cost", "type": "number", "role": "measure"},
@@ -319,7 +319,7 @@ mod tests {
             ],
             "values": [[1.0], [2.0], ["a"], ["b"], [3.0]]
         });
-        let view = View::from_frame(&hexascope_core::Frame::parse(&frame.to_string()).unwrap());
+        let view = View::from_frame(&heptascope_core::Frame::parse(&frame.to_string()).unwrap());
         let names = || (0..5).map(|c| label(&view, c)).collect::<Vec<_>>();
         // 名の無い列は、どの id でも id のまま（画面は、列の名を持たない）。
         assert_eq!(names(), ["cost", "minutes", "ホスト", "だけ", "回"]);

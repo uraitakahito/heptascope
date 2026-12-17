@@ -1,6 +1,6 @@
 # データソースを作る
 
-hexascope に、新しいデータソースを見せたい人向けの手引き。形の決まりは [受け渡し](protocol.md)。ここには、作り方と確かめ方を置く。
+heptascope に、新しいデータソースを見せたい人向けの手引き。形の決まりは [受け渡し](protocol.md)。ここには、作り方と確かめ方を置く。
 
 ## いちばん小さいデータソース
 
@@ -8,7 +8,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 ```json
 {
-  "protocol": "hexascope/1",
+  "protocol": "heptascope/1",
   "source": {"name": "ci-runs", "title": {"ja": "CI の回", "en": "CI runs"}},
   "from": "2026-12-01T00:00:00.000Z",
   "to": "2026-12-08T00:00:00.000Z",
@@ -19,7 +19,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
   ],
   "values": [
     ["2026-12-01T09:00:00.000Z", "2026-12-01T09:30:00.000Z"],
-    ["uraitakahito/hexascope", "uraitakahito/webapp"],
+    ["uraitakahito/heptascope", "uraitakahito/webapp"],
     [12.5, 4.0]
   ]
 }
@@ -28,7 +28,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 同じ物: [`protocol/example-minimal.json`](protocol/example-minimal.json)
 
 - これで、散布図（横 = 時刻・縦 = 分・色 = repo）と、空間・タイムライン・表・字の絞りが、そのまま使える。
-- `hints` を書かなければ、hexascope の一般の決め方で初めの割り当てを選ぶ。
+- `hints` を書かなければ、heptascope の一般の決め方で初めの割り当てを選ぶ。
 
 ## 列の意味の選び方
 
@@ -39,12 +39,12 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 | 足せる数（金額・回数・時間の和） | `"role": "measure", "agg": "sum"`（既定） |
 | 最大・最小に意味がある数（いちばん長い待ち時間・最低の気温など） | `"agg": "max"`・`"min"` |
 | 比（1 個あたりの売り上げ・失敗率） | 分子と分母を足せる数の列で送り、比の列は `"agg": {"ratio": ["分子", "分母"]}`。比の列の値は送らない（`null`） |
-| 足せない数（中央値・分位） | `"agg": "median"`。hexascope は束ねが起きた点で値を出さないので、要る細かさでデータソースが出す |
+| 足せない数（中央値・分位） | `"agg": "median"`。heptascope は束ねが起きた点で値を出さないので、要る細かさでデータソースが出す |
 | 金額 | `"currency": "USD"`（`unit` は書かない） |
 | ほかの単位 | `"unit"` に UCUM の字（`h`・`min`・`By`・`{item}` など）。同じ字の数の軸どうしは、1 単位の長さをそろえられる |
 | 裾の長い数 | `"log": true`（初めの軸を log に） |
 
-見せる名は `label`（`ja`・`en`）に書く（書かなければ、列の id がそのまま出る）。画面の項目の並びは、`fields` の並び。意味はデータソースが持つ（hexascope はデータも意味も持たない）。
+見せる名は `label`（`ja`・`en`）に書く（書かなければ、列の id がそのまま出る）。画面の項目の並びは、`fields` の並び。意味はデータソースが持つ（heptascope はデータも意味も持たない）。
 
 ### 用語集と結ぶ
 
@@ -57,7 +57,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
  "term": "https://docs.example/glossary/item-count"}
 ```
 
-- 結びを持つのはデータソース（データの持ち主）。hexascope は、データソースも用語集の道具も知らずに、列の `term` を link にするだけ（新しい tab で開き、先を読まない）。
+- 結びを持つのはデータソース（データの持ち主）。heptascope は、データソースも用語集の道具も知らずに、列の `term` を link にするだけ（新しい tab で開き、先を読まない）。
 - 受けるのは、scheme が小文字の `http://` か `https://` の絶対 URL で、host（と port）が ASCII の字だけの物（国際化した domain は punycode の `xn--` で書く）。利用者の名（`@`）・`%` の入った host、空白・制御の字・見えない書式の字・`\` を含む URL は受けない（画面が見せる host と開く host がずれないため。決まりの全部は [受け渡し](protocol.md) の「列」の `term`）。受けない物は `term` だけを捨てる（列は読む）。JSON Schema の `term` の型も同じ決まり。
 - 用語集を持たないデータソースは、書かない。画面は、`term` の無い列に「用語なし」と出す。
 
@@ -75,9 +75,9 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 同じ物: [`protocol/example-issues.json`](protocol/example-issues.json)（`except` は無い）
 
-- 結びを持つのはデータソース（`term` と同じ）。hexascope は行き先を知らずに、型に値を埋めて開くだけ。
+- 結びを持つのはデータソース（`term` と同じ）。heptascope は行き先を知らずに、型に値を埋めて開くだけ。
 - `{列の名}` には、同じ frame の名の項目（`dimension`）の字か整数の列の名を書く（量の列は受けない）。名で重なりうる物は、隠した id の列（`hidden`）を置き字にしてよい。
-- 置き字は path・query・fragment にだけ置ける（host に置いた型は受けない）。値は hexascope が逃がすので、データソースは逃がさずに書く。
+- 置き字は path・query・fragment にだけ置ける（host に置いた型は受けない）。値は heptascope が逃がすので、データソースは逃がさずに書く。
 - 「値の無い」を字（`(none)` など）で書くデータソースは、その字を `except` に書く（その点には link を出さない）。
 - 決まりの全部は [受け渡し](protocol.md) の「列」の `links`。
 
@@ -100,7 +100,7 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 ```json
 {
-  "protocol": "hexascope/1",
+  "protocol": "heptascope/1",
   "source": {"name": "shops", "title": {"ja": "店の売り上げ", "en": "Shop sales"}},
   "from": "2026-12-01T00:00:00.000Z",
   "to": "2026-12-08T00:00:00.000Z",
@@ -169,15 +169,15 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 同じ物（2 つの表）: [`protocol/example-issues.json`](protocol/example-issues.json)・[`protocol/example-events.json`](protocol/example-events.json)
 
 - 結ぶ相手の表の列にも、同じ `entity` の名を書く（名がそろわないと結ばれない）。`entity` は `dimension` の列だけに書く。
-- hexascope は、名を付けた結びだけを結ぶ。表ごとに鍵で束ねてから結ぶので、数は二重に足されない。
+- heptascope は、名を付けた結びだけを結ぶ。表ごとに鍵で束ねてから結ぶので、数は二重に足されない。
 - 結べなかった物（鍵の無い行・相手の無い鍵）は、その表の主の量（`primary`）で数えて画面に出る。
 
 ### 結びの選び方
 
 - **どの点を残すか**（`require`）: 片方の表の鍵をみな残し、もう片方の値を付けるだけなら `{"left": n}`（n は `tables` の並びで 0 から。例: 課題をみな残して出来事の数を付ける）。どの表にも鍵が在る点だけなら `"all"`、どれかに在れば点にするなら `"any"`。迷ったら、主の表を `left` にする。
 - **期間の絞り**（`tables` の項の `within`）: データソースが自分の時刻の列で窓に入れて返した行と、結びで見たい行が違う時だけ書く（例: 課題を「更新した時刻」で返すが、結びでは「この窓に作った課題」だけを見るなら、作った時刻の列の名）。書かない表は、返した行をみな使う。
-- **だれが述べるか**: 結びは、結ぶ表のどれかの frame の手がかりに書く（自分の表を含む結びだけ）。2 つの表に書くなら、中身をみな同じにする（違えば、hexascope はその結びを捨てる）。
-- **同じデータソースの別の表**: 1 つのデータソースが表をいくつか持つなら、引数 `?table=<名>` で表を返し分け、frame の `table` に名を書く。既定の表（`?table=` が無い時の表）は 1 つに決める。表の一覧は、どの表の frame にも、手がかりの `tables` に書く（`"tables": [{"name": "issues", "label": {"ja": "課題", "en": "Issues"}}, {"name": "events"}]`。並びの初めが既定の表。hexascope の設定には書かない）。書くと、表の名を書かない結びの項と、表の名を名乗る frame を、hexascope が同じ表と照らせる（[受け渡し](protocol.md) の「表と結び」）。たとえば castlist の frame の口は、使用量（`usage`。既定）・出来事（`events`）・仕事（`work`）の 3 つを持ち、結び `usage-events`（セッションごとの使用量と出来事の数）と `usage-work`（セッションごとの使用量と仕事）を述べる。
+- **だれが述べるか**: 結びは、結ぶ表のどれかの frame の手がかりに書く（自分の表を含む結びだけ）。2 つの表に書くなら、中身をみな同じにする（違えば、heptascope はその結びを捨てる）。
+- **同じデータソースの別の表**: 1 つのデータソースが表をいくつか持つなら、引数 `?table=<名>` で表を返し分け、frame の `table` に名を書く。既定の表（`?table=` が無い時の表）は 1 つに決める。表の一覧は、どの表の frame にも、手がかりの `tables` に書く（`"tables": [{"name": "issues", "label": {"ja": "課題", "en": "Issues"}}, {"name": "events"}]`。並びの初めが既定の表。heptascope の設定には書かない）。書くと、表の名を書かない結びの項と、表の名を名乗る frame を、heptascope が同じ表と照らせる（[受け渡し](protocol.md) の「表と結び」）。たとえば castlist の frame の口は、使用量（`usage`。既定）・出来事（`events`）・仕事（`work`）の 3 つを持ち、結び `usage-events`（セッションごとの使用量と出来事の数）と `usage-work`（セッションごとの使用量と仕事）を述べる。
 - **鍵の型**: 結ぶ表どうしで、`entity` の列の型（`string`・`integer`）をそろえる（型が違えば、`"7"` と `7` は別の鍵）。
 
 ### 結びの確かめ方
@@ -189,32 +189,32 @@ hexascope に、新しいデータソースを見せたい人向けの手引き�
 
 ## 頁と上限
 
-- 行が多ければ、答えに `next`（頁の印）を付ける。hexascope（server）が、同じ問い（`from`・`to`・`table`）に `&next=<印>` を付けて次の頁を聞き、`next` の無い頁まで辿って、列ごとに継いだ 1 つの frame を画面に返す。印の中身はデータソースが決める（hexascope は読まずに、そのまま渡す）。
-- 頁はどれも、1 頁目と同じ問いに合う frame にする（`source.name`・`from`・`to`・`table` が同じ）。列の記述（`fields`）は、どの頁も 1 頁目と同じにする（違えば、hexascope は答えを「読めない」とする）。画面に届く題・列・手がかり（`hints`）・`asOf` は 1 頁目の物なので、続きの頁では省かずに同じ物を書くか、列のほかは書かなくてよい物だけを省く。頁の間で行が抜けたり重なったりしないように、印はデータソースの側で決まった順（時刻と通し番号 など）の位置にする。
-- hexascope は、頁 1 つの大きさ（4 MiB）・読む全体の時間（15 秒。どの頁も合わせて）・同時に読む数（データソースみなで 1 つ。並ぶのは 8 つまで）に上限を持つ。1 頁目で超えれば、そのデータソースだけを「読めない」（502・503）にする。辿る内に、行（10 万）・頁（64）・継いだ大きさ（48 MiB）・全体の時間に届けば、頁の境で止め、そこまでの行を「途中まで」（`truncated: true`。訳 `truncatedBy` は `pages`・`size`・`time`）で返す。数は [サーバーの API](api.md) の「[上限](api.md#上限)」。1 頁を 4 MiB より小さく保ち、大きい期間は頁に分けるか、自分の上限で切る。
-- データソースが自分の上限で切った時は、`"truncated": true` を付ける。hexascope は、その頁で辿るのを止め、その印と訳（`truncatedBy`）と `next` を、そのまま画面に返す。
+- 行が多ければ、答えに `next`（頁の印）を付ける。heptascope（server）が、同じ問い（`from`・`to`・`table`）に `&next=<印>` を付けて次の頁を聞き、`next` の無い頁まで辿って、列ごとに継いだ 1 つの frame を画面に返す。印の中身はデータソースが決める（heptascope は読まずに、そのまま渡す）。
+- 頁はどれも、1 頁目と同じ問いに合う frame にする（`source.name`・`from`・`to`・`table` が同じ）。列の記述（`fields`）は、どの頁も 1 頁目と同じにする（違えば、heptascope は答えを「読めない」とする）。画面に届く題・列・手がかり（`hints`）・`asOf` は 1 頁目の物なので、続きの頁では省かずに同じ物を書くか、列のほかは書かなくてよい物だけを省く。頁の間で行が抜けたり重なったりしないように、印はデータソースの側で決まった順（時刻と通し番号 など）の位置にする。
+- heptascope は、頁 1 つの大きさ（4 MiB）・読む全体の時間（15 秒。どの頁も合わせて）・同時に読む数（データソースみなで 1 つ。並ぶのは 8 つまで）に上限を持つ。1 頁目で超えれば、そのデータソースだけを「読めない」（502・503）にする。辿る内に、行（10 万）・頁（64）・継いだ大きさ（48 MiB）・全体の時間に届けば、頁の境で止め、そこまでの行を「途中まで」（`truncated: true`。訳 `truncatedBy` は `pages`・`size`・`time`）で返す。数は [サーバーの API](api.md) の「[上限](api.md#上限)」。1 頁を 4 MiB より小さく保ち、大きい期間は頁に分けるか、自分の上限で切る。
+- データソースが自分の上限で切った時は、`"truncated": true` を付ける。heptascope は、その頁で辿るのを止め、その印と訳（`truncatedBy`）と `next` を、そのまま画面に返す。
 
 ## 守り
 
-- データソースは `GET` だけを受ければよい（hexascope は書き込まない）。
-- hexascope は、データソースの答えを覚えない（控えも cache も持たない）。表示中だけ受け取る。覚えるのは、最後に読めた、題の在る frame の題（`source.title`。画面のデータソースの切り替えの button に出す）と、最後に読めた frame が述べた表の一覧（手がかりの `tables`。結びの表を照らす）だけ（行は覚えない。起こし直すと消える）。
+- データソースは `GET` だけを受ければよい（heptascope は書き込まない）。
+- heptascope は、データソースの答えを覚えない（控えも cache も持たない）。表示中だけ受け取る。覚えるのは、最後に読めた、題の在る frame の題（`source.title`。画面のデータソースの切り替えの button に出す）と、最後に読めた frame が述べた表の一覧（手がかりの `tables`。結びの表を照らす）だけ（行は覚えない。起こし直すと消える）。
 - 答えに秘密（token・個人の情報）を入れない。画面に出る物は、見る人みなが見る。
 
-## hexascope に足す
+## heptascope に足す
 
-1. データソースを、hexascope の container から届く所で動かす（同じ network の container なら、名 `<container の名>.box` で届く）。データソースは `http://` で `GET` を受ければよい（`https://` は受けない）。
-2. hexascope の設定 `HEXASCOPE_SOURCES` に `名=http://<host>:<port>/<path>` を書く（いくつもなら `,` で並べる）。名は frame の `source.name` と同じ字にする（英小文字・数字・`-`。違えば、hexascope は答えを「問いと合わない」として 502 にする）。パスは無くてよい（段に `.`・`..`・空（`//`）は置けない）。`?`（引数）は書けないので、データソースのパスは引数無しで決める。
-3. hexascope を起こし直す（設定は起きる時に 1 度読む。形が違えば、訳を出して起きない）。起きた時の行の `sources=` に名が出る（`HEXASCOPE_SOURCE_HOSTS` で送る Host を替えた物は `名(host=<字>)`）。
+1. データソースを、heptascope の container から届く所で動かす（同じ network の container なら、名 `<container の名>.box` で届く）。データソースは `http://` で `GET` を受ければよい（`https://` は受けない）。
+2. heptascope の設定 `HEPTASCOPE_SOURCES` に `名=http://<host>:<port>/<path>` を書く（いくつもなら `,` で並べる）。名は frame の `source.name` と同じ字にする（英小文字・数字・`-`。違えば、heptascope は答えを「問いと合わない」として 502 にする）。パスは無くてよい（段に `.`・`..`・空（`//`）は置けない）。`?`（引数）は書けないので、データソースのパスは引数無しで決める。
+3. heptascope を起こし直す（設定は起きる時に 1 度読む。形が違えば、訳を出して起きない）。起きた時の行の `sources=` に名が出る（`HEPTASCOPE_SOURCE_HOSTS` で送る Host を替えた物は `名(host=<字>)`）。
 4. `GET /api/sources` に名が出て、`GET /api/frame?source=<名>&from=…&to=…` がデータソースの frame を返すかを見る。画面では、左の盤の頭の「データソース」でデータソースの button（一度読めた後は frame の題、読む前は名）を押すか、`#source=<名>` で開くと、そのデータソースを読む（[画面](ui.md) の「データソース」）（書き方の決まりと誤りの訳は [動かす](run.md) の「設定」と [サーバーの API](api.md) の「[`/api/frame`](api.md#apiframe)」）。
 
-- hexascope は、データソースに `Host: <host>:<port>`（設定に書いた字のまま。設定 `HEXASCOPE_SOURCE_HOSTS` にそのデータソースの名で書けば、その字）と `Accept: application/json` だけを送る。`Host` で名を確かめるデータソース（castlist の frame の口など、`Host` が `127.0.0.1`・`localhost` でない要求を断る物）には、`HEXASCOPE_SOURCE_HOSTS` に受ける字（例 `<名>=127.0.0.1`）を書く。データソースは、見る人の browser の header（`Cookie` など）を受けない。
+- heptascope は、データソースに `Host: <host>:<port>`（設定に書いた字のまま。設定 `HEPTASCOPE_SOURCE_HOSTS` にそのデータソースの名で書けば、その字）と `Accept: application/json` だけを送る。`Host` で名を確かめるデータソース（castlist の frame の口など、`Host` が `127.0.0.1`・`localhost` でない要求を断る物）には、`HEPTASCOPE_SOURCE_HOSTS` に受ける字（例 `<名>=127.0.0.1`）を書く。データソースは、見る人の browser の header（`Cookie` など）を受けない。
 - 答えは `200` で、`Content-Type: application/json`（`; charset=utf-8` などの引数は可）にする。
 - frame は問いに合わせる: `source.name` は設定の名、`from`・`to` は問いの `from`・`to` と同じ時刻（字はデータソースがそろえてよい。`2026-12-01T09:00:00+09:00` と `2026-12-01T00:00:00.000Z` は同じ）、問いに `table` があれば、frame の `table` に同じ名を書く。
-- データソースが `200` でない答え・移した先（3xx）・型の違う答え・frame として読めない答え・問いと合わない frame を返すと、hexascope は 502 にする（データソースの誤りの字は画面に出さない。訳は hexascope の記録に残る）。問いの中身を断る番号（400・413・414・422）は、データソースが問いを断ったとして `errors.source.refused` と状態の番号を返し、画面は「（名）が、この問いを断りました（番号）」と、短い期間で読み直す訳を出す。長い期間を断るデータソースは、400（か 422）で答えればよい。404・410（パスが無い）・401・403（アクセス制御）・429（混み）などのほかの 4xx は、短い期間では直らないので「（名）に届きません」と同じ扱い（設定の URL とアクセス制御を疑う）。
-- データソースの名を替える時は、hexascope の設定 `HEXASCOPE_SOURCE_ALIASES` に `前の名=今の名` を書くと、前の名を書いた画面の URL（`#source=<前の名>`）が今の名で開く（[動かす](run.md) の「設定」）。
+- データソースが `200` でない答え・移した先（3xx）・型の違う答え・frame として読めない答え・問いと合わない frame を返すと、heptascope は 502 にする（データソースの誤りの字は画面に出さない。訳は heptascope の記録に残る）。問いの中身を断る番号（400・413・414・422）は、データソースが問いを断ったとして `errors.source.refused` と状態の番号を返し、画面は「（名）が、この問いを断りました（番号）」と、短い期間で読み直す訳を出す。長い期間を断るデータソースは、400（か 422）で答えればよい。404・410（パスが無い）・401・403（アクセス制御）・429（混み）などのほかの 4xx は、短い期間では直らないので「（名）に届きません」と同じ扱い（設定の URL とアクセス制御を疑う）。
+- データソースの名を替える時は、heptascope の設定 `HEPTASCOPE_SOURCE_ALIASES` に `前の名=今の名` を書くと、前の名を書いた画面の URL（`#source=<前の名>`）が今の名で開く（[動かす](run.md) の「設定」）。
 
 ## 確かめ方
 
-1. frame が形に合うかを、JSON Schema（[`protocol/hexascope-1.schema.json`](protocol/hexascope-1.schema.json)）で確かめる。例: `check-jsonschema --schemafile hexascope-1.schema.json answer.json`。
-2. 列の数と `values` の数、各列の長さが同じかを見る（JSON Schema では書けないので、hexascope が確かめ、合わなければ「読めない」にする）。
-3. 手元の hexascope に向けて（上の「hexascope に足す」）、`/api/frame?source=<名>` が 200 で frame を返すかを見る。画面を `#source=<名>` で開き、`document.body` の `data-source` がその名で、`data-state` が `ready` になるか（読めなければ「（名）に届きません」）を見る。
+1. frame が形に合うかを、JSON Schema（[`protocol/heptascope-1.schema.json`](protocol/heptascope-1.schema.json)）で確かめる。例: `check-jsonschema --schemafile heptascope-1.schema.json answer.json`。
+2. 列の数と `values` の数、各列の長さが同じかを見る（JSON Schema では書けないので、heptascope が確かめ、合わなければ「読めない」にする）。
+3. 手元の heptascope に向けて（上の「heptascope に足す」）、`/api/frame?source=<名>` が 200 で frame を返すかを見る。画面を `#source=<名>` で開き、`document.body` の `data-source` がその名で、`data-state` が `ready` になるか（読めなければ「（名）に届きません」）を見る。

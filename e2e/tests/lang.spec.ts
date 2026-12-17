@@ -56,7 +56,7 @@ test.describe('ブラウザの言語が英語（en-US）', () => {
   });
 
   test('画面を起こせない時の字は、選んだ言語で出す', async ({ page }) => {
-    await page.route('**/hexascope_bg.wasm', (route) => route.abort());
+    await page.route('**/heptascope_bg.wasm', (route) => route.abort());
     await page.goto('/');
     await expect(body(page)).toHaveAttribute('data-state', 'error');
     await expect(page.locator('#message')).toBeVisible();
@@ -69,14 +69,14 @@ test.describe('起こせない時の字（日本語）', () => {
   test.use({ locale: 'ja-JP' });
 
   test('ブラウザの言語が日本語なら、日本語で出す', async ({ page }) => {
-    await page.route('**/hexascope_bg.wasm', (route) => route.abort());
+    await page.route('**/heptascope_bg.wasm', (route) => route.abort());
     await page.goto('/');
     await expect(body(page)).toHaveAttribute('data-state', 'error');
     await expect(page.locator('#message')).toHaveText(/^画面を起こせません: /);
   });
 
   test('#lang=en なら、ブラウザの言語が日本語でも英語で出す（決めが 1 つ）', async ({ page }) => {
-    await page.route('**/hexascope_bg.wasm', (route) => route.abort());
+    await page.route('**/heptascope_bg.wasm', (route) => route.abort());
     await page.goto('/#lang=en');
     await expect(page.locator('#message')).toHaveText(/^Cannot start the screen: /);
   });

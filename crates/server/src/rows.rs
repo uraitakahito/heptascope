@@ -1,7 +1,7 @@
-//! `GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表>]`: データソース（設定 `HEXASCOPE_SOURCES`）が返す
-//! 受け渡しの frame（`hexascope/1`）を、画面に中継するパスの入口。
+//! `GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表>]`: データソース（設定 `HEPTASCOPE_SOURCES`）が返す
+//! 受け渡しの frame（`heptascope/1`）を、画面に中継するパスの入口。
 //!
-//! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEXASCOPE_DEFAULT_SOURCE`。無ければ `HEXASCOPE_SOURCES` の
+//! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEPTASCOPE_DEFAULT_SOURCE`。無ければ `HEPTASCOPE_SOURCES` の
 //!   初めの名）の中継（`sources.rs`）に渡す。知らない名は 404。`table`・`next` は、そのままデータソースに渡す。
 //! - ここに在るのは、引数の形（[`Params`]）・期間の確かめ（[`window`]）・読む順の並び（[`Queue`]）・JSON の答えの形（[`json`]）。
 //!   データソースに聞く所・頁を辿る所・上限は `sources.rs`。
@@ -86,9 +86,9 @@ impl Queue {
 /// frame のパスが持つ物。
 #[derive(Debug)]
 pub(crate) struct Relay {
-    /// 既定のデータソース（`source` の無い問いが読む物）の名（設定 `HEXASCOPE_DEFAULT_SOURCE`）。
+    /// 既定のデータソース（`source` の無い問いが読む物）の名（設定 `HEPTASCOPE_DEFAULT_SOURCE`）。
     default: String,
-    /// データソース（設定 `HEXASCOPE_SOURCES`）。問いを中継する。
+    /// データソース（設定 `HEPTASCOPE_SOURCES`）。問いを中継する。
     pub(crate) sources: Sources,
 }
 

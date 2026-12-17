@@ -2,6 +2,15 @@
 
 版ごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。
 
+## 0.35.0
+
+名を hexascope から heptascope に替える版。前の名は hexascope。画面の振る舞い・`/api/frame`・`/api/sources`・口（8080）・castlist をデータソースにする時の要る版（5.2.0 から）は 0.34.0 と同じ。
+
+- **名を替えた**: repo は `uraitakahito/heptascope`、image は `ghcr.io/uraitakahito/heptascope`（0.34.0 までの `ghcr.io/uraitakahito/hexascope` からは出さない）、本は https://uraitakahito.github.io/heptascope/ 。package は `heptascope`（server）・`heptascope-app`・`heptascope-core`、binary は `heptascope-server`（image の中は `/heptascope-server`）。画面の file は `/heptascope.js`・`/heptascope_bg.wasm`、許しの文は `/licenses/heptascope-web.third-party.txt` など、画面の題は「heptascope」。名の hepta は 7 で、3D の空間で 1 つの点に乗る 7 つの項目（X・Y・Z・色・大きさ・形・時刻）から付けた。
+- **設定（環境変数）の名を替えた**: `HEXASCOPE_*` → `HEPTASCOPE_*`（`HEPTASCOPE_LISTEN`・`HEPTASCOPE_SOURCES`・`HEPTASCOPE_DEFAULT_SOURCE`・`HEPTASCOPE_SOURCE_HOSTS`・`HEPTASCOPE_SOURCE_ALIASES`）。前の名は読まない。`HEXASCOPE_` で始まる設定が 1 つでも残っていれば、前の名と今の名を出して起きない（値は出さない）。
+- **受け渡しの名を替えた**: frame の版は `heptascope/1`（形は `hexascope/1` と同じ）。データソースを替える間だけ、前の名 `hexascope/1` の frame も同じに読む（後の版でやめる）。JSON Schema は `heptascope-1.schema.json` で、今の名だけを受ける。
+- **動かし方**: 前の container `hexascope` を止めて消し、container の名を `heptascope` にし、image と環境変数の名を替えて起こす（`container run -d --name heptascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEPTASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 ghcr.io/uraitakahito/heptascope:v0.35.0`。本の「動かす」の「0.34.x 以前から上げる」）。host の口（`127.0.0.1:8804`）は同じ。data が無いので、写しも移行も要らない。開いている画面は読み込み直す。データソースは前の名のままでも読めるので、後で替えてよい。戻すなら 0.34.0 の image で、container の名と設定の名を前に戻して起こし直す。
+
 ## 0.34.0
 
 hexascope だけを見た人が、特定のデータの作り手を知らなくても分かり、どのデータでも同じように使えるようにした版（t-86rf）。画面が持っていた、castlist の使用量だけの名・並び・解説の読み込みを無くし、どれもデータソースが渡した物をそのまま出す。**castlist をデータソースにするなら 5.2.0 から**（項目の名と値の解説を渡す版。先に上げる）。口（8080）・受け渡しの版（`hexascope/1`）は 0.33.1 と同じ。設定は 1 つ減った。

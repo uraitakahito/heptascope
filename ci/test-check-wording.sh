@@ -66,7 +66,7 @@ printf '# 変えたこと\n\n課題の筋への link（<callboardLink>/messages/
 # 特定のデータだけの言葉（t-86rf）: コードは試験より前の行だけを見て、印（check-wording: off から on まで）の内は見ない。
 cat > "$tmp/code-ok.rs" <<'EOF'
 // check-wording: off（前の版の設定の名）
-const UNREAD: &str = "HEXASCOPE_AGENT_DOCS_URL";
+const UNREAD: &str = "HEPTASCOPE_AGENT_DOCS_URL";
 // check-wording: on
 #[cfg(test)]
 mod tests {

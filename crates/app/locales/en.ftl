@@ -1,4 +1,4 @@
-# hexascope の画面の字（英語）。鍵と変数の名は ja.ftl と同じ（crates/app/tests/locales.rs が見る）。
+# heptascope の画面の字（英語）。鍵と変数の名は ja.ftl と同じ（crates/app/tests/locales.rs が見る）。
 # 左の盤は幅 236 px・上の帯は高さ 40 px に決めてあるので、字は短く選ぶ（盤の幅は変えない）。
 # 数え上げ（$rows・$points・$count）は数で渡るので、複数形は Fluent の選び（[one]・*[other]）で書く。
 
@@ -58,7 +58,7 @@ failure-source-refused-title = { $source } refused this request ({ $status })
 failure-connect-title = Cannot connect to the server
 failure-busy-title = Cannot read now
 failure-unreadable-title = Cannot read
-failure-connect = Cannot connect to the hexascope server
+failure-connect = Cannot connect to the heptascope server
 failure-source = The server cannot ask { $source }
 failure-source-unreadable = The server rejected the { $source } answer (shape, type, size, or mismatch)
 failure-source-refused = Some data sources refuse long periods. Read again with a shorter period

@@ -1,4 +1,4 @@
-//! データソースの頁を辿る: 答えに `next`（頁の印）があれば、hexascope が同じ問いに `next` を付けて続きを聞き、列ごとに継いで
+//! データソースの頁を辿る: 答えに `next`（頁の印）があれば、heptascope が同じ問いに `next` を付けて続きを聞き、列ごとに継いで
 //! 1 つの frame で返す。偽のデータソース（頁の印ごとに決まった答えを返す server）を process の中に立てて見る。
 //! 頁が 1 つの答え（`next` の無い答え）の中継は `sources.rs` で見る。
 mod common;
@@ -12,8 +12,8 @@ use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::routing::get as route;
 use common::{Fake, get, json, refused, send, settings};
-use hexascope::Config;
-use hexascope_core::frame::{Column, Frame};
+use heptascope::Config;
+use heptascope_core::frame::{Column, Frame};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -41,7 +41,7 @@ fn page_of(fields: &str, values: [&str; 3], rest: &str) -> String {
     let [time, repo, minutes] = values;
     format!(
         r#"{{
-  "protocol": "hexascope/1",
+  "protocol": "heptascope/1",
   "source": {{"name": "ci-runs", "title": {{"ja": "CI の回", "en": "CI runs"}}}},
   "from": "2026-12-01T00:00:00.000Z",
   "to": "2026-12-08T00:00:00.000Z",
@@ -121,7 +121,7 @@ async fn three_pages() -> Fake {
 }
 
 fn app(fake: &Fake, config: Config) -> Router {
-    hexascope::app_with(&settings(&format!("{NAME}={}{PATH}", fake.url())), config)
+    heptascope::app_with(&settings(&format!("{NAME}={}{PATH}", fake.url())), config)
 }
 
 /// `/api/frame` に、データソースの名を付けて聞く path。
@@ -269,12 +269,36 @@ async fn 行の無い頁が混じっても_列を継げる() {
 }
 
 #[tokio::test]
+async fn 前の名の版の頁も継ぎ_継いだ答えの版は_1_頁目の字のまま() {
+    let former = |n: u32, rest: &str| two_rows(n, rest).replace("heptascope/1", "hexascope/1");
+    // 前の名と今の名の頁が混じっても継ぐ（データソースを替える途中）。
+    let fake = pages(vec![
+        (None, ok(former(1, r#""next": "p2","#))),
+        (Some("p2"), ok(two_rows(2, r#""next": "p3","#))),
+        (Some("p3"), ok(former(3, ""))),
+    ])
+    .await;
+    let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 継いだ答えの頭は 1 頁目の本文の字で、画面はどちらの名も同じに読む。
+    let top: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(top["protocol"], "hexascope/1", "{body}");
+    Frame::parse(&body).unwrap();
+    assert_eq!(
+        repos(&body),
+        [
+            "repo-1a", "repo-1b", "repo-2a", "repo-2b", "repo-3a", "repo-3b"
+        ]
+    );
+}
+
+#[tokio::test]
 async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わない頁_列の違う頁_聞けない頁は_502() {
     let other_fields = FIELDS.replace(r#""unit": "min""#, r#""unit": "s""#);
     let cases: Vec<(&str, Reply, &str)> = vec![
         (
             "frame として読めない",
-            ok("{\"protocol\": \"hexascope/1\"}".to_owned()),
+            ok("{\"protocol\": \"heptascope/1\"}".to_owned()),
             "errors.source.invalid",
         ),
         (
@@ -329,15 +353,15 @@ async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わな
 #[tokio::test]
 async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行を_pages_の印と次の頁の印で返す() {
     // 既定: 行は 10 万、頁は 64。
-    assert_eq!(hexascope::SOURCE_MAX_ROWS, 100_000);
-    assert_eq!(hexascope::SOURCE_MAX_PAGES, 64);
+    assert_eq!(heptascope::SOURCE_MAX_ROWS, 100_000);
+    assert_eq!(heptascope::SOURCE_MAX_PAGES, 64);
     assert_eq!(
         Config::default().source_max_rows,
-        hexascope::SOURCE_MAX_ROWS
+        heptascope::SOURCE_MAX_ROWS
     );
     assert_eq!(
         Config::default().source_max_pages,
-        hexascope::SOURCE_MAX_PAGES
+        heptascope::SOURCE_MAX_PAGES
     );
 
     // 行の上限 3: 2 頁（4 行）を読んだ所で届く。切るのは頁の境だけなので、読んだ頁の行はみな返す。
@@ -396,10 +420,10 @@ async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行
 async fn 継いだ大きさの上限は_次の頁が上限いっぱいでも越えない時だけ読み_越えるなら_size_の印で止める()
  {
     // 既定: 継いだ大きさは 48 MiB（1 頁の上限 4 MiB の 12 枚）。
-    assert_eq!(hexascope::SOURCE_MAX_JOINED, 48 * 1024 * 1024);
+    assert_eq!(heptascope::SOURCE_MAX_JOINED, 48 * 1024 * 1024);
     assert_eq!(
         Config::default().source_max_joined,
-        hexascope::SOURCE_MAX_JOINED
+        heptascope::SOURCE_MAX_JOINED
     );
 
     let one = two_rows(1, r#""next": "p2","#).len();
@@ -510,8 +534,8 @@ async fn 継いだ答えを流し終えるまで_次の問いは読み始めな�
 #[tokio::test]
 async fn 流し終えない送り先の継いだ答えは_限りの長さで切り_次の問いへ順を回す() {
     // 既定: 継いだ答えを流し終えるまでに待つのは 5 秒。
-    assert_eq!(hexascope::SOURCE_DRAIN, Duration::from_secs(5));
-    assert_eq!(Config::default().source_drain, hexascope::SOURCE_DRAIN);
+    assert_eq!(heptascope::SOURCE_DRAIN, Duration::from_secs(5));
+    assert_eq!(Config::default().source_drain, heptascope::SOURCE_DRAIN);
 
     let fake = three_pages().await;
     let router = app(
@@ -542,8 +566,8 @@ async fn 流し終えない送り先の継いだ答えは_限りの長さで切�
 }
 
 #[tokio::test]
-async fn 続きの頁だけが_hexascope_の知らない型の列を足したら_値をずらして継がず_502() {
-    // 2 頁目だけ、頭に知らない型の列がある（列の記述も値の並びも 4 つ）。hexascope は知らない型の列を捨てて読むので、
+async fn 続きの頁だけが_heptascope_の知らない型の列を足したら_値をずらして継がず_502() {
+    // 2 頁目だけ、頭に知らない型の列がある（列の記述も値の並びも 4 つ）。heptascope は知らない型の列を捨てて読むので、
     // 読んだ後の列は 1 頁目と同じに見える。継ぐのは本文の値の並びの位置なので、そのまま継ぐと値が 1 列ずれる。
     let more_fields = FIELDS.replacen(
         '[',

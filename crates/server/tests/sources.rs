@@ -1,5 +1,5 @@
-//! データソース（設定 `HEXASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame?source=<名>` の中継。
-//! 偽のデータソース（frame をそのまま返す server）を process の中に立て、hexascope の Router を直に呼び、答えと、偽のデータソースが受けた要求
+//! データソース（設定 `HEPTASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame?source=<名>` の中継。
+//! 偽のデータソース（frame をそのまま返す server）を process の中に立て、heptascope の Router を直に呼び、答えと、偽のデータソースが受けた要求
 //! （`fake.seen()`）の両方を見る。`source` の無い問い（既定のデータソース）と、問いの形の確かめは `frame.rs` で見る。
 mod common;
 
@@ -15,9 +15,9 @@ use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as route;
 use common::{Fake, get, json, nowhere, refused, send, settings, with_host};
-use hexascope::Config;
-use hexascope::config::Settings;
-use hexascope_core::frame::Frame;
+use heptascope::Config;
+use heptascope::config::Settings;
+use heptascope_core::frame::Frame;
 use serde_json::{Value, json};
 
 /// いちばん小さい frame（本の「データソースを作る」の例）。改行と字下げも、そのまま画面に返るかを見る。
@@ -36,9 +36,9 @@ fn frame(source: &str) -> String {
     format!("/api/frame?source={source}&from={}&to={}", DAY.0, DAY.1)
 }
 
-/// 環境変数 `HEXASCOPE_SOURCES` の字から設定を読み、Router を組む。
+/// 環境変数 `HEPTASCOPE_SOURCES` の字から設定を読み、Router を組む。
 fn app(sources: &str, config: Config) -> Router {
-    hexascope::app_with(&settings(sources), config)
+    heptascope::app_with(&settings(sources), config)
 }
 
 /// 環境変数の代わりの名と値から設定を読む。
@@ -112,12 +112,12 @@ async fn データソースの一覧は_設定のデータソースを書いた�
     // 既定を書けば、その名。並びは書いた順のまま（既定を頭に寄せない。名の字の順にもしない）。
     let settings = read(&[
         (
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             "zz=http://127.0.0.1:9,castlist=http://127.0.0.1:9,b2=http://127.0.0.1:9",
         ),
-        ("HEXASCOPE_DEFAULT_SOURCE", "b2"),
+        ("HEPTASCOPE_DEFAULT_SOURCE", "b2"),
     ]);
-    let (status, _, body) = send(&hexascope::app(&settings), get("/api/sources")).await;
+    let (status, _, body) = send(&heptascope::app(&settings), get("/api/sources")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let got: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(
@@ -210,7 +210,7 @@ async fn 一覧は_読めた_frame_が述べる表の一覧を_データソー�
         assert_eq!(status, StatusCode::OK, "{body}");
         serde_json::from_str::<Value>(&body).unwrap()
     };
-    // まだ読んでいなければ、表の一覧は無い（hexascope の設定には書かない）。
+    // まだ読んでいなければ、表の一覧は無い（heptascope の設定には書かない）。
     assert_eq!(
         list().await,
         json!({"sources": [
@@ -261,16 +261,16 @@ async fn 表の一覧を述べない_frame_のデータソースは_一覧に_ta
 async fn 一覧は_前の名の設定があれば_前の名から今の名への_aliases_を返す() {
     let settings = read(&[
         (
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             "request-intervals=http://127.0.0.1:9/x",
         ),
         (
-            "HEXASCOPE_SOURCE_ALIASES",
+            "HEPTASCOPE_SOURCE_ALIASES",
             "castlist-cache=request-intervals",
         ),
     ]);
     let (status, _, body) = send(
-        &hexascope::app_with(&settings, Config::default()),
+        &heptascope::app_with(&settings, Config::default()),
         get("/api/sources"),
     )
     .await;
@@ -285,7 +285,7 @@ async fn 一覧は_前の名の設定があれば_前の名から今の名への
     );
     // 前の名は一覧のパスの字だけで、中継は今の名だけを受ける（前の名を読み替えるのは画面）。
     let (status, _, body) = send(
-        &hexascope::app_with(&settings, Config::default()),
+        &heptascope::app_with(&settings, Config::default()),
         get(&frame("castlist-cache")),
     )
     .await;
@@ -307,8 +307,8 @@ async fn echo() -> (Fake, Arc<std::sync::Mutex<Vec<String>>>) {
                     .replace("2026-12-08T00:00:00.000Z", &query["to"]);
                 if let Some(table) = query.get("table") {
                     body = body.replacen(
-                        "\"protocol\": \"hexascope/1\",",
-                        &format!("\"protocol\": \"hexascope/1\",\n  \"table\": \"{table}\","),
+                        "\"protocol\": \"heptascope/1\",",
+                        &format!("\"protocol\": \"heptascope/1\",\n  \"table\": \"{table}\","),
                         1,
                     );
                 }
@@ -377,8 +377,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
                 &MINIMAL
                     .replace("\"name\": \"ci-runs\"", "\"name\": \"other\"")
                     .replacen(
-                        "\"protocol\": \"hexascope/1\",",
-                        "\"protocol\": \"hexascope/1\",\n  \"table\": \"runs\",",
+                        "\"protocol\": \"heptascope/1\",",
+                        "\"protocol\": \"heptascope/1\",\n  \"table\": \"runs\",",
                         1,
                     ),
             )
@@ -389,8 +389,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
                 &MINIMAL
                     .replace("2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.001Z")
                     .replacen(
-                        "\"protocol\": \"hexascope/1\",",
-                        "\"protocol\": \"hexascope/1\",\n  \"table\": \"runs\",",
+                        "\"protocol\": \"heptascope/1\",",
+                        "\"protocol\": \"heptascope/1\",\n  \"table\": \"runs\",",
                         1,
                     ),
             )
@@ -401,8 +401,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
                 &MINIMAL
                     .replace("2026-12-08T00:00:00.000Z", "2026-12-07T00:00:00Z")
                     .replacen(
-                        "\"protocol\": \"hexascope/1\",",
-                        "\"protocol\": \"hexascope/1\",\n  \"table\": \"runs\",",
+                        "\"protocol\": \"heptascope/1\",",
+                        "\"protocol\": \"heptascope/1\",\n  \"table\": \"runs\",",
                         1,
                     ),
             )
@@ -413,8 +413,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
             json(
                 StatusCode::OK,
                 &MINIMAL.replacen(
-                    "\"protocol\": \"hexascope/1\",",
-                    "\"protocol\": \"hexascope/1\",\n  \"table\": \"other\",",
+                    "\"protocol\": \"heptascope/1\",",
+                    "\"protocol\": \"heptascope/1\",\n  \"table\": \"other\",",
                     1,
                 ),
             )
@@ -439,8 +439,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
                 .replace("2026-12-01T00:00:00.000Z", "2026-12-01T09:00:00+09:00")
                 .replace("2026-12-08T00:00:00.000Z", "2026-12-08T00:00:00Z")
                 .replacen(
-                    "\"protocol\": \"hexascope/1\",",
-                    "\"protocol\": \"hexascope/1\",\n  \"table\": \"runs\",",
+                    "\"protocol\": \"heptascope/1\",",
+                    "\"protocol\": \"heptascope/1\",\n  \"table\": \"runs\",",
                     1,
                 ),
         )
@@ -454,8 +454,8 @@ async fn データソースの答えの名_期間_表が問いと合わなけれ
         json(
             StatusCode::OK,
             &MINIMAL.replacen(
-                "\"protocol\": \"hexascope/1\",",
-                "\"protocol\": \"hexascope/1\",\n  \"table\": \"other\",",
+                "\"protocol\": \"heptascope/1\",",
+                "\"protocol\": \"heptascope/1\",\n  \"table\": \"other\",",
                 1,
             ),
         )
@@ -579,12 +579,12 @@ async fn 送る_host_を書いたデータソースには_その字で送り_つ
     // Host で名を確かめる先には、その先が受ける字（127.0.0.1）を書く。
     let settings = read(&[
         (
-            "HEXASCOPE_SOURCES",
+            "HEPTASCOPE_SOURCES",
             &format!("{NAME}=http://localhost:{}{PATH}", fake.addr.port()),
         ),
-        ("HEXASCOPE_SOURCE_HOSTS", &format!("{NAME}=127.0.0.1")),
+        ("HEPTASCOPE_SOURCE_HOSTS", &format!("{NAME}=127.0.0.1")),
     ]);
-    let app = hexascope::app_with(&settings, Config::default());
+    let app = heptascope::app_with(&settings, Config::default());
     let (status, _, body) = send(&app, get(&frame(NAME))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, MINIMAL);
@@ -627,10 +627,10 @@ async fn source_の無い問いは_既定のデータソースへ回る_既定�
 
     // 既定を書けば、その名（deploys）へ回る。名を書いた問いは、今までどおりその名へ。
     let settings = read(&[
-        ("HEXASCOPE_SOURCES", &listed),
-        ("HEXASCOPE_DEFAULT_SOURCE", "deploys"),
+        ("HEPTASCOPE_SOURCES", &listed),
+        ("HEPTASCOPE_DEFAULT_SOURCE", "deploys"),
     ]);
-    let app = hexascope::app(&settings);
+    let app = heptascope::app(&settings);
     let (status, _, body) = send(&app, get(&plain)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, MINIMAL.replace(NAME, "deploys"));
@@ -687,6 +687,24 @@ async fn 引数が無い_読めない_table_の字が違う問いは_400_で_デ
     assert_eq!(fake.seen().len(), 0);
 }
 
+/// 受け渡しの名を替える前の答え（`hexascope/1`）。形は今の名の物と同じ。
+fn former() -> Response {
+    json(
+        StatusCode::OK,
+        &MINIMAL.replace("heptascope/1", "hexascope/1"),
+    )
+}
+
+#[tokio::test]
+async fn 前の名の版で答えるデータソースも_今の名の物と同じに中継する() {
+    let fake = source(former).await;
+    let (status, _, body) = send(&app(&ci(&fake), Config::default()), get(&frame(NAME))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // 頁が 1 つの答えは、データソースが返した字のまま。画面は、同じ読み方で読む。
+    assert!(body.contains("\"hexascope/1\""), "{body}");
+    assert_eq!(Frame::parse(&body), Frame::parse(MINIMAL));
+}
+
 #[tokio::test]
 async fn データソースの答えが_frame_として読めない_版が違う_2xx_でない時は_502_で_中身を出さない() {
     type Reply = fn() -> Response;
@@ -697,11 +715,14 @@ async fn データソースの答えが_frame_として読めない_版が違う
         ("版が違う", || {
             json(
                 StatusCode::OK,
-                &MINIMAL.replace("hexascope/1", "hexascope/2"),
+                &MINIMAL.replace("heptascope/1", "heptascope/2"),
             )
         }),
         ("要る欄が無い", || {
-            json(StatusCode::OK, r#"{"protocol":"hexascope/1","秘密の字":1}"#)
+            json(
+                StatusCode::OK,
+                r#"{"protocol":"heptascope/1","秘密の字":1}"#,
+            )
         }),
         ("列の長さが違う", || {
             json(StatusCode::OK, &MINIMAL.replace("[12.5, 4.0]", "[12.5]"))
@@ -722,7 +743,7 @@ async fn データソースの答えが_frame_として読めない_版が違う
             send(&app(&ci(&fake), Config::default()), get(&frame(NAME))).await;
         let message = bad_gateway(status, &headers, &body, "errors.source.invalid");
         assert_eq!(
-            message, "データソースの答えが受け渡しの形（hexascope/1）でない",
+            message, "データソースの答えが受け渡しの形（heptascope/1）でない",
             "{what}"
         );
         assert!(!body.contains("秘密"), "{what}: {body}");
@@ -835,9 +856,9 @@ async fn slow_source(delay: Duration) -> Fake {
 #[tokio::test]
 async fn データソースを読む全体の期限は_並んだ時から数え_過ぎれば_502() {
     // 既定は 15 秒で、/api/frame の時間切れより短い。
-    assert_eq!(hexascope::SOURCE_BUDGET, Duration::from_secs(15));
-    assert!(hexascope::SOURCE_BUDGET < hexascope::ROWS_TIMEOUT);
-    assert_eq!(Config::default().source_budget, hexascope::SOURCE_BUDGET);
+    assert_eq!(heptascope::SOURCE_BUDGET, Duration::from_secs(15));
+    assert!(heptascope::SOURCE_BUDGET < heptascope::ROWS_TIMEOUT);
+    assert_eq!(Config::default().source_budget, heptascope::SOURCE_BUDGET);
 
     // どの問いにも 5 秒かかるデータソース。期限は 1 秒。
     let fake = slow_source(Duration::from_secs(5)).await;
@@ -917,7 +938,7 @@ async fn 頁を_1_つも読めずに期限が来ても_並んだ長さが読ん�
 
 #[tokio::test]
 async fn データソースを読むのは_データソースみなで_1_度に_1_つ_待ちが_8_つを超えたら_すぐ_503() {
-    assert_eq!(hexascope::SOURCE_MAX_WAITING, 8);
+    assert_eq!(heptascope::SOURCE_MAX_WAITING, 8);
     // 2 つのデータソース（ci-runs・deploys）。どちらも 300 ms かかる。同時に捌く数は、2 つを合わせて数える。
     let gauge = Arc::new(Gauge::default());
     let a = slow_named(Duration::from_millis(300), NAME, gauge.clone()).await;
@@ -983,10 +1004,10 @@ impl http_body::Body for Endless {
 
 #[tokio::test]
 async fn 大きすぎる答えは_読みながら数えて切り_502() {
-    assert_eq!(hexascope::SOURCE_MAX_BYTES, 4 * 1024 * 1024);
+    assert_eq!(heptascope::SOURCE_MAX_BYTES, 4 * 1024 * 1024);
     assert_eq!(
         Config::default().source_max_bytes,
-        hexascope::SOURCE_MAX_BYTES
+        heptascope::SOURCE_MAX_BYTES
     );
     let config = || Config {
         source_max_bytes: 1024 * 1024,

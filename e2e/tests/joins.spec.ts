@@ -1,11 +1,11 @@
-// 結びの点の種類（docs/src/ui.md の「点の種類」）。データソースが既定の records だけの hexascope（baseURL）でも、records の使用量の
+// 結びの点の種類（docs/src/ui.md の「点の種類」）。データソースが既定の records だけの heptascope（baseURL）でも、records の使用量の
 // 表が出来事の表との結び usage-events を述べるので、段が出る（見本の出来事は e2e/frame-stub.mjs）。ほかの相手は、records に続けて
 // データソースを 2 つ（frame-stub.mjs の e2e と tracker）設定した
-// hexascope（playwright.config.ts の 5 つ目の hexascope）。tracker の既定の表（課題の見積もり）が、自分の表と e2e の usage の表（課題を
+// heptascope（playwright.config.ts の 5 つ目の heptascope）。tracker の既定の表（課題の見積もり）が、自分の表と e2e の usage の表（課題を
 // 持つ使用量）の結び issue-cost を述べる（データソースをまたぐ結び）。点の種類の button と右の盤の字は canvas の中なので、画面が
 // data-kinds-at に書く中心を押し、data- の欄で確かめる。
 import { expect, test, type Page } from '@playwright/test';
-import { HEXASCOPE, JOINED, RECORDS, SAMPLE, WITH_JOINS, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
+import { HEPTASCOPE, JOINED, RECORDS, SAMPLE, WITH_JOINS, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
 
 /** 点の種類の段の `k` 番目の button の中心（`data-kinds-at`。0 は「データソースのまま」）。 */
 async function kindAt(page: Page, k: number): Promise<{ x: number; y: number }> {
@@ -115,7 +115,7 @@ test('#points= の結びがどのデータソースにも無ければ、デー�
 
 test('既定のデータソースだけでも、点の種類に「セッションごとの使用量と出来事の数」が出て、選ぶと使用量と出来事の表を読んでセッションで結ぶ', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${HEXASCOPE}/`);
+  await openReady(page, `${HEPTASCOPE}/`);
   await expect(body(page)).toHaveAttribute('data-sources', '');
   await expect(body(page)).toHaveAttribute('data-kind', 'source');
   // 仕事の表との結び usage-work も並ぶ。段の 1 つ目の結びが usage-events。

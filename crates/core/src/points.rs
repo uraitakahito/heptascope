@@ -262,7 +262,7 @@ mod tests {
     fn frame(fields: Value, values: Value) -> Frame {
         Frame::parse(
             &json!({
-                "protocol": "hexascope/1",
+                "protocol": "heptascope/1",
                 "source": {"name": "test"},
                 "from": "2026-12-01T00:00:00Z",
                 "to": "2026-12-02T00:00:00Z",

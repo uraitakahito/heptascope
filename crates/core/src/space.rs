@@ -1566,7 +1566,7 @@ mod tests {
                 .collect()
         };
         let frame = serde_json::json!({
-            "protocol": "hexascope/1", "source": {"name": "hosts"},
+            "protocol": "heptascope/1", "source": {"name": "hosts"},
             "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z",
             "fields": [
                 {"name": "host", "type": "string", "role": "dimension", "key": true, "hidden": true},
