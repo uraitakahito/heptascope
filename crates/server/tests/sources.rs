@@ -687,28 +687,10 @@ async fn 引数が無い_読めない_table_の字が違う問いは_400_で_デ
     assert_eq!(fake.seen().len(), 0);
 }
 
-/// 受け渡しの名を替える前の答え（`hexascope/1`）。形は今の名の物と同じ。
-fn former() -> Response {
-    json(
-        StatusCode::OK,
-        &MINIMAL.replace("heptascope/1", "hexascope/1"),
-    )
-}
-
-#[tokio::test]
-async fn 前の名の版で答えるデータソースも_今の名の物と同じに中継する() {
-    let fake = source(former).await;
-    let (status, _, body) = send(&app(&ci(&fake), Config::default()), get(&frame(NAME))).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    // 頁が 1 つの答えは、データソースが返した字のまま。画面は、同じ読み方で読む。
-    assert!(body.contains("\"hexascope/1\""), "{body}");
-    assert_eq!(Frame::parse(&body), Frame::parse(MINIMAL));
-}
-
 #[tokio::test]
 async fn データソースの答えが_frame_として読めない_版が違う_2xx_でない時は_502_で_中身を出さない() {
     type Reply = fn() -> Response;
-    let unreadable: [(&str, Reply); 6] = [
+    let unreadable: [(&str, Reply); 7] = [
         ("JSON でない", || {
             json(StatusCode::OK, "<html>秘密の字</html>")
         }),
@@ -716,6 +698,13 @@ async fn データソースの答えが_frame_として読めない_版が違う
             json(
                 StatusCode::OK,
                 &MINIMAL.replace("heptascope/1", "heptascope/2"),
+            )
+        }),
+        // 前の名の版（0.35.0 までは読んだ）。
+        ("前の名の版", || {
+            json(
+                StatusCode::OK,
+                &MINIMAL.replace("heptascope/1", "hexascope/1"),
             )
         }),
         ("要る欄が無い", || {

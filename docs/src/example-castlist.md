@@ -6,7 +6,7 @@
 
 ## 起こす
 
-castlist は **5.2.0 から**を使う（項目の名と、値の解説を渡す版）。`HEPTASCOPE_SOURCES` に、使用量の frame の口を書く（ほかの設定は [動かす](run.md)）。
+castlist は **6.0.0 から**を使う（frame を `heptascope/1` で渡す版。項目の名と値の解説は 5.2.0 から渡す）。`HEPTASCOPE_SOURCES` に、使用量の frame の口を書く（ほかの設定は [動かす](run.md)）。
 
 ```text
 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage

@@ -31,7 +31,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
   - `HEPTASCOPE_SOURCE_HOSTS` の名は `HEPTASCOPE_SOURCES` に在る物だけで、同じ名を 2 度書かない。host は英数字と `.`・`-` だけで、port は書かなくてよい（書くなら 1〜65535）。項の間の空白と末尾の `,` は、同じく誤り。
   - `HEPTASCOPE_SOURCE_ALIASES` の名は、前の名も今の名も、データソースの名と同じ字の決まり（英小文字・数字・`-` だけで、英小文字か数字で始まる）。今の名は `HEPTASCOPE_SOURCES` に在る物だけ。前の名は、`HEPTASCOPE_SOURCES` に在る名を使えず、同じ前の名を 2 度書かない。空の値は、別名が無いのと同じ。項の間の空白と末尾の `,` は、同じく誤り。
 - **既定のデータソース**: 画面が初めに開くデータソースで、`source` の無い問い（`/api/frame?from=…&to=…`）が読む物。`HEPTASCOPE_DEFAULT_SOURCE` を書かなければ、`HEPTASCOPE_SOURCES` の初めの名。
-- **castlist をデータソースにする**: 5.2.0 からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEPTASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist.box:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
+- **castlist をデータソースにする**: 6.0.0 からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEPTASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist.box:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
 - データソースには `GET` しか送らない。`Host` は、`HEPTASCOPE_SOURCE_HOSTS` に書いた字で送る。書かなければ、聞く先の `<host>:<port>` のまま送る。
 - データソースの聞く先は画面に出さない（`/api/sources` は名と、読めた frame の題・表の一覧と、既定の名と、前の名だけ）。画面はデータソースを直に読まないので、CSP も変わらない。
 - データソースは、みなで 1 度に 1 つずつ読む（並んで待てるのは 8 つまで）。データソースの答えは、頁 1 つが 4 MiB まで（越えれば 502）、頁を継いだ全体が 48 MiB まで（越える前に止め、「途中まで」で返す。継いだ答えは、画面へ流し終えるまで次の問いを読み始めない）。データソースをいくつ書いても、server が同時に持つデータソースの答えは 1 つ分なので、container の memory（200 MiB）は替えなくてよい（[サーバーの API](api.md) の「[上限](api.md#上限)」）。
@@ -54,7 +54,7 @@ container run -d --name heptascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEPTAS
 
 - castlist は container の名 `castlist.box` で届く（既定の network では、Apple Container の DNS が domain `box` の名を答える。domain の付かない名では届かない）。
 - 用語集への link と、値からの link は、データソースの frame が持つ（heptascope の設定には無い）。castlist なら、castlist を起こす行の `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS` に書く。開くのは見る人のブラウザなので、行き先は host の口で書く（container の名ではない）。行き先が起きていない時は書かない（書くと、開けない link が出る）。
-- **castlist をデータソースにするなら、castlist は 5.2.0 から**（項目の名と値の解説を渡す版）。5.1.0 に向けると、名を渡さない項目が列の id のまま出る。frame の口の無い、5.1.0 より古い castlist に向けると、heptascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
+- **castlist をデータソースにするなら、castlist は 6.0.0 から**（frame を `heptascope/1` で渡す版）。5.2.0 までは前の名 `hexascope/1` で渡すので、`/api/frame` が 502 になり、画面は「（データソースの名）の答えを読めません」と出す（0.35.0 は読んだ）。frame の口の無い、5.1.0 より古い castlist に向けると、heptascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
 
 > [!WARNING]
 > `-p` には必ず `127.0.0.1:` を書く。`-p 8804:8080` と書くと LAN に開く。
@@ -103,7 +103,7 @@ container start heptascope
 3. 6 は、今の「起こす」のとおり、名 `heptascope`・今の設定の名で起こす。前の起こし方の行の設定は、名の頭を `HEXASCOPE_` から `HEPTASCOPE_` に替える（値は同じ）。今は読まない設定は外す。`HEXASCOPE_` で始まる名が 1 つでも残ると、起きない（上の「設定」の「前の名の設定」）。
 4. 7 は、`container list` と `container logs` に今の名 `heptascope` を書く。
 
-- 受け渡しの名は `heptascope/1` に替えたが、0.35.0 は前の名 `hexascope/1` の frame も同じに読む。データソースは、heptascope を上げた後に替えてよい（[受け渡し](protocol.md) の「版」）。
+- 受け渡しの名は `heptascope/1` に替えた。0.35.0 は前の名 `hexascope/1` の frame も同じに読むが、0.36.0 からは読まない。0.34.x 以前から上げる時は、まず 0.35.0 に上げてデータソースを `heptascope/1` に替え、その後に 0.36.0 以降へ上げる（[受け渡し](protocol.md) の「版」）。
 - 0.33.x 以前から上げる時は、下の節も読む（データソースを先に整えるのは同じ）。
 
 ### 0.33.x から上げる

@@ -269,30 +269,6 @@ async fn 行の無い頁が混じっても_列を継げる() {
 }
 
 #[tokio::test]
-async fn 前の名の版の頁も継ぎ_継いだ答えの版は_1_頁目の字のまま() {
-    let former = |n: u32, rest: &str| two_rows(n, rest).replace("heptascope/1", "hexascope/1");
-    // 前の名と今の名の頁が混じっても継ぐ（データソースを替える途中）。
-    let fake = pages(vec![
-        (None, ok(former(1, r#""next": "p2","#))),
-        (Some("p2"), ok(two_rows(2, r#""next": "p3","#))),
-        (Some("p3"), ok(former(3, ""))),
-    ])
-    .await;
-    let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    // 継いだ答えの頭は 1 頁目の本文の字で、画面はどちらの名も同じに読む。
-    let top: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(top["protocol"], "hexascope/1", "{body}");
-    Frame::parse(&body).unwrap();
-    assert_eq!(
-        repos(&body),
-        [
-            "repo-1a", "repo-1b", "repo-2a", "repo-2b", "repo-3a", "repo-3b"
-        ]
-    );
-}
-
-#[tokio::test]
 async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わない頁_列の違う頁_聞けない頁は_502() {
     let other_fields = FIELDS.replace(r#""unit": "min""#, r#""unit": "s""#);
     let cases: Vec<(&str, Reply, &str)> = vec![

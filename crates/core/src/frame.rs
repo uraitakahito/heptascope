@@ -5,7 +5,7 @@
 //! server（データソースに聞く側）と、画面（WebAssembly）の両方が使う。
 //!
 //! 誤り（[`FrameError`]。そのデータソースだけを「読めない」にする）と、捨てる物を分ける:
-//! - 誤り: JSON の object でない・版が `heptascope/1`（か、前の名の `hexascope/1`）でない・要る欄の欠け・名の字の誤り・同じ列の名・
+//! - 誤り: JSON の object でない・版が `heptascope/1` でない・要る欄の欠け・名の字の誤り・同じ列の名・
 //!   時刻の役の列が 2 つ以上・時刻の役の列が `datetime` でない・`unit` と `currency` の両方・正でない `floor`・
 //!   0 から 12 の桁でない `decimals`・時刻の列でない `bucket`・読めない `bucket`・`dimension` でない `key`・役に合わない `agg`・
 //!   形の崩れた比・無い列か `measure` でない列か自分か比の列を指す比・数の役（`measure`）の列が数の型でない・
@@ -29,9 +29,6 @@ use time::format_description::well_known::Rfc3339;
 
 /// 書く版。読む時も受ける。
 pub const PROTOCOL: &str = "heptascope/1";
-
-/// 前の名の版。形は [`PROTOCOL`] と同じで、読む時だけ受ける（データソースが名を替えるまでの間。書くのは [`PROTOCOL`] だけ）。
-pub const FORMER_PROTOCOL: &str = "hexascope/1";
 
 /// 読んで確かめた frame。列の記述（[`Frame::fields`]）と値（[`Frame::columns`]）は同じ並び。
 #[derive(Debug, Clone, PartialEq)]
@@ -504,7 +501,7 @@ pub enum FrameError {
     Json(String),
     /// 頭が JSON の object でない。
     NotObject,
-    /// 版が [`PROTOCOL`] でも [`FORMER_PROTOCOL`] でもない（見えた版。無ければ `None`）。
+    /// 版が [`PROTOCOL`] でない（見えた版。無ければ `None`）。
     Protocol(Option<String>),
     /// 要る欄が無い。
     Missing(String),
@@ -605,10 +602,7 @@ impl fmt::Display for FrameError {
             Self::Json(e) => write!(f, "JSON として読めない: {e}"),
             Self::NotObject => write!(f, "frame が JSON の object でない"),
             Self::Protocol(Some(seen)) => {
-                write!(
-                    f,
-                    "受けない版の frame（{seen}。受けるのは {PROTOCOL} と、前の名の {FORMER_PROTOCOL}）"
-                )
+                write!(f, "受けない版の frame（{seen}。受けるのは {PROTOCOL}）")
             }
             Self::Protocol(None) => write!(f, "frame に版（protocol）が無い"),
             Self::Missing(at) => write!(f, "要る欄 {at} が無い"),
@@ -682,7 +676,7 @@ impl Frame {
             });
         };
         match get(&top, "protocol") {
-            Some(Value::String(seen)) if seen == PROTOCOL || seen == FORMER_PROTOCOL => {}
+            Some(Value::String(seen)) if seen == PROTOCOL => {}
             Some(Value::String(seen)) => return Err(FrameError::Protocol(Some(seen.clone()))),
             Some(seen) => return Err(FrameError::Protocol(Some(seen.to_string()))),
             None => return Err(FrameError::Protocol(None)),
@@ -3788,17 +3782,6 @@ mod tests {
     }
 
     #[test]
-    fn 前の名の版も_今の名の版と同じに読み_書くのは今の名だけ() {
-        let now = minimal();
-        assert_eq!(now["protocol"], "heptascope/1");
-        let mut former = now.clone();
-        former["protocol"] = json!("hexascope/1");
-        let read = Frame::parse(&former.to_string()).unwrap();
-        assert_eq!(read, Frame::parse(&now.to_string()).unwrap());
-        assert_eq!(read.to_json()["protocol"], "heptascope/1");
-    }
-
-    #[test]
     fn 本文と頭の誤り() {
         assert!(matches!(
             Frame::parse("not json").unwrap_err(),
@@ -3811,10 +3794,11 @@ mod tests {
 
         for other in [
             "heptascope/2",
+            "hexascope/1",
             "hexascope/2",
             "heptascope",
             "hexascope",
-            "Hexascope/1",
+            "Heptascope/1",
             "usagescope/1",
             "",
         ] {
@@ -3823,9 +3807,8 @@ mod tests {
             let e = err(v);
             assert_eq!(e, FrameError::Protocol(Some(other.into())));
             assert!(
-                e.to_string().contains(&format!(
-                    "（{other}。受けるのは heptascope/1 と、前の名の hexascope/1）"
-                )),
+                e.to_string()
+                    .contains(&format!("（{other}。受けるのは heptascope/1）")),
                 "{e}"
             );
         }
