@@ -146,7 +146,7 @@ container start heptascope
 
 前の版で、「版を上げる」の 4〜8 をする（data を持たないので、戻す物は無い）。4 と 6 の `latest` は戻す先の版 `v<version>` に替え（`latest` はいちばん新しい版を指すので、前の版にならない）、6 の「新しい版」と 7 の「上げた版」は、戻す先の版と読む。
 
-0.35.0 から 0.34.0 以前へ戻す時は、前の名で起こす: 5 は今の名で打ち（`container stop heptascope`・`container delete heptascope`）、image は `ghcr.io/uraitakahito/hexascope:v<version>`（名を替えた後に、GitHub の package も手元の image も消したので、どこからも取れない。要る時は、repo の tag `v<version>` から image を作り直す）、設定の名の頭は `HEXASCOPE_`、container の名は `hexascope`。受け渡しの名が `heptascope/1` だけのデータソースは、0.34.0 以前では読めない（データソースも前の名に戻す）。
+0.35.0 から 0.34.0 以前へ戻す時は、前の名で起こす: 5 は今の名で打ち（`container stop heptascope`・`container delete heptascope`）、image は `ghcr.io/uraitakahito/hexascope:v<version>`（名を替えた後に、GitHub の package も手元の image も消したので、どこからも取れない。要る時は、repo の tag `v<version>` を取り出し、その `Containerfile` で image を作り直す。作り直した image の digest は release の物と違うので、release の digest では照らさない）、設定の名の頭は `HEXASCOPE_`、container の名は `hexascope`。受け渡しの名が `heptascope/1` だけのデータソースは、0.34.0 以前では読めない（データソースも前の名に戻す）。
 
 0.5.0 から 0.4.0 以前へ戻す時は、前の名で起こす: image は `ghcr.io/uraitakahito/usagescope:v<version>`（package を消した後は、手元の image の倉にある物。`container image ls` で見る）、設定は `USAGESCOPE_CASTLIST_URL`、container の名は `usagescope`。
 
