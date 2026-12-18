@@ -2,6 +2,13 @@
 
 版ごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。
 
+## 0.36.0
+
+前の受け渡しの名を読むのをやめた版。画面の振る舞い・`/api/frame`・`/api/sources`・設定・口（8080）は 0.35.0 と同じ。**castlist をデータソースにするなら 6.0.0 から**（frame を `heptascope/1` で渡す版。先に上げる）。
+
+- **受け渡し**: 前の名の版 `hexascope/1` の frame を読まない。ほかの受けない版と同じく、そのデータソースだけを「読めない」にする（`/api/frame` は 502）。誤りの字は「受けるのは heptascope/1」。
+- **動かし方**: データソースがみな `heptascope/1` で渡すのを見てから、image の版を替えて起こし直す（`ghcr.io/uraitakahito/heptascope:v0.36.0` か `:latest`）。設定は 0.35.0 と同じ。0.34.x 以前から上げる時は、先に 0.35.0 に上げる（本の「動かす」の「0.34.x 以前から上げる」）。戻すなら 0.35.0 の image で起こし直す。
+
 ## 0.35.0
 
 名を hexascope から heptascope に替える版。前の名は hexascope。画面の振る舞い・`/api/frame`・`/api/sources`・口（8080）・castlist をデータソースにする時の要る版（5.2.0 から）は 0.34.0 と同じ。

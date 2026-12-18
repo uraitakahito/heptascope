@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "heptascope"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "axum",
  "flate2",
@@ -1097,7 +1097,7 @@ dependencies = [
 
 [[package]]
 name = "heptascope-app"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "bytemuck",
  "eframe",
@@ -1121,7 +1121,7 @@ dependencies = [
 
 [[package]]
 name = "heptascope-core"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "regex",
  "serde",
