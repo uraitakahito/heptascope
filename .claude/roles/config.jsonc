@@ -77,18 +77,5 @@
       // roster setup が、この container の版と、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs の頁を出す（t-cqm7）。
       "version": { "container": "heptascope", "docs": "https://uraitakahito.github.io/heptascope/run.html#版を上げる" },
     },
-    // 前の名の container。名を替える間（0.34.x の container hexascope を止めて消すまで）だけ守る。起こさず、確かめない。
-    // 前の名の container を消し終えたら、この宣言を外す。
-    "hexascope": {
-      "guard": "tpm",
-      "match": [
-        "--name hexascope",
-        "container start hexascope",
-        "container stop hexascope",
-        "container kill hexascope",
-        "container delete hexascope",
-        "container rm hexascope",
-      ],
-    },
   },
 }
