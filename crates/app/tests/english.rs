@@ -613,3 +613,37 @@ fn 英語の画面の右の盤の値の解説と_link_は_盤の幅に収まる(
         );
     }
 }
+
+/// 最後の枚に描いた字（部品の字も、Painter で描いた字も）。
+fn drawn_texts(harness: &Harness<'_, App>) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &harness.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn 英語の空間でも_原点には丸だけを描き_字は添えない_軸の名は描く() {
+    let harness = english("#view=space", sample(), 1280.0);
+    let texts = drawn_texts(&harness);
+    assert!(
+        !harness.state().status().origin.is_empty(),
+        "原点の丸は描く"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("X ")),
+        "矢の先の軸の名は描く: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "Origin"),
+        "原点に字を添えない: {texts:?}"
+    );
+}

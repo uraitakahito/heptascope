@@ -1729,6 +1729,40 @@ fn 原点の印は_芯の原点を目の行列で写した所で_回すと動き
     assert_eq!(harness.state().status().origin, "");
 }
 
+/// 最後の枚に描いた字（部品の字も、Painter で描いた字も）。
+fn drawn_texts(harness: &Harness<'_, App>) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &harness.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn 空間の原点には丸だけを描き_字は添えない_軸の名は描く() {
+    let harness = space(answer(sample()));
+    let texts = drawn_texts(&harness);
+    assert!(
+        !harness.state().status().origin.is_empty(),
+        "原点の丸は描く"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("X ")),
+        "矢の先の軸の名は描く: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "原点"),
+        "原点に字を添えない: {texts:?}"
+    );
+}
+
 // ---- タイムライン（棒・時の窓・再生） ----
 
 /// 見本の答えの期間（2026-10-28T12:34:56Z から 31 日）。
