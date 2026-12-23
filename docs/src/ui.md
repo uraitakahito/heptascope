@@ -382,7 +382,7 @@ http://127.0.0.1:<port>/#view=space&x=region&scatter.color=shop
 | `/licenses/rust-std-COPYRIGHT.html` | 画面の wasm に入る Rust の std とその依存の許しの文 | `text/html; charset=utf-8` |
 
 - `/licenses/` の 2 つのほかは、どれも binary に埋め込んである（file を読みに行かない）。`Cache-Control: no-cache` と、中身の写し（SHA-256 の頭）の `ETag` を付け、`If-None-Match` が合えば 304 で返す。
-- `Accept-Encoding: gzip` の問いには、gzip で返す（`/api/frame` も）。wasm は 7.9 MB ほどで、gzip 後は 2.4 MB ほど。
+- `Accept-Encoding: gzip` の問いには、gzip で返す（`/api/frame` も）。wasm は 8.6 MB ほどで、gzip 後は 2.7 MB ほど（0.36.2。今の大きさは、`ci/build-web.sh` が終わりに出す）。
 - `/licenses/` の 2 つは、image の build の段で作って `/licenses` に置いた file を、問いの来た時に読んで返す（`crates/server/src/licenses.rs`。この 2 つの名のほかは 404。file の無い所（手元の `cargo run`）でも 404）。`Cache-Control: no-cache` を付け、`ETag` は付けない。`rust-std-COPYRIGHT.html` は外（Rust の toolchain）の HTML なので、画面より狭い CSP（`default-src 'none'`。何も読ませない）を付ける（inline の style が効かず、字だけの表示になる）。入口の HTML の、canvas の下の細い行（高さ 18）の右の端に、一覧への link（と `<link rel="license">`）がある（0.19.0 までは canvas の右下の隅に重ねていて、タイムラインの棒や右の盤に重なった）。
 - HTML には inline の script・style が無い。CSP（[概要](index.md) の「[セキュリティ](index.md#セキュリティ)」）は `script-src 'self' 'wasm-unsafe-eval'` のままで、画面は、heptascope が配る file と `/api/frame`・`/api/sources` にしか触らない。
 - 画面をまだ build していない server（[開発](development.md) の「画面を build する」）は、代わりの小さな file を配り、開くと「画面を起こせません: 画面はまだ build されていません（ci/build-web.sh を流す）」と出る（英語の時は「Cannot start the screen: …」。後ろの訳は、言語に依らずこの字）。どちらを配っているかは、`/healthz` の `web` の欄（`built`・`placeholder`）で分かる。

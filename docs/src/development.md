@@ -21,6 +21,7 @@ ci/check-wording.sh                                                # 公開す�
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
 ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
 ci/test-check-image-absent.sh                                      # 同じ tag の image が無いかの確かめの試験（偽の docker で打つ）
+ci/test-is-newest-release.sh                                       # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験
 ci/test-docs-only.sh                                               # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
 ci/build-web.sh                                                    # 画面を WebAssembly にして、server が埋め込む置き場に置く（下の「画面を build する」）
@@ -33,7 +34,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山   # データソースの頁を上限まで辿った時の memory の山を測る（CI では流さない）
 ```
 
-設定は環境変数 6 つ。形が違えば、訳を出して起きない。
+設定は環境変数 5 つ。形が違えば、訳を出して起きない。
 
 | 名 | 中身 | 既定 |
 |---|---|---|
