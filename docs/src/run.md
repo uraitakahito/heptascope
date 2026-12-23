@@ -70,7 +70,7 @@ container start heptascope
 
 ## 版を上げる
 
-新しい版は、GitHub の [release](https://github.com/uraitakahito/heptascope/releases) に出る（README にも「v<版> を出した」と書く）。data を持たないので、写しも移行も要らない。止めてから起こすまでの間は、画面が開けない。
+新しい版は、GitHub の [release](https://github.com/uraitakahito/heptascope/releases) に出る。data を持たないので、写しも移行も要らない。止めてから起こすまでの間は、画面が開けない。
 
 1. 今の版を見る: `curl -s http://127.0.0.1:8804/healthz` の `version`。
 2. [CHANGELOG.md](https://github.com/uraitakahito/heptascope/blob/main/CHANGELOG.md) の、今の版より後から上げる版までの節を読む。各節の「動かし方」の行に、その版に上げる時に替える物（image・設定（環境変数）・container の名・口）を書いてある（節の頭の 1 文にも、データソースにする castlist の要る版と、前と同じ物を書いてある）。替える物があれば、6 の命令をそれに合わせる。
