@@ -5,6 +5,11 @@
 //!   コードのどこかが引く（余り）。
 //! - `t(`・`t_args(` の初めの引数は、いつも字（変数や `format!` で渡すと、ここで拾えず、抜けが黙って通るため）。
 //! - `t_args` が渡す変数の名と、file の字が使う変数の名が同じ（どの file でも）。
+//!
+//! コードを読んで確かめる決まりを、もう 1 つここに置く（同じ読み方を使うため）:
+//!
+//! - link の部品（egui の `Link`）は、どれも link の字（`link_text`。青）を受ける。字の色を白に固定してあるので、
+//!   色を名指さない字を渡すと、押せる link が、押せない字と同じ白になる。
 // 試験の道具なので、file を同期で読む（server の async の断りは、ここには当たらない）。
 #![allow(clippy::disallowed_methods)]
 #![cfg(not(target_arch = "wasm32"))]
@@ -375,4 +380,42 @@ fn 鍵の名は英小文字と数字とハイフン() {
             );
         }
     }
+}
+
+#[test]
+fn link_の部品には_どれも_link_の字を渡す() {
+    const PART: &str = "Link::new(";
+    // egui の近道（中で link の部品を作り、字の色を名指せない）と、opener を渡して開く Hyperlink は使わない。
+    const SHORTCUTS: [&str; 4] = [".link(", ".hyperlink(", ".hyperlink_to(", "Hyperlink::"];
+    let mut bad = Vec::new();
+    let mut seen = 0;
+    for path in sources() {
+        let name = path.strip_prefix(root()).unwrap().display().to_string();
+        let text = fs::read_to_string(&path).expect("src の file を読む");
+        // 試験の置き場の誤り（`before_tests` が挙げる物）は、鍵の試験が見るので、ここでは捨てる。
+        let code = without_comments(&before_tests(&name, &text, &mut Vec::new()));
+        for (n, line) in code.lines().enumerate() {
+            let at = format!("{name} の {} 行目: {}", n + 1, line.trim());
+            if let Some(found) = line.find(PART) {
+                seen += 1;
+                if !line[found + PART.len()..].starts_with("link_text(") {
+                    bad.push(format!("link の字（link_text）でない字を渡している。{at}"));
+                }
+            }
+            if SHORTCUTS.iter().any(|shortcut| line.contains(shortcut)) {
+                bad.push(format!(
+                    "egui の近道か Hyperlink で link を作っている（Link に link_text を渡す）。{at}"
+                ));
+            }
+        }
+    }
+    assert!(
+        seen > 0,
+        "link の部品を 1 つも見つけられない（探し方が古い）"
+    );
+    assert!(
+        bad.is_empty(),
+        "link の作り方が決まりに合わない:\n{}",
+        bad.join("\n")
+    );
 }

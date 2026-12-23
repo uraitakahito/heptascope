@@ -15,6 +15,9 @@ pub const MUTE: Color32 = Color32::from_rgb(138, 148, 166);
 pub const FG: Color32 = Color32::from_rgb(226, 232, 242);
 /// 強調。
 pub const ACCENT: Color32 = Color32::from_rgb(86, 168, 255);
+/// 押せる字（link）の色。強調と同じ青。字に使う青は、押すと何かが起きる物だけにする（押せない字を青くすると、link に見える）。
+/// 軸の色分け（X の青）と、読んでいる間の印は、この決まりの外。
+pub const LINK: Color32 = ACCENT;
 /// 知らせの帯（途中まで・届かない）の地と字。
 pub const NOTICE_BG: Color32 = Color32::from_rgb(64, 48, 16);
 pub const NOTICE_FG: Color32 = Color32::from_rgb(255, 214, 128);
@@ -47,6 +50,9 @@ pub fn apply(ctx: &egui::Context) {
         visuals.window_fill = PANEL;
         visuals.extreme_bg_color = BG;
         visuals.override_text_color = Some(FG);
+        // link の字の色は、字の色の固定（上の行）が先に効くので、link の字に [`LINK`] を名指す（`app.rs` の `link_text`）。
+        // ここで決まるのは、指を乗せた時の下線の色。
+        visuals.hyperlink_color = LINK;
         visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
         visuals.widgets.inactive.weak_bg_fill = CARD;
         visuals.widgets.inactive.bg_fill = CARD;
