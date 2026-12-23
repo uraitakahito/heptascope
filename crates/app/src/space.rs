@@ -62,13 +62,13 @@ pub(crate) struct Raw {
     pub(crate) more: usize,
 }
 
-/// 軸の名と「原点」の字の枠を、描く枠の端から離す長さ（字の下の地は枠より 2 点広いので、それより広く）。
+/// 軸の名の枠を、描く枠の端から離す長さ（字の下の地は枠より 2 点広いので、それより広く）。
 const NAME_MARGIN: f32 = 4.0;
 
 /// 点の後に、点の上へ重ねて描く軸の矢の濃さ（点の下に隠れた矢の向きも見えるように、薄く透かして重ねる）。
 const ARROW_OVER: f32 = 0.45;
 
-/// 原点の字と軸の名の下に敷く地の濃さ（点の色の上でも字が読めるように）。
+/// 軸の名の下に敷く地の濃さ（点の色の上でも字が読めるように）。
 const PLATE: f32 = 0.75;
 
 /// 軸の矢（原点から出る 3 本の辺）の太さ（画面の点の単位。ほかの辺は 1）。
@@ -78,9 +78,8 @@ const ARROW_WIDTH: f32 = 2.5;
 const HEAD_LENGTH: f32 = 9.0;
 const HEAD_HALF: f32 = 4.0;
 
-/// 原点の丸の半径と、「原点」の字を丸から離す長さ（画面の点の単位）。
+/// 原点の丸の半径（画面の点の単位）。字は添えない。
 const ORIGIN_RADIUS: f32 = 4.0;
-const ORIGIN_GAP: f32 = 6.0;
 
 /// 軸（X・Y・Z）の色。
 fn axis_color(k: usize) -> Color32 {
@@ -815,7 +814,7 @@ fn paint(
     (drawn.len(), near(true), near(false))
 }
 
-/// 点の後に描く物: 軸の矢を薄く重ねた物・原点の丸と「原点」の字・3 本の軸の名。原点の近くの点に隠れないように、点を描いた
+/// 点の後に描く物: 軸の矢を薄く重ねた物・原点の丸・3 本の軸の名。原点の近くの点に隠れないように、点を描いた
 /// 後に描く。
 #[derive(Debug, Default)]
 struct Marks {
@@ -937,7 +936,7 @@ fn spans(plane: Plane) -> ([usize; 2], usize) {
     }
 }
 
-/// 箱の 12 の辺・奥の 2 つの壁と床の格子・軸の色の矢・3 本の軸の目盛りの字（重なる字は間引く）。原点の丸と字・軸の名は
+/// 箱の 12 の辺・奥の 2 つの壁と床の格子・軸の色の矢・3 本の軸の目盛りの字（重なる字は間引く）。原点の丸・軸の名は
 /// 置き所を決めて返し、点の後に描く（[`Marks`]）。
 ///
 /// 格子を置くのは、目から見て奥の壁（x と y のそれぞれで、目の向きの側の壁）と床（z の目の向きの側の面。下から見上げる時は上の面）
@@ -945,7 +944,7 @@ fn spans(plane: Plane) -> ([usize; 2], usize) {
 /// 原点（芯の [`origin`]。3 本の軸が始まる角）から出る 3 本の辺は、灰の辺でなく、軸の色の太い線と矢じり（軸の矢）で描く。軸の名
 /// （`X 地域` の形）は、その矢の先に置く。目に依らない所なので、回しても別の辺へ跳ばない。
 /// 目盛りの字は、手前の辺に置く（X は手前の床の辺、Y は横の床の辺、Z は奥の縦の辺）。
-/// 字の間引きは軸 1 本ずつ（芯の [`labels`]。優先の尺度が軸ごとに違う）で、その後に、先に置いた原点の字・軸の名と目盛りの字に
+/// 字の間引きは軸 1 本ずつ（芯の [`labels`]。優先の尺度が軸ごとに違う）で、その後に、先に置いた軸の名と目盛りの字に
 /// 重なる字を落とす（2 本の軸の字が出会う、箱の角の所）。
 /// 箱の半分の幅は `edges`（芯の [`edges`]）、等間隔の軸の目盛りの刻みは `steps`（[`steps`]）。
 ///
@@ -1113,29 +1112,6 @@ fn scaffold(
             taken.push(rect.expand(LABEL_GAP));
             marks.texts.push((rect.min, galley));
         }
-        // 「原点」の字: 丸の横の、箱の中心から離れる側（目盛りの字は辺の上か下に並ぶので、横に置くと重なりにくい）。
-        let galley = painter.layout_no_wrap(t("space-origin"), FontId::proportional(TICK_FONT), FG);
-        let side = if origin.x < center.x { -1.0 } else { 1.0 };
-        let at = beyond(
-            origin,
-            vec2(side, 0.0),
-            galley.size(),
-            ORIGIN_RADIUS + ORIGIN_GAP,
-        );
-        // 原点が枠の内に写る時だけ、字を枠の内へ寄せる（外なら丸は枠で切られて見えないので、字も前どおり枠で切らせる。
-        // 端に字だけが残ると、そこに原点が在ると読める）。
-        let rect = egui::Rect::from_center_size(at, galley.size());
-        let shown = egui::Rect::from_min_max(
-            pos2(area.min[0], area.min[1]),
-            pos2(area.max[0], area.max[1]),
-        );
-        let rect = if shown.contains(origin) {
-            within(rect, area)
-        } else {
-            rect
-        };
-        taken.push(rect.expand(LABEL_GAP));
-        marks.texts.push((rect.min, galley));
     }
     for k in 0..3 {
         let marks = ticks_by(view, axes[k], scale[k], steps[k]);
