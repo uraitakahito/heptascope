@@ -44,9 +44,9 @@ pub const FOOT_FADE: f32 = 0.44;
 /// 空間の点から床へ下ろす線（落とし線）の濃さ（点の色に掛ける）。
 pub const DROP_FADE: f32 = 0.42;
 
-/// 空間の霞: いちばん奥の点の塗りを、地の色へ寄せる割合。塗りの色は値を表すので、控えめに留める: 奥でも、時の窓の外の灰・地・
-/// ほかの色と見分けられる限り（下の試験）。
-pub const HAZE: f32 = 0.2;
+/// 空間の霞: いちばん奥の点の塗りを、地の色へ寄せる割合。塗りの色は値を表すので、控えめに留める: いちばん奥でも、時の窓の外の灰と地から
+/// 見分けられ、カテゴリの色の凡例でいちばん近い色が、自分の色のままの限り（下の試験。0.2 では、奥の水色が凡例の緑に寄る）。
+pub const HAZE: f32 = 0.15;
 /// 空間の霞: 値を表さない物（点の縁・足跡・落とし線）の、いちばん奥で地の色へ寄せる割合。
 pub const HAZE_PLAIN: f32 = 0.6;
 
@@ -127,6 +127,25 @@ mod tests {
                     gap(drawn, seen)
                 );
                 assert!(gap(seen, bg) > 40.0, "霞 {haze} の {color:?} と地");
+            }
+        }
+    }
+
+    #[test]
+    fn 霞んだカテゴリの色に_凡例でいちばん近い色は_自分の色() {
+        let seen =
+            |k: usize, haze: f32| over_bg(PALETTE[k].map(f32::from), crate::FILL * (1.0 - haze));
+        for k in 0..PALETTE.len() {
+            for step in 0..=10 {
+                let haze = HAZE * step as f32 / 10.0;
+                let own = gap(seen(k, haze), seen(k, 0.0));
+                for other in (0..PALETTE.len()).filter(|&other| other != k) {
+                    let off = gap(seen(k, haze), seen(other, 0.0));
+                    assert!(
+                        own < off,
+                        "霞 {haze} の {k} 番: 自分と {own}・{other} 番と {off}"
+                    );
+                }
             }
         }
     }

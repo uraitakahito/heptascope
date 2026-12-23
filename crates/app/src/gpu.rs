@@ -3,19 +3,19 @@
 //! - 1 点 = 1 instance（位置・半径・塗りの色）。4 つの頂点の四角を、fragment shader で円に切る。
 //! - 点を GPU に送るのは、点が替わった時（答えか割り当てか絞りが替わった後の初めの枚。[`Scene::fresh`]）だけ。絞りに合わない
 //!   点は送らない。毎枚は、目の行列などの
-//!   小さな uniform だけを送る。
+//!   小さな uniform だけを送る。時の窓が動いた枚は、混み方（点ごとに数 1 つ。[`Dots::crowds`]）も数え直して送る。
 //! - 時の窓の内外も、点を送り直さずに決める: 点ごとに時刻（期間の初めからの秒）を持たせ、窓の始めと終わり（同じ物差し）と
 //!   灰の色を uniform で送り、窓の外の点は、vertex shader で塗りを灰にし、塗りと縁を [`OUTSIDE_FADE`] の濃さにする
 //!   （Painter の道と同じ決まり）。窓が無い時は、uniform の印（`window.z` が 0）で、みな内として描く。
-//!   窓の外の点は深さを書かず（1 度目で捨てる）、窓の内の点の後に描く（3 度目）。だから灰の点は、手前に在れば奥の点の上に
+//!   窓の外の点は深さを書かず（深さの描きで捨てる）、窓の内の点の後に描く。だから灰の点は、手前に在れば奥の点の上に
 //!   薄く重なり（奥の点を隠さない。Painter と同じ）、奥に在れば、手前の窓の内の点の深さで隠れる。灰の点どうしの重なりは、
 //!   描く順に依る（どれも薄いので、見分けにくい）。
 //!   秒は f32 なので、1 年の期間の終わりの近くで 2 秒ほどの細かさ。窓の端から 1 秒ほどの内の点は、CPU（ミリ秒）と内外が違いうる。
 //! - 写しは芯の [`heptascope_core::Eye::matrix`] の行列をそのまま使う（WGSL では `vec4(p, 1.0) * m`）ので、CPU の写し
 //!   （[`heptascope_core::project`]。指の下の点の選び・枠・字）と同じ所に点が写る。半径も [`heptascope_core::Eye::apparent`]
 //!   と同じ遠近の決まり。
-//! - 重なりは深さの buffer（[`DEPTH_BITS`]）で決める。描きは 3 度: 1 度目は、窓の内の点の塗りの芯（覆いが 1 の所）だけの深さを
-//!   書き、色は書かない。2 度目は窓の内の点、3 度目は窓の外の点を、深さを書かずに比べて（同じか手前なら通す）、色を重ねる。半透明の縁と端を滑らかにする画素は
+//! - 重なりは深さの buffer（[`DEPTH_BITS`]）で決める。初めに、窓の内の点の塗りの芯（覆いが 1 の所）だけの深さを
+//!   書き、色は書かない。続けて、足跡・落とし線・窓の内の点・窓の外の点の順に、深さを書かずに比べて（同じか手前なら通す）、色を重ねる。半透明の縁と端を滑らかにする画素は
 //!   深さを書かないので、重なった点の見え方は、点を描く順に依らない（手前の点の芯の下の、奥の点だけが隠れる）。
 //!   見た目（塗りの濃さ・白の縁）は Painter と同じ。違いは 2 つ: 手前の点の塗り（88%）の下の奥の点は、Painter では 12% 透けて
 //!   見えるが、GPU では隠れる。次の手前・奥の手がかりは、GPU だけが描く。
@@ -51,8 +51,6 @@ pub(crate) struct Instance {
     fill: [u8; 4],
     /// 時刻（期間の初めからの秒）。
     t: f32,
-    /// 床の同じ升に在る点の数（[`Dots::crowds`]）。
-    crowd: f32,
 }
 
 /// 毎枚送る値。
@@ -257,7 +255,7 @@ fn fs_linear_mark(i: Mark) -> @location(0) vec4<f32> {
     return to_linear(mark(i));
 }
 
-// 1 度目（深さだけ）: 塗りの芯（覆いが 1 で、縁の混ざらない所）だけを残す。色は書かない（pipeline の write_mask が空）。
+// 深さだけの描き: 塗りの芯（覆いが 1 で、縁の混ざらない所）だけを残す。色は書かない（pipeline の write_mask が空）。
 // 窓の外の点（fade が 1 より小さい）は深さを書かない: 薄い灰の点が、奥の窓の内の点を消さない（Painter と同じく透けて見える）。
 @fragment
 fn fs_depth(i: Out) -> @location(0) vec4<f32> {
@@ -267,7 +265,7 @@ fn fs_depth(i: Out) -> @location(0) vec4<f32> {
     return vec4<f32>(0.0);
 }
 
-// 2 度目は窓の内の点だけ、3 度目は窓の外の点（fade が 1 より小さい）だけを描く。
+// 色の描き: 窓の内の点だけの回と、窓の外の点（fade が 1 より小さい）だけの回に分ける。
 fn only(i: Out, outside: bool) {
     if ((i.fade < 1.0) != outside) {
         discard;
@@ -302,7 +300,7 @@ fn fs_linear_outside(i: Out) -> @location(0) vec4<f32> {
 
 /// GPU に置く物（eframe の描き手の `callback_resources` に置き、callback が引く）。
 struct Resources {
-    /// 1 度目（窓の内の点の芯の深さだけ）・2 度目（窓の内の点の色）・3 度目（窓の外の点の色）。
+    /// 窓の内の点の芯の深さだけ・窓の内の点の色・窓の外の点の色。
     depth: wgpu::RenderPipeline,
     pipeline: wgpu::RenderPipeline,
     outside: wgpu::RenderPipeline,
@@ -312,7 +310,10 @@ struct Resources {
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
     instances: wgpu::Buffer,
-    /// `instances` に入る点の数。
+    /// 点ごとの混み方（`instances` と同じ並び）と、その版（[`Gpu::crowds_version`]）。
+    crowds: wgpu::Buffer,
+    crowds_version: u64,
+    /// `instances` と `crowds` に入る点の数。
     capacity: usize,
     /// GPU に在る点の数と、その版（[`Gpu::version`] と同じなら、送り直さない）。
     count: u32,
@@ -335,11 +336,26 @@ fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     })
 }
 
+fn crowd_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("heptascope の点の混み方"),
+        size: (capacity * size_of::<f32>()) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
 /// GPU の描き手。点の値（CPU の側）を持ち、替わるたびに版を進める。GPU に送るのは、版が替わった枚の callback だけ
 /// （egui が枚を捨てて描き直しても、点は描き手に残るので、次の枚で送る）。
 pub(crate) struct Gpu {
     points: Arc<Vec<Instance>>,
     version: u64,
+    /// `points` の並びの、[`Dots`] の番号。
+    order: Vec<usize>,
+    /// 点ごとの混み方（`points` と同じ並び）・その版・数えた時の窓。
+    crowds: Arc<Vec<f32>>,
+    crowds_version: u64,
+    window: Option<[f32; 2]>,
     /// 形を選んでいれば、形ごとの、点の並びの初めと数（点は形の番号の順に並ぶ）。
     parts: Option<Parts>,
     /// egui の描き手（[`Resources`] の置き場）。
@@ -384,9 +400,9 @@ impl Gpu {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let attributes = wgpu::vertex_attr_array![
-            0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32, 4 => Float32
-        ];
+        let attributes =
+            wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32];
+        let crowd = wgpu::vertex_attr_array![4 => Float32];
         let fragment = fragment(state.target_format);
         // 点の pipeline。`vertex` と `entry` は vertex と fragment の入口、`write_depth` は深さを書くか、`colors` は色を書くか。
         let make = |label: &str, vertex: &str, entry: &str, write_depth: bool, colors: bool| {
@@ -396,11 +412,18 @@ impl Gpu {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some(vertex),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<Instance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attributes,
-                    })],
+                    buffers: &[
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: size_of::<Instance>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &attributes,
+                        }),
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: size_of::<f32>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &crowd,
+                        }),
+                    ],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -423,7 +446,7 @@ impl Gpu {
                     ..Default::default()
                 },
                 // 深さの buffer は eframe が持つ（WebOptions の depth_buffer。毎枚、消してから egui を描く）。
-                // 1 度目は芯の深さを書き（手前の点が勝つ）、2 度目は書かずに比べる（自分の芯と同じ深さも通す）。
+                // 深さだけの描きは芯の深さを書き（手前の点が勝つ）、ほかは書かずに比べる（自分の芯と同じ深さも通す）。
                 depth_stencil: egui_wgpu::depth_format_from_bits(DEPTH_BITS, 0).map(|format| {
                     wgpu::DepthStencilState {
                         format,
@@ -477,6 +500,8 @@ impl Gpu {
             uniform,
             bind,
             instances: instance_buffer(device, FIRST_CAPACITY),
+            crowds: crowd_buffer(device, FIRST_CAPACITY),
+            crowds_version: 0,
             capacity: FIRST_CAPACITY,
             count: 0,
             version: 0,
@@ -486,26 +511,22 @@ impl Gpu {
         Self {
             points: Arc::default(),
             version: 0,
+            order: Vec::new(),
+            crowds: Arc::default(),
+            crowds_version: 0,
+            window: None,
             parts: None,
             renderer: Arc::clone(&state.renderer),
             holding: false,
         }
     }
 
-    /// 点の値を、instance の並びにする（絞りに合う点だけ）。形を選んでいれば、形の番号の順に並べ、形ごとの初めと数も返す。
-    fn instances(dots: &Dots) -> (Vec<Instance>, Option<Parts>) {
+    /// 描く点の並び（絞りに合う点だけの、[`Dots`] の番号）。形を選んでいれば、形の番号の順に並べ、形ごとの初めと数も返す。
+    fn order(dots: &Dots) -> (Vec<usize>, Option<Parts>) {
         // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
         let shown = (0..dots.at.len()).filter(|&i| dots.shown[i]);
-        let crowd = dots.crowds();
-        let instance = |i: usize| Instance {
-            at: dots.at[i],
-            radius: dots.radius[i],
-            fill: dots.fill[i].to_array(),
-            t: dots.t[i],
-            crowd: crowd[i],
-        };
         let Some(form) = &dots.form else {
-            return (shown.map(instance).collect(), None);
+            return (shown.collect(), None);
         };
         let mut order: Vec<usize> = shown.collect();
         order.sort_by_key(|&i| form[i]);
@@ -518,17 +539,29 @@ impl Gpu {
             part.0 = start;
             start += part.1;
         }
-        (order.into_iter().map(instance).collect(), Some(parts))
+        (order, Some(parts))
     }
 }
 
 impl Renderer for Gpu {
     fn draw(&mut self, painter: &egui::Painter, scene: Scene<'_>) {
-        if let Some(dots) = scene.fresh {
-            let (points, parts) = Self::instances(dots);
-            self.points = Arc::new(points);
-            self.parts = parts;
+        let dots = scene.dots;
+        if scene.fresh {
+            (self.order, self.parts) = Self::order(dots);
+            let instance = |&i: &usize| Instance {
+                at: dots.at[i],
+                radius: dots.radius[i],
+                fill: dots.fill[i].to_array(),
+                t: dots.t[i],
+            };
+            self.points = Arc::new(self.order.iter().map(instance).collect());
             self.version += 1;
+        }
+        if scene.fresh || self.window != scene.window {
+            let crowds = dots.crowds(scene.window);
+            self.crowds = Arc::new(self.order.iter().map(|&i| crowds[i]).collect());
+            self.crowds_version += 1;
+            self.window = scene.window;
         }
         if self.parts.is_some() {
             self.holding = true;
@@ -562,6 +595,8 @@ impl Renderer for Gpu {
                 uniform,
                 points: Arc::clone(&self.points),
                 version: self.version,
+                crowds: Arc::clone(&self.crowds),
+                crowds_version: self.crowds_version,
                 parts: self.parts,
                 rect: scene.rect,
             },
@@ -587,6 +622,8 @@ struct Draw {
     uniform: Uniform,
     points: Arc<Vec<Instance>>,
     version: u64,
+    crowds: Arc<Vec<f32>>,
+    crowds_version: u64,
     parts: Option<Parts>,
     rect: egui::Rect,
 }
@@ -608,12 +645,20 @@ impl egui_wgpu::CallbackTrait for Draw {
             if self.points.len() > r.capacity {
                 r.capacity = self.points.len().next_power_of_two();
                 r.instances = instance_buffer(device, r.capacity);
+                r.crowds = crowd_buffer(device, r.capacity);
             }
             if !self.points.is_empty() {
                 queue.write_buffer(&r.instances, 0, bytemuck::cast_slice(&self.points));
             }
             r.count = u32::try_from(self.points.len()).unwrap_or(u32::MAX);
             r.version = self.version;
+        }
+        // 混み方は、点を送り直した枚と、時の窓が動いた枚（点が替われば、混み方の版も必ず進む）。
+        if r.crowds_version != self.crowds_version {
+            if !self.crowds.is_empty() {
+                queue.write_buffer(&r.crowds, 0, bytemuck::cast_slice(&self.crowds));
+            }
+            r.crowds_version = self.crowds_version;
         }
         if let Some(parts) = &self.parts {
             // egui が callback の枠を画素に直すのと同じ計算（重ねる絵を、画素ごとに合わせる）。
@@ -656,6 +701,7 @@ impl egui_wgpu::CallbackTrait for Draw {
         }
         pass.set_bind_group(0, &r.bind, &[]);
         pass.set_vertex_buffer(0, r.instances.slice(..));
+        pass.set_vertex_buffer(1, r.crowds.slice(..));
         let mut run = |pipelines: &[&wgpu::RenderPipeline]| {
             for pipeline in pipelines {
                 pass.set_pipeline(pipeline);
@@ -670,7 +716,7 @@ impl egui_wgpu::CallbackTrait for Draw {
             }
             return;
         }
-        // 1 度目: 窓の内の点の芯の深さだけ。2 度目: 窓の内の点の色。3 度目: 窓の外の点の色（深さは、どちらも比べるだけ）。
+        // 窓の内の点の芯の深さだけを書き、足跡・落とし線・窓の内の点の色・窓の外の点の色の順に重ねる（深さは比べるだけ）。
         run(&[&r.depth, &r.foot, &r.drop, &r.pipeline, &r.outside]);
     }
 }

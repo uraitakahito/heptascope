@@ -6,7 +6,6 @@
 //! 点も egui の Painter で描く。
 //!
 //! 目と写しと選びと目盛りは芯（`heptascope_core::space`）の純な計算。ここは、それを描いて、指の操作を目に渡すだけ。
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::{Color32, FontId, Galley, Pos2, RichText, Sense, Shape, Stroke, pos2, vec2};
@@ -202,16 +201,29 @@ impl Dots {
         }
     }
 
-    /// 点ごとの、床の同じ升に在る点の数（見せる点だけを数える。見せない点は 0）。落とし線を、混んだ所ほど薄くするのに使う。
-    /// 時の窓は見ない（窓が動いても点を送り直さない。再生の間に線の濃さがちらつかない）。
-    pub fn crowds(&self) -> Vec<f32> {
-        let cell = |i: usize| [0, 1].map(|k| (self.at[i][k] / CELL).floor() as i32);
-        let mut counts: HashMap<[i32; 2], f32> = HashMap::new();
-        for i in (0..self.at.len()).filter(|&i| self.shown[i]) {
-            *counts.entry(cell(i)).or_default() += 1.0;
+    /// 点ごとの、床の同じ升に在る点の数。落とし線を、混んだ所ほど薄くするのに使う。数えるのは落とし線を描く点だけ（見せる点のうち、
+    /// 時の窓 `window`（[`Scene::window`]）の内の点）で、ほかの点は 0。升は、床の辺をそれぞれ [`CELLS`] に分けた物。
+    pub fn crowds(&self, window: Option<[f32; 2]>) -> Vec<f32> {
+        let cell = |i: usize| {
+            let [x, y] = [0, 1].map(|k| {
+                let along = (self.at[i][k] / self.edges[k] + 1.0) / 2.0;
+                ((along * CELLS as f32) as usize).min(CELLS - 1)
+            });
+            y * CELLS + x
+        };
+        let cells: Vec<Option<usize>> = (0..self.at.len())
+            .map(|i| {
+                let inside = window.is_none_or(|[from, to]| (from..to).contains(&self.t[i]));
+                (self.shown[i] && inside).then(|| cell(i))
+            })
+            .collect();
+        let mut counts = vec![0.0; CELLS * CELLS];
+        for &cell in cells.iter().flatten() {
+            counts[cell] += 1.0;
         }
-        (0..self.at.len())
-            .map(|i| if self.shown[i] { counts[&cell(i)] } else { 0.0 })
+        cells
+            .into_iter()
+            .map(|cell| cell.map_or(0.0, |cell| counts[cell]))
             .collect()
     }
 
@@ -239,8 +251,10 @@ pub struct Scene<'a> {
     pub matrix: Matrix,
     /// 目の距離（点の半径の遠近の決まり [`Eye::apparent`] に使う）。
     pub distance: f32,
-    /// 点の値。点を作り直した枚（答えか割り当てが替わった後の初めの枚）だけ在る。ほかの枚は無く、描き手は前に受けた点を描く。
-    pub fresh: Option<&'a Dots>,
+    /// 点の値。
+    pub dots: &'a Dots,
+    /// 点の値が、前の枚から替わったか（答えか割り当てか絞りが替わった後の初めの枚）。替わっていなければ、描き手は前に送った点を描く。
+    pub fresh: bool,
     /// 時の窓の始めと終わり（期間の初めからの秒。[`Dots::t`] と同じ物差し）。窓が無ければ無い。窓の外の点は灰で描く。
     pub window: Option<[f32; 2]>,
     /// 床の高さ（箱の中の z。格子を描く、目から見て奥の側の面）。点の足跡と落とし線を、ここに置く。
@@ -256,8 +270,8 @@ fn haze(distance: f32, edges: [f32; 3]) -> [f32; 2] {
     [distance - r, distance + r]
 }
 
-/// 混み方を数える、床の升の幅（箱の中の長さ）。
-const CELL: f32 = 0.06;
+/// 混み方を数える升の数（床の 1 辺ごと）。
+const CELLS: usize = 32;
 
 /// 空間の点の描き手（wasm では GPU）。軸・格子・字・選んだ点と指を乗せた点の枠は、描き手に依らず Painter で描く。
 pub trait Renderer: std::fmt::Debug {
@@ -703,7 +717,8 @@ impl Room {
                         rect: frame,
                         matrix: m,
                         distance: eye.distance(),
-                        fresh: fresh.then_some(dots),
+                        dots,
+                        fresh,
                         window: lens.bounds(),
                         floor: far_side(&m, edges, 2),
                         haze: haze(eye.distance(), edges),
@@ -1398,18 +1413,46 @@ mod tests {
     }
 
     #[test]
-    fn 混み方は_床の同じ升の_見せる点だけを数え_高さは見ない() {
+    fn 混み方は_床の同じ升の_落とし線を描く点だけを数え_高さは見ない() {
         let dots = Dots {
             at: vec![
                 [0.01, 0.01, -0.5],
                 [0.02, 0.03, 0.5],
                 [0.5, 0.01, 0.0],
                 [0.03, 0.02, 0.1],
+                [1.0, -1.0, 0.0],
             ],
-            shown: vec![true, true, true, false],
+            t: vec![0.0, 10.0, 10.0, 10.0, 20.0],
+            shown: vec![true, true, true, false, true],
+            edges: heptascope_core::space::EXTENT,
             ..Dots::default()
         };
-        assert_eq!(dots.crowds(), [2.0, 2.0, 1.0, 0.0]);
+        assert_eq!(dots.crowds(None), [2.0, 2.0, 1.0, 0.0, 1.0]);
+        // 時の窓の外の点は数えない（始めは内、終わりは外）。
+        assert_eq!(dots.crowds(Some([10.0, 20.0])), [0.0, 1.0, 1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn 混み方の升は_箱の辺が縮んでも_辺の同じ割合() {
+        let dots = |edges: [f32; 3]| Dots {
+            at: (0..CELLS)
+                .map(|i| {
+                    [
+                        ((i as f32 + 0.5) / CELLS as f32 * 2.0 - 1.0) * edges[0],
+                        0.0,
+                        0.0,
+                    ]
+                })
+                .collect(),
+            t: vec![0.0; CELLS],
+            shown: vec![true; CELLS],
+            edges,
+            ..Dots::default()
+        };
+        for x in [1.0, 0.3, heptascope_core::EDGE_MIN] {
+            let crowds = dots([x, 1.0, 0.7]).crowds(None);
+            assert!(crowds.iter().all(|&n| n == 1.0), "半分の幅 {x}: {crowds:?}");
+        }
     }
 
     #[test]
