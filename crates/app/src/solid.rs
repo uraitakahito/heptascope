@@ -9,7 +9,7 @@
 //!   （標本 4 つ・深さ付き）に描き、滑らかにまとめた絵を egui の枠に重ねる。絵は、大きさが替わった時だけ作り直し、空間を見せて
 //!   いない時と形を外した時に手放す（[`Solid::release`]）。
 //! - 描きは 2 度: 窓の内の点を深さ付きで描き、その後に窓の外の点を、深さを比べるだけで書かずに、灰で薄く重ねる（丸の道と同じ決まり。
-//!   形は保つ）。時の窓が動いても、点は送り直さない。
+//!   形は保つ）。奥ほど霞むのも、丸の道と同じ。時の窓が動いても、点は送り直さない。
 use eframe::egui_wgpu::{self, wgpu};
 use heptascope_core::Matrix;
 
@@ -71,6 +71,9 @@ struct U {
     misc: vec4<f32>,
     window: vec4<f32>,
     outside: vec4<f32>,
+    haze: vec4<f32>,
+    ground: vec4<f32>,
+    foot: vec4<f32>,
     right: vec4<f32>,
     up: vec4<f32>,
     back: vec4<f32>,
@@ -96,6 +99,8 @@ struct Out {
     @location(0) inset: f32,
     // 面の色（面の中では同じ）と、濃さ。
     @location(1) @interpolate(flat) fill: vec4<f32>,
+    // 霞の深さ（丸の道と同じ。いちばん手前で 0、いちばん奥で 1。窓の外の点は 0）。
+    @location(2) @interpolate(flat) depth: f32,
 };
 
 fn place(i: In, outside: bool) -> Out {
@@ -106,7 +111,8 @@ fn place(i: In, outside: bool) -> Out {
         return out;
     }
     // 中心が手前の限りより近い点は、丸と同じく描かない。
-    if ((vec4<f32>(i.at, 1.0) * u.m).z < 0.0) {
+    let center = vec4<f32>(i.at, 1.0) * u.m;
+    if (center.z < 0.0) {
         out.pos = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return out;
     }
@@ -119,6 +125,7 @@ fn place(i: In, outside: bool) -> Out {
     let lit = mix(u.shade.x, u.shade.y, 0.5 + 0.5 * dot(i.normal, u.light.xyz));
     let fill = select(i.fill.rgb, u.outside.rgb, outside);
     out.fill = vec4<f32>(min(fill * lit, vec3<f32>(1.0)), select(1.0, u.window.w, outside));
+    out.depth = select(clamp((center.w - u.haze.x) * u.haze.y, 0.0, 1.0), 0.0, outside);
     return out;
 }
 
@@ -135,7 +142,9 @@ fn vs_outside(i: In) -> Out {
 // 面の色に、面の縁の白い線（1 画素）を混ぜる。`inset` は縁で 0 で、1 画素の替わり（fwidth）で割れば、縁からの画素の数になる。
 fn shade(i: Out) -> vec4<f32> {
     let line = clamp(1.0 - i.inset / max(fwidth(i.inset), 1e-6), 0.0, 1.0);
-    return vec4<f32>(mix(i.fill.rgb, vec3<f32>(1.0), u.edge.a * line), 1.0) * i.fill.a;
+    let fill = mix(i.fill.rgb, u.ground.rgb, i.depth * u.haze.z);
+    let edge = mix(vec3<f32>(1.0), u.ground.rgb, i.depth * u.haze.w);
+    return vec4<f32>(mix(fill, edge, u.edge.a * line), 1.0) * i.fill.a;
 }
 
 @fragment

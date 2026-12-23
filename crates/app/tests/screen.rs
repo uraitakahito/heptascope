@@ -1574,9 +1574,10 @@ impl Renderer for Recorder {
             rect: scene.rect,
             matrix: scene.matrix,
             distance: scene.distance,
-            fresh: scene.fresh.map(|dots| dots.at.clone()),
+            fresh: scene.fresh.then(|| scene.dots.at.clone()),
             solid: scene
                 .fresh
+                .then_some(scene.dots)
                 .map(|dots| (dots.form.clone(), dots.radius.clone(), dots.reach.clone())),
         });
     }
