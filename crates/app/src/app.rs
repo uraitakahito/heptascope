@@ -2611,8 +2611,9 @@ pub(crate) fn term_info(
     view: &View,
     column: impl heptascope_core::view::ColumnRef,
 ) {
-    // ℹ（U+2139）は egui の既定の font（NotoEmoji）に在る字。ⓘ（U+24D8）は無く、見る人のブラウザを動かす環境の font に依って四角に
-    // 描かれうる。
+    // ℹ（U+2139）は、egui に同梱の font のうち NotoEmoji だけに在る字。egui 0.37 では、NotoEmoji は feature `monochrome_emoji_fonts` が
+    // 要り、入れていない（入るのは Ubuntu-Light・Hack・egui-icons）。Web では、同梱の font に無い字を、eframe がブラウザの canvas で描く
+    // （`eframe` の `web/canvas_glyphs.rs`）ので、ℹ も、見る人のブラウザを動かす環境の font で描かれる。
     let info = ui.add(egui::Button::new(RichText::new("ℹ").size(11.5)).frame(false));
     let about = t_args("term-info", &[("slot", name.into())]);
     info.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about));
