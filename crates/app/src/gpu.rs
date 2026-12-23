@@ -17,9 +17,13 @@
 //! - 重なりは深さの buffer（[`DEPTH_BITS`]）で決める。描きは 3 度: 1 度目は、窓の内の点の塗りの芯（覆いが 1 の所）だけの深さを
 //!   書き、色は書かない。2 度目は窓の内の点、3 度目は窓の外の点を、深さを書かずに比べて（同じか手前なら通す）、色を重ねる。半透明の縁と端を滑らかにする画素は
 //!   深さを書かないので、重なった点の見え方は、点を描く順に依らない（手前の点の芯の下の、奥の点だけが隠れる）。
-//!   見た目（塗りの濃さ・白の縁）は Painter と同じ。違いは 1 つ: 手前の点の塗り（88%）の下の奥の点は、Painter では 12% 透けて
-//!   見えるが、GPU では隠れる。
-//! - 形を選んでいる時（[`Dots::form`] が在る時）は、点を形の番号の順に並べて送り、[`crate::solid`] が立体で描く。上の丸の道は通らない。
+//!   見た目（塗りの濃さ・白の縁）は Painter と同じ。違いは 2 つ: 手前の点の塗り（88%）の下の奥の点は、Painter では 12% 透けて
+//!   見えるが、GPU では隠れる。次の手前・奥の手がかりは、GPU だけが描く。
+//! - 手前・奥の手がかりを 2 つ足す（どちらも、時の窓の内の点だけ）。
+//!   - 足跡と落とし線: 点の真下の床（格子を描く面）に灰の丸を寝かせ、点の中心から床まで細い線を下ろす。離れた点どうしでも、
+//!     床のどのマスの上に在るかで前後が読める。点の色より先に描くので、点の色は濁らない。形を選んでいる時も同じ物を描く。
+//!   - 霞: 奥ほど、地の色へ寄せる。値を表す塗りは控えめ（[`HAZE`]）、値を表さない縁・足跡・線は強め（[`HAZE_PLAIN`]）。
+//! - 形を選んでいる時（[`Dots::form`] が在る時）は、点を形の番号の順に並べて送り、[`crate::solid`] が立体で描く。丸は描かない。
 use std::sync::Arc;
 
 use eframe::egui_wgpu::{self, wgpu};
@@ -30,7 +34,7 @@ use heptascope_core::space::NEAR;
 use crate::form::FORMS;
 use crate::solid::{Parts, Solid};
 use crate::space::{Dots, EDGE, Renderer, Scene};
-use crate::theme::{OUTSIDE, OUTSIDE_FADE};
+use crate::theme::{BG, DROP_FADE, FOOT, FOOT_FADE, HAZE, HAZE_PLAIN, OUTSIDE, OUTSIDE_FADE};
 
 /// 深さの buffer の bit の数（eframe の `WebOptions::depth_buffer` と、点の pipeline の深さの形）。
 pub(crate) const DEPTH_BITS: u8 = 24;
@@ -47,6 +51,8 @@ pub(crate) struct Instance {
     fill: [u8; 4],
     /// 時刻（期間の初めからの秒）。
     t: f32,
+    /// 床の同じ升に在る点の数（[`Dots::crowds`]）。
+    crowd: f32,
 }
 
 /// 毎枚送る値。
@@ -59,12 +65,18 @@ pub(crate) struct Uniform {
     pub(crate) frame: [f32; 4],
     /// 縁の色（premultiplied。0〜1）。
     edge: [f32; 4],
-    /// 写す深さの手前の限り（芯の `NEAR`）・縁の太さ（画面の点の単位）・使わない・使わない。
+    /// 写す深さの手前の限り（芯の `NEAR`）・縁の太さ（画面の点の単位）・床の高さ（箱の中の z）・落とし線の濃さ。
     misc: [f32; 4],
     /// 時の窓の始めと終わり（期間の初めからの秒）・窓が在れば 1（無ければ 0。始めと終わりは見ない）・窓の外の点の濃さ。
     window: [f32; 4],
     /// 窓の外の点の塗りの色（0〜1。不透明）。
     outside: [f32; 4],
+    /// 霞の始まりの深さ・始まりから終わりまでの長さの逆数・点の塗りの霞・値を表さない物（縁・足跡・落とし線）の霞。
+    haze: [f32; 4],
+    /// 地の色（0〜1。不透明）。霞は、ここへ寄せる。
+    ground: [f32; 4],
+    /// 足跡の色（premultiplied。0〜1）。
+    foot: [f32; 4],
 }
 
 // uniform は 16 byte ごとに並ぶ（WGSL の vec4 と mat4x4 の並び）。
@@ -111,6 +123,9 @@ struct U {
     misc: vec4<f32>,
     window: vec4<f32>,
     outside: vec4<f32>,
+    haze: vec4<f32>,
+    ground: vec4<f32>,
+    foot: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -123,7 +138,19 @@ struct Out {
     @location(2) fill: vec4<f32>,
     // 塗りと縁に掛ける濃さ（窓の内は 1）。
     @location(3) fade: f32,
+    // 霞の深さ（いちばん手前で 0、いちばん奥で 1。窓の外の点は、もう薄いので 0）。
+    @location(4) depth: f32,
 };
+
+// 目からの深さ `w` の所の、霞の深さ。
+fn deep(w: f32) -> f32 {
+    return clamp((w - u.haze.x) * u.haze.y, 0.0, 1.0);
+}
+
+// 窓の外（窓が在り、[始め, 終わり) の外）か。
+fn is_outside(t: f32) -> bool {
+    return u.window.z > 0.5 && (t < u.window.x || t >= u.window.y);
+}
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @location(0) at: vec3<f32>, @location(1) radius: f32,
@@ -143,10 +170,16 @@ fn vs(@builtin(vertex_index) v: u32, @location(0) at: vec3<f32>, @location(1) ra
     out.off = corner * reach;
     out.r = r;
     // 窓の外（窓が在り、[始め, 終わり) の外）の点は、灰で薄く描く。
-    let outside = u.window.z > 0.5 && (t < u.window.x || t >= u.window.y);
+    let outside = is_outside(t);
     out.fill = select(fill, u.outside, outside);
     out.fade = select(1.0, u.window.w, outside);
+    out.depth = select(deep(clip.w), 0.0, outside);
     return out;
+}
+
+// premultiplied の色を、地の色へ `k` だけ寄せる（濃さは替えない）。
+fn hazed(c: vec4<f32>, k: f32) -> vec4<f32> {
+    return vec4<f32>(mix(c.rgb, u.ground.rgb * c.a, k), c.a);
 }
 
 // Painter の円と同じ見た目: 半径までを塗り、その外に太さ misc.y の縁（塗りの外側）。端は 1 画素で滑らかにする。
@@ -158,7 +191,70 @@ fn shade(i: Out) -> vec4<f32> {
         discard;
     }
     let rim = clamp(d - i.r + 0.5, 0.0, 1.0);
-    return mix(i.fill, u.edge, rim) * cover * i.fade;
+    let fill = hazed(i.fill, i.depth * u.haze.z);
+    let edge = hazed(u.edge, i.depth * u.haze.w);
+    return mix(fill, edge, rim) * cover * i.fade;
+}
+
+// 点の足跡と落とし線。
+struct Mark {
+    @builtin(position) pos: vec4<f32>,
+    // 足跡の中心からの位置（端で 1）。線では 0。
+    @location(0) off: vec2<f32>,
+    @location(1) color: vec4<f32>,
+};
+
+// 描かない印（枠の外へ出す）。
+fn no_mark() -> Mark {
+    return Mark(vec4<f32>(2.0, 2.0, 2.0, 1.0), vec2<f32>(0.0), vec4<f32>(0.0));
+}
+
+// 足跡: 点の真下の床に寝かせた、点と同じ半径の丸。
+@vertex
+fn vs_foot(@builtin(vertex_index) v: u32, @location(0) at: vec3<f32>, @location(1) radius: f32,
+           @location(3) t: f32) -> Mark {
+    if (is_outside(t)) {
+        return no_mark();
+    }
+    let corner = vec2<f32>(f32(v & 1u) * 2.0 - 1.0, f32(v >> 1u) * 2.0 - 1.0);
+    // 目の距離の所での、画面の 1 点の、箱の中の長さ。
+    let point = u.frame.w * 2.0 / (length(u.m[1].xyz) * max(u.frame.y, 1.0));
+    let clip = vec4<f32>(at.xy + corner * radius * point, u.misc.z, 1.0) * u.m;
+    let center = vec4<f32>(at.xy, u.misc.z, 1.0) * u.m;
+    return Mark(clip, corner, hazed(u.foot, deep(center.w) * u.haze.w));
+}
+
+// 落とし線: 点の中心から足跡の中心まで、太さ 1（画面の点の単位）の線。床の同じ升の点が 2 つを越えたら、その数で割って薄くする
+// （線が集まっても、幕のように埋まらない）。
+@vertex
+fn vs_drop(@builtin(vertex_index) v: u32, @location(0) at: vec3<f32>, @location(2) fill: vec4<f32>,
+           @location(3) t: f32, @location(4) crowd: f32) -> Mark {
+    let a = vec4<f32>(at, 1.0) * u.m;
+    let b = vec4<f32>(at.xy, u.misc.z, 1.0) * u.m;
+    // どちらかの端が目の手前の限りより近い線は、写せないので描かない。
+    if (is_outside(t) || min(a.w, b.w) < u.misc.x) {
+        return no_mark();
+    }
+    let along = (b.xy / b.w - a.xy / a.w) * u.frame.xy;
+    let side = vec2<f32>(-along.y, along.x) / max(length(along), 1e-6);
+    let end = select(a, b, (v >> 1u) == 1u);
+    let shift = side * (f32(v & 1u) * 2.0 - 1.0) / u.frame.xy * end.w;
+    let color = hazed(fill, deep(end.w) * u.haze.w) * u.misc.w * min(2.0 / max(crowd, 1.0), 1.0);
+    return Mark(vec4<f32>(end.xy + shift, end.zw), vec2<f32>(0.0), color);
+}
+
+fn mark(i: Mark) -> vec4<f32> {
+    return i.color * (1.0 - smoothstep(0.5, 1.0, length(i.off)));
+}
+
+@fragment
+fn fs_gamma_mark(i: Mark) -> @location(0) vec4<f32> {
+    return mark(i);
+}
+
+@fragment
+fn fs_linear_mark(i: Mark) -> @location(0) vec4<f32> {
+    return to_linear(mark(i));
 }
 
 // 1 度目（深さだけ）: 塗りの芯（覆いが 1 で、縁の混ざらない所）だけを残す。色は書かない（pipeline の write_mask が空）。
@@ -210,6 +306,9 @@ struct Resources {
     depth: wgpu::RenderPipeline,
     pipeline: wgpu::RenderPipeline,
     outside: wgpu::RenderPipeline,
+    /// 点の足跡と、落とし線（点の色より先に描く）。
+    foot: wgpu::RenderPipeline,
+    drop: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind: wgpu::BindGroup,
     instances: wgpu::Buffer,
@@ -285,17 +384,18 @@ impl Gpu {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let attributes =
-            wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32];
+        let attributes = wgpu::vertex_attr_array![
+            0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32, 4 => Float32
+        ];
         let fragment = fragment(state.target_format);
-        // 点の pipeline。`entry` は fragment の入口、`write_depth` は深さを書くか、`colors` は色を書くか。
-        let make = |label: &str, entry: &str, write_depth: bool, colors: bool| {
+        // 点の pipeline。`vertex` と `entry` は vertex と fragment の入口、`write_depth` は深さを書くか、`colors` は色を書くか。
+        let make = |label: &str, vertex: &str, entry: &str, write_depth: bool, colors: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs"),
+                    entry_point: Some(vertex),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: size_of::<Instance>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
@@ -342,14 +442,18 @@ impl Gpu {
                 cache: None,
             })
         };
-        let depth = make("heptascope の点の深さ", "fs_depth", true, false);
-        let pipeline = make("heptascope の点", fragment, false, true);
+        let depth = make("heptascope の点の深さ", "vs", "fs_depth", true, false);
+        let pipeline = make("heptascope の点", "vs", fragment, false, true);
         let outside = make(
             "heptascope の窓の外の点",
+            "vs",
             &format!("{fragment}_outside"),
             false,
             true,
         );
+        let mark = format!("{fragment}_mark");
+        let foot = make("heptascope の点の足跡", "vs_foot", &mark, false, true);
+        let drop = make("heptascope の落とし線", "vs_drop", &mark, false, true);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("heptascope の目"),
             size: size_of::<Uniform>() as u64,
@@ -368,6 +472,8 @@ impl Gpu {
             depth,
             pipeline,
             outside,
+            foot,
+            drop,
             uniform,
             bind,
             instances: instance_buffer(device, FIRST_CAPACITY),
@@ -390,11 +496,13 @@ impl Gpu {
     fn instances(dots: &Dots) -> (Vec<Instance>, Option<Parts>) {
         // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
         let shown = (0..dots.at.len()).filter(|&i| dots.shown[i]);
+        let crowd = dots.crowds();
         let instance = |i: usize| Instance {
             at: dots.at[i],
             radius: dots.radius[i],
             fill: dots.fill[i].to_array(),
             t: dots.t[i],
+            crowd: crowd[i],
         };
         let Some(form) = &dots.form else {
             return (shown.map(instance).collect(), None);
@@ -428,6 +536,7 @@ impl Renderer for Gpu {
             self.release();
         }
         let edge = EDGE.to_normalized_gamma_f32();
+        let [near, far] = scene.haze;
         let uniform = Uniform {
             matrix: scene.matrix,
             frame: [
@@ -437,12 +546,15 @@ impl Renderer for Gpu {
                 scene.distance,
             ],
             edge,
-            misc: [NEAR, 1.0, 0.0, 0.0],
+            misc: [NEAR, 1.0, scene.floor, DROP_FADE],
             window: match scene.window {
                 Some([from, to]) => [from, to, 1.0, OUTSIDE_FADE],
                 None => [0.0, 0.0, 0.0, OUTSIDE_FADE],
             },
             outside: OUTSIDE.to_normalized_gamma_f32(),
+            haze: [near, 1.0 / (far - near).max(1e-6), HAZE, HAZE_PLAIN],
+            ground: BG.to_normalized_gamma_f32(),
+            foot: FOOT.to_normalized_gamma_f32().map(|x| x * FOOT_FADE),
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(
             scene.rect,
@@ -524,9 +636,9 @@ impl egui_wgpu::CallbackTrait for Draw {
                     &r.instances,
                     parts,
                 );
-        } else {
-            queue.write_buffer(&r.uniform, 0, bytemuck::bytes_of(&self.uniform));
         }
+        // 足跡と落とし線は、形を選んでいる時も、丸の道と同じ物を描く。
+        queue.write_buffer(&r.uniform, 0, bytemuck::bytes_of(&self.uniform));
         Vec::new()
     }
 
@@ -542,18 +654,23 @@ impl egui_wgpu::CallbackTrait for Draw {
         if r.count == 0 {
             return;
         }
+        pass.set_bind_group(0, &r.bind, &[]);
+        pass.set_vertex_buffer(0, r.instances.slice(..));
+        let mut run = |pipelines: &[&wgpu::RenderPipeline]| {
+            for pipeline in pipelines {
+                pass.set_pipeline(pipeline);
+                pass.draw(0..4, 0..r.count);
+            }
+        };
+        // 足跡と落とし線は、点の色より先に描く（どの点の上にも線を引かず、点の色を濁さない）。
         if self.parts.is_some() {
+            run(&[&r.foot, &r.drop]);
             if let Some(solid) = &r.solid {
                 solid.paint(pass);
             }
             return;
         }
-        pass.set_bind_group(0, &r.bind, &[]);
-        pass.set_vertex_buffer(0, r.instances.slice(..));
         // 1 度目: 窓の内の点の芯の深さだけ。2 度目: 窓の内の点の色。3 度目: 窓の外の点の色（深さは、どちらも比べるだけ）。
-        for pipeline in [&r.depth, &r.pipeline, &r.outside] {
-            pass.set_pipeline(pipeline);
-            pass.draw(0..4, 0..r.count);
-        }
+        run(&[&r.depth, &r.foot, &r.drop, &r.pipeline, &r.outside]);
     }
 }

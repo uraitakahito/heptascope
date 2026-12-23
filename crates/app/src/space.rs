@@ -6,6 +6,7 @@
 //! 点も egui の Painter で描く。
 //!
 //! 目と写しと選びと目盛りは芯（`heptascope_core::space`）の純な計算。ここは、それを描いて、指の操作を目に渡すだけ。
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use egui::{Color32, FontId, Galley, Pos2, RichText, Sense, Shape, Stroke, pos2, vec2};
@@ -201,6 +202,19 @@ impl Dots {
         }
     }
 
+    /// 点ごとの、床の同じ升に在る点の数（見せる点だけを数える。見せない点は 0）。落とし線を、混んだ所ほど薄くするのに使う。
+    /// 時の窓は見ない（窓が動いても点を送り直さない。再生の間に線の濃さがちらつかない）。
+    pub fn crowds(&self) -> Vec<f32> {
+        let cell = |i: usize| [0, 1].map(|k| (self.at[i][k] / CELL).floor() as i32);
+        let mut counts: HashMap<[i32; 2], f32> = HashMap::new();
+        for i in (0..self.at.len()).filter(|&i| self.shown[i]) {
+            *counts.entry(cell(i)).or_default() += 1.0;
+        }
+        (0..self.at.len())
+            .map(|i| if self.shown[i] { counts[&cell(i)] } else { 0.0 })
+            .collect()
+    }
+
     /// 点 `i` の絵が、中心から `off`（右・上。[`Dots::radius`] と同じ単位）の所を塗っているか。
     fn covers(&self, i: usize, off: [f32; 2]) -> bool {
         self.form
@@ -229,7 +243,21 @@ pub struct Scene<'a> {
     pub fresh: Option<&'a Dots>,
     /// 時の窓の始めと終わり（期間の初めからの秒。[`Dots::t`] と同じ物差し）。窓が無ければ無い。窓の外の点は灰で描く。
     pub window: Option<[f32; 2]>,
+    /// 床の高さ（箱の中の z。格子を描く、目から見て奥の側の面）。点の足跡と落とし線を、ここに置く。
+    pub floor: f32,
+    /// 霞の始まりと終わりの、目からの深さ（[`haze`]）。
+    pub haze: [f32; 2],
 }
+
+/// 霞の始まり（薄めない）と終わり（いちばん薄める）の、目からの深さ。箱がすっぽり入る球の、いちばん手前と奥。箱を回しても替わらず、
+/// 箱の真ん中はいつも半ばになる。
+fn haze(distance: f32, edges: [f32; 3]) -> [f32; 2] {
+    let r = edges.iter().map(|e| e * e).sum::<f32>().sqrt();
+    [distance - r, distance + r]
+}
+
+/// 混み方を数える、床の升の幅（箱の中の長さ）。
+const CELL: f32 = 0.06;
 
 /// 空間の点の描き手（wasm では GPU）。軸・格子・字・選んだ点と指を乗せた点の枠は、描き手に依らず Painter で描く。
 pub trait Renderer: std::fmt::Debug {
@@ -677,6 +705,8 @@ impl Room {
                         distance: eye.distance(),
                         fresh: fresh.then_some(dots),
                         window: lens.bounds(),
+                        floor: far_side(&m, edges, 2),
+                        haze: haze(eye.distance(), edges),
                     },
                 );
             }
@@ -731,6 +761,11 @@ impl Room {
             tooltip(&painter, frame, at, view, i, &self.slots.columns(view));
         }
     }
+}
+
+/// 軸 `k` の、目から見て奥の側の面（目から箱の中心へ向かう向きは、行列の 4 行目）。
+fn far_side(m: &Matrix, edges: [f32; 3], k: usize) -> f32 {
+    if m[3][k] >= 0.0 { edges[k] } else { -edges[k] }
 }
 
 /// 描いた点の数と、時の窓の内の点・外の点それぞれの、いちばん手前の点の中心。
@@ -968,10 +1003,7 @@ fn scaffold(
         }
     };
     let [ex, ey, ez] = edges;
-    // 目から箱の中心へ向かう向き（行列の 4 行目）。その向きの側の壁が奥。
-    let far = |k: usize| {
-        if m[3][k] >= 0.0 { edges[k] } else { -edges[k] }
-    };
+    let far = |k: usize| far_side(m, edges, k);
     // 床も、目から見て奥の側（上から見る時は下の面、下から見上げる時は上の面）に置く。点の前に格子が来ないように。
     let (fx, fy, floor) = (far(0), far(1), far(2));
     let grid = Stroke::new(1.0, LINE);
@@ -1344,6 +1376,50 @@ mod tests {
         let view = View::from_frame(&heptascope_core::usage_frame(&answer()));
         let dots = Dots::new(&view, &fitted(&view), None, lens, &[], edges);
         assert_eq!(dots.t[0], lens.seconds(1_793_491_200_000));
+    }
+
+    #[test]
+    fn 霞は_箱がすっぽり入る球の手前から奥までで_箱の角はみなその内() {
+        for edges in [heptascope_core::space::EXTENT, [0.5, 1.0, 0.02]] {
+            for (x, y) in [(0.0, 0.0), (200.0, 0.0), (-90.0, 150.0)] {
+                let mut eye = Eye::default();
+                eye.drag(x, y);
+                let [near, far] = haze(eye.distance(), edges);
+                assert!(((near + far) / 2.0 - eye.distance()).abs() < 1e-4, "半ば");
+                let m = eye.matrix(1.0);
+                for corner in 0..8 {
+                    let p =
+                        [0, 1, 2].map(|k| edges[k] * if corner >> k & 1 == 0 { 1.0 } else { -1.0 });
+                    let depth = (0..3).map(|k| m[3][k] * p[k]).sum::<f32>() + m[3][3];
+                    assert!((near - 1e-4..=far + 1e-4).contains(&depth), "{depth}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn 混み方は_床の同じ升の_見せる点だけを数え_高さは見ない() {
+        let dots = Dots {
+            at: vec![
+                [0.01, 0.01, -0.5],
+                [0.02, 0.03, 0.5],
+                [0.5, 0.01, 0.0],
+                [0.03, 0.02, 0.1],
+            ],
+            shown: vec![true, true, true, false],
+            ..Dots::default()
+        };
+        assert_eq!(dots.crowds(), [2.0, 2.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn 床は_上から見れば下の面_下から見上げれば上の面() {
+        let edges = heptascope_core::space::EXTENT;
+        let mut eye = Eye::default();
+        assert_eq!(far_side(&eye.matrix(1.0), edges, 2), -edges[2]);
+        // 見上げる向きまで、縦に引く。
+        eye.drag(0.0, -2000.0);
+        assert_eq!(far_side(&eye.matrix(1.0), edges, 2), edges[2]);
     }
 
     #[test]
