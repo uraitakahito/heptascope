@@ -35,8 +35,8 @@ use crate::state::{
 use crate::strip::{self, Strip};
 use crate::table::{self, Sheet};
 use crate::theme::{
-    self, ACCENT, BAND, BG, CARD, DIVIDER, DIVIDER_WIDTH, FG, MUTE, NOTICE_BG, NOTICE_FG, OUTSIDE,
-    OUTSIDE_FADE,
+    self, ACCENT, BAND, BG, CARD, DIVIDER, DIVIDER_WIDTH, FG, LINK, MUTE, NOTICE_BG, NOTICE_FG,
+    OUTSIDE, OUTSIDE_FADE,
 };
 use heptascope_core::space::{Plane, bands, painted, spread};
 
@@ -2486,6 +2486,12 @@ pub(crate) fn mute(text: &str) -> RichText {
     RichText::new(text).color(MUTE).size(11.5)
 }
 
+/// link の字（押すと開く字）。色は [`LINK`]。画面の字の色は白に固定してある（[`theme::apply`]）ので、egui の `Link` は、
+/// 字に色を名指さなければ白い字になり、押せる字が、押せない字と見分けられない。link の部品には、この字を渡す。
+pub(crate) fn link_text(text: &str) -> RichText {
+    RichText::new(text).color(LINK).size(11.5)
+}
+
 /// 答えの時刻（RFC 3339 の UTC）を、帯に出す字（`YYYY-MM-DD HH:MM UTC`）にする。無ければ「—」。
 fn clock(as_of: Option<&str>) -> String {
     match as_of {
@@ -2664,7 +2670,7 @@ pub(crate) fn term_link(
 ) {
     match field.and_then(|f| f.term.as_ref()) {
         Some(term) => {
-            let link = ui.add(egui::Link::new(RichText::new(t("term-open")).size(11.5)));
+            let link = ui.add(egui::Link::new(link_text(&t("term-open"))));
             // 読み上げの名には欄の名を入れる（用語の在る欄がいくつもあっても、どの欄の link か見分けられるように）。
             let name = t_args("term-open-for", &[("dim", label.into())]);
             link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
@@ -2679,15 +2685,14 @@ pub(crate) fn term_link(
     }
 }
 
-/// 右の盤の値の下の、値の解説（解説の付く列だけ）: 解説の 1 行と、詳しい頁への link と host。解説の無い値は「解説なし」と、解説の全体の
-/// 頁への link と host（その値の項が在るように読めないよう、字を分ける）。URL の無い物には link を出さない。押した時の開き方は、
-/// 用語の項の link と同じ（[`queue_open`]）。
+/// 右の盤の値の下の、値の解説（解説の付く列だけ）: 解説の 1 行（薄字。押せない字なので、link の色にしない）と、詳しい頁への link と
+/// host。解説の無い値は「解説なし」と、解説の全体の頁への link と host（その値の項が在るように読めないよう、字を分ける）。URL の無い物には
+/// link を出さない。押した時の開き方は、用語の項の link と同じ（[`queue_open`]）。
 pub(crate) fn value_note(ui: &mut egui::Ui, view: &View, column: usize, i: usize) {
     let Some(note) = view.note(column, i) else {
         return;
     };
-    let (line, color) = note_line(note);
-    ui.add(egui::Label::new(RichText::new(line).size(11.5).color(color)).wrap());
+    ui.add(egui::Label::new(mute(&note_line(note))).wrap());
     let dim = i18n::label(view, column);
     let (link, text, name) = match note {
         Some(note) => (
@@ -2709,7 +2714,7 @@ pub(crate) fn value_note(ui: &mut egui::Ui, view: &View, column: usize, i: usize
         ),
     };
     if let Some(link) = link {
-        let shown = ui.add(egui::Link::new(RichText::new(text).size(11.5)));
+        let shown = ui.add(egui::Link::new(link_text(&text)));
         shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
         if shown.clicked() {
             queue_open(ui.ctx(), link.url.clone());
@@ -2740,7 +2745,7 @@ pub(crate) fn value_links(ui: &mut egui::Ui, view: &View, column: usize, i: usiz
                 ),
             ),
         };
-        let shown = ui.add(egui::Link::new(RichText::new(text).size(11.5)));
+        let shown = ui.add(egui::Link::new(link_text(&text)));
         shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &name));
         if shown.clicked() {
             queue_open(ui.ctx(), url);
@@ -2928,7 +2933,7 @@ fn color_legend(ui: &mut egui::Ui, view: &View, column: usize) {
                 let label = ui.label(RichText::new(i18n::name(name)).size(11.5));
                 // 解説の付く列の名に指を乗せると、その値の解説（無い名は「解説なし」）。
                 if let Some(note) = view.name_note(column, name) {
-                    label.on_hover_text(note_line(note).0);
+                    label.on_hover_text(note_line(note));
                 }
             });
         }
@@ -3598,13 +3603,14 @@ fn hover_lines(view: &View, i: usize, used: &[usize]) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// 値の解説の 1 行と、その色: データソースの書いた解説（青）か、解説の付く列で解説の無い値の「解説なし」（薄字）。
-pub(crate) fn note_line(note: Option<&ValueNote>) -> (String, Color32) {
+/// 値の解説の 1 行: データソースの書いた解説か、解説の付く列で解説の無い値の「解説なし」。どちらも薄字で出す
+/// （押せない字。0.36.1 までは解説を青で出していて、link に見えた）。
+pub(crate) fn note_line(note: Option<&ValueNote>) -> String {
     note.and_then(|note| i18n::pick(&note.text))
-        .map_or_else(|| (t("note-none"), MUTE), |text| (text, ACCENT))
+        .unwrap_or_else(|| t("note-none"))
 }
 
-/// 点の吹き出しの字の組み: 吹き出しの行（[`hover_lines`]）の、解説の付く列の行の後に、その値の解説を `└ <解説>` で入れる
+/// 点の吹き出しの字の組み: 吹き出しの行（[`hover_lines`]）の、解説の付く列の行の後に、その値の解説を `└ <解説>`（薄字）で入れる
 /// （[`note_line`]）。`note` は、列の番号から解説を引く（解説の付かない列・値の無い点は無く、行を足さない）。字は `wrap` の幅で
 /// 折り返す（[`hover_wrap`]）。
 fn hover_job<'a>(
@@ -3622,8 +3628,7 @@ fn hover_job<'a>(
         }
         job.append(line, 0.0, format(FG));
         if let Some(note) = note(*column) {
-            let (line, color) = note_line(note);
-            job.append(&format!("\n└ {line}"), 0.0, format(color));
+            job.append(&format!("\n└ {}", note_line(note)), 0.0, format(MUTE));
         }
     }
     job
@@ -3914,7 +3919,7 @@ mod tests {
                 .format
                 .color
         };
-        // 解説が在る名: 2 行目の下に「└ 解説」（青）。
+        // 解説が在る名: 2 行目の下に「└ 解説」（薄字。押せない字を link の色にしない）。
         let job = hover_job(&lines_of, noted(Some(&main)), 1000.0);
         assert_eq!(
             lines(&job),
@@ -3926,7 +3931,7 @@ mod tests {
                 "金額"
             ]
         );
-        assert_eq!(color_of(&job, "└ セッション"), ACCENT);
+        assert_eq!(color_of(&job, "└ セッション"), MUTE);
         assert_eq!(color_of(&job, "金額"), FG);
         // 解説の無い値: 「└ 解説なし」（薄字）。
         let job = hover_job(&lines_of, noted(None), 1000.0);
@@ -3934,6 +3939,28 @@ mod tests {
         assert_eq!(color_of(&job, "└ 解説"), MUTE);
         // 解説の付かない列・値の無い点: 行を足さない。
         assert_eq!(hover_job(&lines_of, |_| None, 1000.0).text, text);
+    }
+
+    #[test]
+    fn link_の字は_字の色を白に固定した見た目でも_link_の色で_色を名指さない字は白() {
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        let style = ctx.global_style();
+        let color = |text: RichText| {
+            egui::WidgetText::from(text)
+                .into_layout_job(&style, egui::FontSelection::Default, egui::Align::Min)
+                .sections[0]
+                .format
+                .color
+        };
+        assert_eq!(color(link_text("詳しく ↗")), LINK);
+        // 色を名指さない字は、字の色の固定で白になる（egui の Link に渡すと、link も白い字になり、押せない字と見分けられない）。
+        assert_eq!(color(RichText::new("詳しく ↗").size(11.5)), FG);
+        // 押せない補いの字（値の解説・host）は薄字で、link の色と違う。
+        assert_eq!(color(mute("解説")), MUTE);
+        assert_ne!(MUTE, LINK);
+        // 指を乗せた時の下線も link の色。
+        assert_eq!(style.visuals.hyperlink_color, LINK);
     }
 
     #[test]
