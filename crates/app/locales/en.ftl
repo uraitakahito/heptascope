@@ -168,7 +168,6 @@ space-axis-spread = { $axis }: { $dim } (jittered)
 space-hint = Drag: rotate · Wheel: zoom · Double-click: reset · Click: select
 space-canvas = Space plot
 space-arrow = { $axis } { $dim }
-space-origin = Origin
 space-chosen = Selected point
 space-chosen-hint = Click a point to show it here
 space-raw = Raw rows

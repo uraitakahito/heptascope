@@ -3,7 +3,7 @@
 //! はみ出しは、部品の枠（egui_kittest の `rect()`。部品が取った場所）で見る。試験の font は egui の既定の物で、英字は
 //! 本番と同じ font なので、英語の字の幅は本番と同じに量れる（日本語の字は試験の font に無いので、日本語の幅は量れない）。
 //! 枠は、字が部品の外へ伸びる「はみ出し」は捉えるが、枠の中で「…」に詰められる切れと、Painter で描く字（空間の軸の端の名・
-//! 「原点」・目盛り）は捉えない。前の物は、決まった字（絞りの欄の薄字）の幅を量って欄の幅と比べ、後の物は、結果の写しで
+//! 目盛り）は捉えない。前の物は、決まった字（絞りの欄の薄字）の幅を量って欄の幅と比べ、後の物は、結果の写しで
 //! 目で見る。
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -612,4 +612,38 @@ fn 英語の画面の右の盤の値の解説と_link_は_盤の幅に収まる(
             node.accesskit_node().label()
         );
     }
+}
+
+/// 最後の枚に描いた字（部品の字も、Painter で描いた字も）。
+fn drawn_texts(harness: &Harness<'_, App>) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &harness.output().shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+#[test]
+fn 英語の空間でも_原点には丸だけを描き_字は添えない_軸の名は描く() {
+    let harness = english("#view=space", sample(), 1280.0);
+    let texts = drawn_texts(&harness);
+    assert!(
+        !harness.state().status().origin.is_empty(),
+        "原点の丸は描く"
+    );
+    assert!(
+        texts.iter().any(|t| t.starts_with("X ")),
+        "矢の先の軸の名は描く: {texts:?}"
+    );
+    assert!(
+        !texts.iter().any(|t| t == "Origin"),
+        "原点に字を添えない: {texts:?}"
+    );
 }
