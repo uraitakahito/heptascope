@@ -53,6 +53,32 @@ for (const draw of ['lite', 'full']) {
   });
 }
 
+for (const draw of ['lite', 'full']) {
+  test(`#draw=${draw} では、表示する期間の外の点がいくつ重なっても、白く飛ばない`, async ({ page }) => {
+    const problems = collectProblems(page);
+    // 見本の行を、セッションだけ変えて 300 倍にする（別の点になる）。軸はどれも、見本のどの点でも値の同じ列なので、みな 1 か所に重なる。
+    await page.route('**/api/frame*', async (route) => {
+      const response = await route.fetch();
+      const frame = await response.json();
+      const session = frame.fields.findIndex((field: { name: string }) => field.name === 'sessionId');
+      frame.values = frame.values.map((column: unknown[], k: number) =>
+        Array.from({ length: 300 }, (_, copy) => column.map((value) => (k === session ? `${value}-${copy}` : value))).flat());
+      await route.fulfill({ response, json: frame });
+    });
+    // どの点も入らない窓。
+    const now = Date.now();
+    const window = `${new Date(now - 25 * DAY).toISOString()}/${new Date(now - 24 * DAY).toISOString()}`;
+    await openReady(page, `/#view=space&draw=${draw}&x=totalInputTokensPerRequest&y=totalInputTokensPerRequest&z=peakTotalInputTokens&window=${window}`);
+    await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points * 300));
+    await expect(body(page)).toHaveAttribute('data-inside', '0');
+    await settled(page);
+    // 玉の真ん中は、灯りがほとんど映らない所。1 つ分の光なら暗く、足し合わせると白くなる。
+    const middle = brightness(await probeColors(page, 'data-probe-outside', 2));
+    expect(middle, '重なったガラスの真ん中の明るさ').toBeLessThan(128);
+    expect(problems).toEqual([]);
+  });
+}
+
 /** 明るさ（0〜255）の、並びの真ん中（細い線の画素に左右されない）。 */
 function brightness(colors: [number, number, number][]): number {
   const sorted = colors.map(([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b).sort((a, b) => a - b);
