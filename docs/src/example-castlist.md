@@ -1,6 +1,6 @@
 # 例: castlist の使用量を見る
 
-[castlist](https://uraitakahito.github.io/castlist/) は、AI の agent が使ったトークンと金額・出来事・仕事の記録を持つサーバー。受け渡しの frame を返す口が在るので、heptascope のデータソースにできる。この頁は、そのデータを見る時だけの話を集めた物。画面の使い方は [画面](ui.md)、形の決まりは [受け渡し](protocol.md)。
+[castlist](https://uraitakahito.github.io/castlist/) は、AI の agent が使ったトークンと金額・出来事・仕事の記録を持つサーバー。受け渡しの frame を返す口が在るので、heptascope のデータソースにできる。このページは、そのデータを見る時だけの話を集めた物。画面の使い方は [画面](ui.md)、形の決まりは [受け渡し](protocol.md)。
 
 ここに書く項目の名・意味・解説は、どれも castlist が frame に書いて渡す物で、heptascope は持たない。
 

@@ -22,7 +22,7 @@ expect() {
 }
 
 expect "README.md だけ" true 'README.md\n'
-expect "docs/ の下だけ（本の頁）" true 'docs/src/index.md\n'
+expect "docs/ の下だけ（本のページ）" true 'docs/src/index.md\n'
 expect "docs/ の下だけ（本の設定と、試験が読む例。試験は job test に残る）" true 'docs/book.toml\ndocs/src/protocol/example-minimal.json\ndocs/src/sources.md\n'
 expect "README.md と docs/ の下" true 'README.md\ndocs/src/index.md\n'
 expect "終わりに改行の無い入力" true 'README.md\ndocs/src/ui.md'

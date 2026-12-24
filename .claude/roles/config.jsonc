@@ -74,7 +74,7 @@
       // start の名は、上の match で guard に守られていること（roster setup が guard と同じ当て方で見て、守りの外の名は起こさない）。
       "start": ["heptascope"],
       "healthz": "http://127.0.0.1:8804/healthz",
-      // roster setup が、この container の版と、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs の頁を出す（t-cqm7）。
+      // roster setup が、この container の版と、この repo の vX.Y.Z の tag の最も新しい物を比べ、古ければ注と docs のページを出す（t-cqm7）。
       "version": { "container": "heptascope", "docs": "https://uraitakahito.github.io/heptascope/run.html#版を上げる" },
     },
   },

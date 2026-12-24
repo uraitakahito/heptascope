@@ -8,7 +8,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 | container | `heptascope`（`127.0.0.1:8804` → 中の 8080。メモリは Apple Container の下限の 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8804/`（画面） |
 | data | 無い（DB も volume も持たない） |
-| 記録 | `container logs heptascope`（起きた時の行・止める合図・データソースに聞けなかった時の行・データソースの頁を辿った時の行・アクセス制御が断った要求の行。ほかの問い合わせごとの行は出さない） |
+| 記録 | `container logs heptascope`（起きた時の行・止める合図・データソースに聞けなかった時の行・データソースのページを辿った時の行・アクセス制御が断った要求の行。ほかの問い合わせごとの行は出さない） |
 
 ## 設定
 
@@ -34,7 +34,7 @@ Apple Container（`container` CLI）で、release の image を動かす。host�
 - **castlist をデータソースにする**: 6.0.0 からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEPTASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist.box:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
 - データソースには `GET` しか送らない。`Host` は、`HEPTASCOPE_SOURCE_HOSTS` に書いた字で送る。書かなければ、聞く先の `<host>:<port>` のまま送る。
 - データソースの聞く先は画面に出さない（`/api/sources` は名と、読めた frame の題・表の一覧と、既定の名と、前の名だけ）。画面はデータソースを直に読まないので、CSP も変わらない。
-- データソースは、みなで 1 度に 1 つずつ読む（並んで待てるのは 8 つまで）。データソースの答えは、頁 1 つが 4 MiB まで（越えれば 502）、頁を継いだ全体が 48 MiB まで（越える前に止め、「途中まで」で返す。継いだ答えは、画面へ流し終えるまで次の問いを読み始めない）。データソースをいくつ書いても、server が同時に持つデータソースの答えは 1 つ分なので、container の memory（200 MiB）は替えなくてよい（[サーバーの API](api.md) の「[上限](api.md#上限)」）。
+- データソースは、みなで 1 度に 1 つずつ読む（並んで待てるのは 8 つまで）。データソースの答えは、ページ 1 つが 4 MiB まで（越えれば 502）、ページを継いだ全体が 48 MiB まで（越える前に止め、「途中まで」で返す。継いだ答えは、画面へ流し終えるまで次の問いを読み始めない）。データソースをいくつ書いても、server が同時に持つデータソースの答えは 1 つ分なので、container の memory（200 MiB）は替えなくてよい（[サーバーの API](api.md) の「[上限](api.md#上限)」）。
 <!-- check-wording: off -->
 - **前の名の設定**: 0.34.x までの名（頭が `HEXASCOPE_`）の設定が 1 つでも在れば、今の名の設定がそろっていても起きない（0.35.0 から）。`前の名の設定が残っている` の行に、前の名ごとに `<前の名> は <今の名> と書く` を出す。今は読まない設定（0.31.x まで読んだ `HEXASCOPE_CASTLIST_URL`・`HEXASCOPE_CASTLIST_GLOSSARY_URL`・`HEXASCOPE_CASTLIST_LINKS`、0.33.x まで読んだ `HEXASCOPE_AGENT_DOCS_URL`、0.16.x まで読んだ `HEXASCOPE_FOUR_KEYS_URL`・`HEXASCOPE_CALLBOARD_LINK_URL` など）は `<前の名> は消す` と出す。値は出さない。移り方は下の「0.34.x 以前から上げる」。
 <!-- check-wording: on -->

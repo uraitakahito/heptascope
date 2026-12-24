@@ -324,7 +324,7 @@ async fn echo() -> (Fake, Arc<std::sync::Mutex<Vec<String>>>) {
 async fn データソースの中継は_from_to_table_next_を付けて_get_し_返った本文をそのまま返す() {
     let (fake, sent) = echo().await;
     let app = app(&ci(&fake), Config::default());
-    // 時刻は UTC のミリ秒にそろえて送る。頁の印は、URL にそのまま書けない字も、もらった字のまま送る。
+    // 時刻は UTC のミリ秒にそろえて送る。ページの印は、URL にそのまま書けない字も、もらった字のまま送る。
     let path = "/api/frame?source=ci-runs&from=2026-12-01T09:00:00.1234%2B09:00&to=2026-12-08T00:00:00Z\
                 &table=runs-2&next=a%20b%2B%2F%3D%26c";
     let (status, headers, body) = send(&app, get(path)).await;
@@ -891,7 +891,7 @@ async fn データソースを読む全体の期限は_並んだ時から数え_
 }
 
 #[tokio::test]
-async fn 頁を_1_つも読めずに期限が来ても_並んだ長さが読んだ長さより長ければ_503() {
+async fn ページを_1_つも読めずに期限が来ても_並んだ長さが読んだ長さより長ければ_503() {
     // どの問いにも 5 秒かかるデータソース。期限は 1 秒。
     let fake = slow_source(Duration::from_secs(5)).await;
     let app = app(
