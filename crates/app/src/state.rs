@@ -525,6 +525,8 @@ pub struct Start {
     pub eye: Option<[i32; 3]>,
     /// 空間の点の描き方（`draw=lite`・`draw=full`）。無ければ、描く速さを見て自動で決める（[`crate::Look`]）。
     pub style: Option<Style>,
+    /// 描く速さの板を出すか（`fps=1`）。
+    pub fps: bool,
 }
 
 /// 空間の点の描き方（`crate::light`）の、人の選び。選ばなければ自動。
@@ -680,6 +682,11 @@ impl Start {
                     let style = Style::ALL.into_iter().find(|style| style.id() == value);
                     start.style = style.or(start.style);
                 }
+                "fps" => match value {
+                    "1" => start.fps = true,
+                    "0" => start.fps = false,
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -854,6 +861,9 @@ impl Start {
         }
         if let Some(style) = self.style {
             pairs.push(format!("draw={}", style.id()));
+        }
+        if self.fps {
+            pairs.push("fps=1".to_owned());
         }
         if let Some(lang) = lang {
             pairs.push(format!("lang={lang}"));
@@ -1537,6 +1547,12 @@ pub struct Status {
     pub renderer: &'static str,
     /// 空間の点の、今の描き方（`data-draw`。`full`・`lite`・`coarse`。点を描けない環境なら `none`）。散布図の時は空。
     pub look: &'static str,
+    /// 描く速さの板の fps（`data-fps`。小数 1 桁。止まっている間は `idle`、続けて描いた枚がまだ無ければ空）。板を閉じている時と、
+    /// 空間の枚が見えていない時は空。
+    pub fps: String,
+    /// 描く速さの板の、GPU が点を描いた長さの真ん中（`data-gpu-ms`。ミリ秒、小数 2 桁）。測れない環境（WebGL2 など）では `none`、
+    /// まだ測っていなければ空。板を閉じている時と、空間の枚が見えていない時は空。
+    pub gpu_ms: String,
     /// 空間の絵が、もう替わらないか（`data-settled`。止まっている間に重ねる枚を描き終えたら `true`、まだなら `false`）。散布図の時は空。
     pub settled: &'static str,
     /// 空間で描いた点の数（目の前に写った点。時の窓の外の点も数える）。散布図の時は 0。
@@ -3057,7 +3073,8 @@ mod tests {
             "#eye=-1.10,0.60,5.20",
             "#draw=lite",
             "#draw=full",
-            "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&draw=lite&lang=en",
+            "#fps=1",
+            "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&draw=lite&fps=1&lang=en",
         ] {
             let start = parse(hash, usage());
             let lang = hash.ends_with("lang=en").then_some("en");
@@ -3081,6 +3098,8 @@ mod tests {
             "#eye=NaN,0,1",
             "#draw=old",
             "#draw=",
+            "#fps=yes",
+            "#fps=0",
         ] {
             assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }

@@ -18,7 +18,8 @@ use heptascope_core::{
 use crate::app::{fits_within, mute, text_width, tooltip, unit};
 use crate::form;
 use crate::i18n::{self, t, t_args};
-use crate::pace::{Look, Pace};
+use crate::meter::{self, Meter};
+use crate::pace::{Look, Pace, SLOW_MS};
 use crate::state::{Chosen, SpaceSlots, Style};
 use crate::theme::{
     self, ACCENT, BAND, DIVIDER, DIVIDER_WIDTH, FG, LINE, MUTE, OUTSIDE, OUTSIDE_FADE,
@@ -267,6 +268,20 @@ pub struct Scene<'a> {
     pub floor: f32,
     /// 描き方。
     pub look: Look,
+    /// GPU が点を描く長さを測るか（描く速さの板を開いている間だけ。[`Renderer::take_gpu`]）。
+    pub timed: bool,
+}
+
+/// GPU が点を描く長さを、描き手が測れるか（描く速さの板の GPU の行）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Timing {
+    /// 測れる（WebGPU の GPU が、時刻を書く問い（timestamp-query）を持つ）。
+    Able,
+    /// WebGL2 なので測れない（wgpu は WebGL2 の時刻の拡張を使わない）。
+    WebGl2,
+    /// 測れない（時刻を書く問いを持たない GPU・描き手が無い）。
+    #[default]
+    Unable,
 }
 
 /// 混み方を数える升の数（床の 1 辺ごと）。
@@ -294,6 +309,17 @@ pub trait Renderer: std::fmt::Debug {
 
     /// 空間を見せていない。次に描くまで要らない大きな物（枠と同じ大きさの絵など）を手放してよい。
     fn release(&mut self) {}
+
+    /// GPU が点を描く長さを測れるか。
+    fn timing(&self) -> Timing {
+        Timing::Unable
+    }
+
+    /// 前に呼んだ後に測れた、GPU が点を描いた長さ（ミリ秒。古い順）。測るのは [`Scene::timed`] の枚だけ。GPU の答えは数枚
+    /// 遅れて届くので、描いた枚とは揃わない。
+    fn take_gpu(&mut self) -> Vec<f32> {
+        Vec::new()
+    }
 }
 
 /// 点の値。無ければ作る。返す真偽は、いま作ったか（描き手に点を送り直すか）。
@@ -419,6 +445,8 @@ pub(crate) struct Room {
     pub(crate) style: Option<Style>,
     /// 描く速さと、自動で決めた描き方。
     pace: Pace,
+    /// 描く速さの板（F・左の盤のチェック・URL の `fps=1`）。開いている間だけ在る。
+    pub(crate) meter: Option<Meter>,
     /// 前の枚で目か窓が動いたなら、その枚の時刻（秒）。次の枚までの間を、描く速さとして数える。
     moved: Option<f64>,
     /// 見せる点（絞り）を替えたので、次の枚で描き手に点を送り直す。
@@ -444,6 +472,12 @@ impl Room {
         self
     }
 
+    /// 描く速さの板を出すか（URL の `fps=1`）。
+    pub(crate) fn gauged(mut self, open: bool) -> Self {
+        self.gauge(open);
+        self
+    }
+
     /// 点の描き方を選び替える（`None` は自動）。
     pub(crate) fn restyle(&mut self, style: Option<Style>) {
         self.style = style;
@@ -462,6 +496,30 @@ impl Room {
     pub(crate) fn pause(&mut self) {
         self.moved = None;
         self.pace.rest();
+        if let Some(meter) = &mut self.meter {
+            meter.reset();
+        }
+    }
+
+    /// 描く速さの板を開くか閉じる。
+    pub(crate) fn gauge(&mut self, open: bool) {
+        if open != self.meter.is_some() {
+            self.meter = open.then(Meter::default);
+        }
+    }
+
+    /// 前の枚で CPU が 1 枚を作った長さ（ミリ秒。入口が渡す）。板を開いている間だけ数える。
+    pub(crate) fn cpu(&mut self, ms: f32) {
+        if let Some(meter) = &mut self.meter {
+            meter.cpu(ms);
+        }
+    }
+
+    /// GPU が点を描く長さを測れるか（描き手が無ければ測れない）。
+    pub(crate) fn timing(&self) -> Timing {
+        self.renderer
+            .as_ref()
+            .map_or(Timing::Unable, |r| r.timing())
     }
 
     /// データソースを替えた: 割り当て `slots` で初めから（目は既定・選んだ点も描いた印も無い）。点の描き手は保つ（次に描く枚で、
@@ -472,6 +530,7 @@ impl Room {
             renderer,
             style: self.style,
             pace: std::mem::take(&mut self.pace),
+            meter: self.meter.take().map(|_| Meter::default()),
             ..Self::new(slots)
         };
     }
@@ -824,8 +883,14 @@ impl Room {
                         window: lens.bounds(),
                         floor: far_side(&m, edges, 2),
                         look,
+                        timed: self.meter.is_some(),
                     },
                 );
+                if let Some(meter) = &mut self.meter {
+                    for ms in renderer.take_gpu() {
+                        meter.gpu(ms);
+                    }
+                }
             }
             None => {
                 probes = Some(paint(&painter, &eye, &m, area, dots, inside));
@@ -846,6 +911,25 @@ impl Room {
             self.probe_outside = outside.map(|(at, _)| at);
         }
         marks.paint(&painter);
+        // 描く速さの板（3D の上に重ねる。続けて描いている間だけ、止まったと書くための 1 枚を頼む。描き続けない）。
+        let pixels = (frame.size() * ui.ctx().pixels_per_point()).round();
+        let about = About {
+            look,
+            auto: self.style.is_none(),
+            timing: self
+                .renderer
+                .as_ref()
+                .map_or(Timing::Unable, |r| r.timing()),
+            pixels: [pixels.x as u32, pixels.y as u32],
+            points: self.drawn,
+        };
+        if let Some(meter) = &mut self.meter {
+            if meter.tick(now) {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(meter::WAKE_S));
+            }
+            gauge(ui, frame, meter, &about);
+        }
 
         // 指の下の点（重なれば目に近い方。芯の選びの決まり。窓の外の点は当たらない）。選び直すのは、指か目か窓が
         // 動いた枚と、点が替わった枚だけ。
@@ -1380,6 +1464,193 @@ fn raw_rows(ui: &mut egui::Ui, raw: &[Raw]) {
             )));
         }
     }
+}
+
+/// 描く速さの板の幅（英語の字が入る幅。日本語も入る）と、空間の枚の端からの空き。
+const GAUGE_WIDTH: f32 = 262.0;
+const GAUGE_MARGIN: f32 = 8.0;
+
+/// 空間の枚がこれより狭いか低い時は、板を右下の 1 行に縮める（3D を隠さない）。
+const GAUGE_ROOM: egui::Vec2 = vec2(600.0, 400.0);
+
+/// 1 コマの長さの線の高さと、上の端の長さ（ミリ秒。越える間隔は端に描く）。
+const TRACE_HEIGHT: f32 = 44.0;
+const TRACE_TOP_MS: f32 = 50.0;
+
+/// 60 Hz の画面の 1 コマの長さ（ミリ秒。線の目安）。
+const HZ60_MS: f32 = 1000.0 / 60.0;
+
+/// 描く速さの板に、数のほかに出す物。
+#[derive(Clone, Copy, Debug)]
+struct About {
+    /// 今の描き方と、自動で決めたか（人が選んでいないか）。
+    look: Look,
+    auto: bool,
+    timing: Timing,
+    /// 描く枠の画素の数と、描いた点の数。
+    pixels: [u32; 2],
+    points: usize,
+}
+
+/// 描き方の名（板の字）。
+fn look_name(look: Look) -> String {
+    match look {
+        Look::Full => t("style-full"),
+        Look::Lite => t("style-lite"),
+        Look::Coarse => t("gauge-coarse"),
+    }
+}
+
+/// 長さ（ミリ秒）の字。
+fn ms_text(ms: f32) -> String {
+    format!("{ms:.1}")
+}
+
+/// 選べない字（板の字は、引くと空間を回す所に重なるので、字を選ぶ操作で引きを取らない）。
+fn plain(ui: &mut egui::Ui, text: RichText) {
+    ui.add(egui::Label::new(text).selectable(false));
+}
+
+/// 描く速さの板を、空間の枚 `frame` の右上に重ねる（狭い枚では、右下の 1 行）。板の地は半ば透かし、下の 3D を隠さない。
+fn gauge(ui: &mut egui::Ui, frame: egui::Rect, meter: &Meter, about: &About) {
+    let reading = meter.reading();
+    // 止まっている間の数は、最後に続けて描いた間の物なので、灰で出す。
+    let tone = |text: String| {
+        let text = RichText::new(text);
+        if reading.idle { text.color(MUTE) } else { text }
+    };
+    let fps = match reading.fps {
+        _ if reading.idle => t("gauge-idle"),
+        Some(fps) => t_args("gauge-fps", &[("fps", format!("{fps:.0}").into())]),
+        None => t("gauge-none"),
+    };
+    let gpu = match (about.timing, reading.gpu) {
+        (Timing::Able, Some(ms)) => t_args("gauge-gpu", &[("ms", ms_text(ms).into())]),
+        (Timing::Able, None) => t("gauge-gpu-wait"),
+        (Timing::WebGl2, _) => t("gauge-gpu-webgl"),
+        (Timing::Unable, _) => t("gauge-gpu-unable"),
+    };
+    let look = match about.auto {
+        true => t_args("gauge-auto", &[("look", look_name(about.look).into())]),
+        false => look_name(about.look),
+    };
+    let fill = theme::BG.gamma_multiply(0.82);
+    let card = egui::Frame::new()
+        .fill(fill)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(4.0)
+        .inner_margin(8.0);
+    if frame.width() < GAUGE_ROOM.x || frame.height() < GAUGE_ROOM.y {
+        let line = t_args(
+            "gauge-short",
+            &[
+                ("fps", fps.into()),
+                ("gpu", gpu.into()),
+                ("look", look.into()),
+            ],
+        );
+        let area = frame.shrink(GAUGE_MARGIN);
+        let layout = egui::Layout::right_to_left(egui::Align::Max);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(layout));
+        child.with_layout(egui::Layout::bottom_up(egui::Align::Max), |ui| {
+            card.inner_margin(egui::Margin::symmetric(6, 3))
+                .show(ui, |ui| {
+                    plain(ui, tone(line).size(12.0));
+                });
+        });
+        return;
+    }
+    let at = pos2(
+        frame.right() - GAUGE_MARGIN - GAUGE_WIDTH,
+        frame.top() + GAUGE_MARGIN,
+    );
+    let area =
+        egui::Rect::from_min_size(at, vec2(GAUGE_WIDTH, frame.height() - 2.0 * GAUGE_MARGIN));
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
+    card.show(&mut child, |ui| {
+        ui.set_width(GAUGE_WIDTH - 16.0);
+        ui.spacing_mut().item_spacing = vec2(6.0, 3.0);
+        ui.horizontal(|ui| {
+            plain(ui, RichText::new(t("gauge-title")).strong().size(12.5));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                plain(ui, mute(&t("gauge-close")));
+            });
+        });
+        plain(ui, tone(fps).size(17.0).strong());
+        if let (Some(median), Some(slow)) = (reading.median, reading.slow) {
+            let percent = format!("{:.0}", slow * 100.0);
+            let frame = t_args(
+                "gauge-frame",
+                &[("median", ms_text(median).into()), ("slow", percent.into())],
+            );
+            plain(ui, tone(frame).size(11.5));
+        }
+        trace(ui, meter, reading.idle);
+        plain(
+            ui,
+            mute(&t_args(
+                "gauge-lines",
+                &[("slow", format!("{SLOW_MS:.0}").into())],
+            )),
+        );
+        let cpu = match reading.cpu {
+            Some(ms) => t_args("gauge-cpu", &[("ms", ms_text(ms).into())]),
+            None => t("gauge-cpu-wait"),
+        };
+        plain(
+            ui,
+            tone(t_args(
+                "gauge-times",
+                &[("gpu", gpu.into()), ("cpu", cpu.into())],
+            ))
+            .size(12.0),
+        );
+        plain(
+            ui,
+            tone(t_args("gauge-look", &[("look", look.into())])).size(12.0),
+        );
+        let [w, h] = about.pixels;
+        let size = t_args(
+            "gauge-size",
+            &[
+                ("width", w.to_string().into()),
+                ("height", h.to_string().into()),
+                ("points", about.points.to_string().into()),
+            ],
+        );
+        plain(ui, mute(&size));
+    });
+}
+
+/// 1 コマの長さの線（直近 5 秒。右が今）。60 Hz の 1 コマ（灰）と、自動で軽くする線（黄）を引く。
+fn trace(ui: &mut egui::Ui, meter: &Meter, idle: bool) {
+    let (rect, _) =
+        ui.allocate_exact_size(vec2(ui.available_width(), TRACE_HEIGHT), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 2.0, theme::BG.gamma_multiply(0.6));
+    let y = |ms: f32| rect.bottom() - (ms.min(TRACE_TOP_MS) / TRACE_TOP_MS) * rect.height();
+    let x = |age: f64| rect.right() - (age / meter::TRACE_S) as f32 * rect.width();
+    painter.hline(rect.x_range(), y(HZ60_MS), Stroke::new(1.0, LINE));
+    painter.hline(
+        rect.x_range(),
+        y(SLOW_MS),
+        Stroke::new(1.0, theme::NOTICE_FG.gamma_multiply(0.7)),
+    );
+    // 止まっていた間は、線をつながない（続けて描いた間ごとに 1 本）。
+    let color = if idle { MUTE } else { ACCENT };
+    let mut run: Vec<Pos2> = Vec::new();
+    let mut before: Option<f64> = None;
+    for (age, ms) in meter.trace() {
+        if before.is_some_and(|b| b - age > meter::IDLE_S) {
+            painter.add(Shape::line(
+                std::mem::take(&mut run),
+                Stroke::new(1.5, color),
+            ));
+        }
+        before = Some(age);
+        run.push(pos2(x(age), y(ms)));
+    }
+    painter.add(Shape::line(run, Stroke::new(1.5, color)));
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 
 use heptascope_app::{
     Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Renderer, Request, Scene,
-    Screen, Slots, SpaceSlots, Spacings, Status,
+    Screen, Slots, SpaceSlots, Spacings, Status, Timing,
 };
 use heptascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
 use heptascope_core::{
@@ -240,6 +240,8 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             links: String::new(),
             renderer: "",
             look: "",
+            fps: String::new(),
+            gpu_ms: String::new(),
             settled: "",
             drawn: 0,
             probe: String::new(),
@@ -422,6 +424,8 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             links: String::new(),
             renderer: "",
             look: "",
+            fps: String::new(),
+            gpu_ms: String::new(),
             settled: "",
             drawn: 0,
             probe: String::new(),
@@ -1104,6 +1108,8 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             links: String::new(),
             renderer: "painter",
             look: "full",
+            fps: String::new(),
+            gpu_ms: String::new(),
             settled: "true",
             drawn: 4,
             probe: opened.state().status().probe.clone(),
@@ -1578,6 +1584,8 @@ struct Drawn {
     fresh: Option<Vec<[f32; 3]>>,
     /// 点を受けた枚だけ、その点の形と大きさ。
     solid: Option<Solids>,
+    /// GPU の長さを測るように言われたか（描く速さの板を開いている間だけ）。
+    timed: bool,
 }
 
 /// 受けた枚と、手放すように言われた回数を控えるだけの描き手（GPU の描き手の代わり。点は描かない）。
@@ -1595,6 +1603,7 @@ impl Renderer for Recorder {
                 .fresh
                 .then_some(scene.dots)
                 .map(|dots| (dots.form.clone(), dots.radius.clone(), dots.reach.clone())),
+            timed: scene.timed,
         });
     }
 
@@ -6234,4 +6243,139 @@ fn 形を選んだ低い窓でも_左の盤を巻いて_下の凡例まで読め
         after.top() > 40.0 && after.bottom() < 480.0,
         "巻くと見える: {after:?}"
     );
+}
+
+/// 描く速さの板の題と、左の盤のチェック。
+const GAUGE: &str = "描く速さ";
+const GAUGE_CHECK: &str = "描く速さを出す（F）";
+
+/// 描き手が最後に受けた枚で、GPU の長さを測るように言われたか。
+fn timed(recorder: &Recorder) -> bool {
+    recorder.0.lock().unwrap().last().unwrap().timed
+}
+
+/// 板の数を、止まった後の 1 枚にする（前の枚から長く空けて描く）。
+fn idle(harness: &mut Harness<'_, App>) {
+    let now = harness.ctx.input(|i| i.time);
+    harness.input_mut().time = Some(now + 60.0);
+    harness.step();
+}
+
+#[test]
+fn 描く速さの板は_初めは出さず_f_で出して消し_url_に残る() {
+    let recorder = Recorder::default();
+    let mut harness = handed(&recorder);
+    assert!(!shown(&harness, GAUGE));
+    assert_eq!(harness.state().status().fps, "");
+    harness.key_press(egui::Key::F);
+    harness.run();
+    assert!(shown(&harness, GAUGE));
+    assert!(shown(&harness, "F で閉じる"));
+    assert_eq!(url(&harness), "#view=space&fps=1");
+    assert!(timed(&recorder), "開いている間は GPU の長さを測る");
+    // 止まっている間は、数を出さず「止まっている」。
+    idle(&mut harness);
+    assert!(shown(&harness, "止まっている"));
+    assert_eq!(harness.state().status().fps, "idle");
+    harness.key_press(egui::Key::F);
+    harness.run();
+    assert!(!shown(&harness, GAUGE));
+    assert_eq!(url(&harness), "#view=space");
+    assert_eq!(harness.state().status().fps, "");
+    harness.run();
+    assert!(!timed(&recorder), "閉じている間は GPU の時刻を取らない");
+    // Ctrl・⌘ を押しながらの F は、ブラウザの物（板を出さない）。
+    harness.key_press_modifiers(Modifiers::COMMAND, egui::Key::F);
+    harness.run();
+    assert!(!shown(&harness, GAUGE));
+}
+
+#[test]
+fn 描く速さの板は_url_の_fps_1_で開き_チェックで閉じ_散布図では出さない() {
+    let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Recorder::default()));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert!(shown(&harness, GAUGE));
+    assert!(shown(&harness, "描き方 きれい（自動）"));
+    assert!(shown(&harness, "GPU: 測れない ・ CPU —"));
+    press(&mut harness, GAUGE_CHECK);
+    assert!(!shown(&harness, GAUGE));
+    press(&mut harness, GAUGE_CHECK);
+    assert!(shown(&harness, GAUGE));
+    // 散布図には出さない（F も効かない）。
+    press(&mut harness, "散布図");
+    assert!(!shown(&harness, GAUGE));
+    assert_eq!(harness.state().status().fps, "");
+    harness.key_press(egui::Key::F);
+    harness.run();
+    press(&mut harness, "空間");
+    assert!(shown(&harness, GAUGE), "散布図の F で閉じていない");
+    // 選んだ描き方は、自動と書かない。
+    press(&mut harness, "軽い");
+    assert!(shown(&harness, "描き方 軽い"));
+}
+
+/// GPU の長さを測れる（か WebGL2 の）描き手。測れるなら、毎枚 10.5 ミリ秒を返す。
+#[derive(Debug)]
+struct Clocked(Timing);
+
+impl Renderer for Clocked {
+    fn draw(&mut self, _painter: &egui::Painter, _scene: Scene<'_>) {}
+
+    fn timing(&self) -> Timing {
+        self.0
+    }
+
+    fn take_gpu(&mut self) -> Vec<f32> {
+        match self.0 {
+            Timing::Able => vec![10.5],
+            _ => Vec::new(),
+        }
+    }
+}
+
+#[test]
+fn 描く速さの板の_gpu_の行は_webgpu_なら長さ_webgl2_なら測れない() {
+    for (timing, line, data) in [
+        (Timing::Able, "GPU（点） 10.5 ms ・ CPU 2.0 ms", "10.50"),
+        (
+            Timing::WebGl2,
+            "GPU: 測れない（WebGL2） ・ CPU 2.0 ms",
+            "none",
+        ),
+    ] {
+        let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Clocked(timing)));
+        assert!(app.poll(NOW).is_some());
+        app.loaded(&answer(sample()));
+        let mut harness = harness(app);
+        harness.state_mut().cpu(0.002);
+        harness.run();
+        idle(&mut harness);
+        assert!(shown(&harness, line), "{timing:?}");
+        assert_eq!(harness.state().status().gpu_ms, data, "{timing:?}");
+    }
+}
+
+#[test]
+fn 狭い窓では_描く速さの板を右下の_1_行に縮める() {
+    let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Clocked(Timing::Able)));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(900.0, 640.0))
+        .with_max_steps(8)
+        .allow_missing_glyphs()
+        .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+    harness.run();
+    idle(&mut harness);
+    assert!(!shown(&harness, GAUGE));
+    assert!(shown(
+        &harness,
+        "止まっている・GPU（点） 10.5 ms・きれい（自動）"
+    ));
+    // 英語の画面。
+    press(&mut harness, "English");
+    idle(&mut harness);
+    assert!(shown(&harness, "idle · GPU (points) 10.5 ms · Fine (auto)"));
 }

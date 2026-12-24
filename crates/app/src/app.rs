@@ -28,7 +28,7 @@ use crate::form;
 use crate::i18n::{self, Lang, t, t_args};
 use crate::pace::Look;
 use crate::panes::{Layout, Pane};
-use crate::space::{Lens, Raw, Renderer, Room, least};
+use crate::space::{Lens, Raw, Renderer, Room, Timing, least};
 use crate::state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request, Screen,
     Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks, eye_of, letters, scale_id,
@@ -439,7 +439,7 @@ impl App {
             },
             slots: start.slots,
             pinned: start.pinned,
-            room: Room::new(start.space).styled(start.style),
+            room: Room::new(start.space).styled(start.style).gauged(start.fps),
             strip: Strip::starting(start.window, start.play),
             filter: start.filter,
             source: start.source,
@@ -462,6 +462,11 @@ impl App {
     /// 裏の tab から戻った（入口が知らせる）。居ない間を、空間を描く速さに数えない。
     pub fn returned(&mut self) {
         self.room.pause();
+    }
+
+    /// 前の枚で、CPU が 1 枚を作った長さ（秒。入口が eframe から渡す）。描く速さの板に出す。
+    pub fn cpu(&mut self, seconds: f32) {
+        self.room.cpu(seconds * 1000.0);
     }
 
     /// 空間の点の描き手を渡す（wasm の入口が GPU の描き手を渡す）。渡さなければ、点も egui の Painter で描く（native の試験）。
@@ -765,6 +770,7 @@ impl App {
             pick: self.room.chosen.as_ref().map(|(c, _)| c.key().clone()),
             eye: Some(eye_marks(&self.room.eye)).filter(|e| *e != eye_marks(&Eye::default())),
             style: self.room.style,
+            fps: self.room.meter.is_some(),
         }
     }
 
@@ -1477,6 +1483,29 @@ impl App {
             links: chosen_links(view, self.room.chosen.as_ref().map(|(_, i)| *i)),
             renderer: if seen { self.room.renderer() } else { "" },
             look: if seen { self.room.look_id() } else { "" },
+            fps: match self
+                .room
+                .meter
+                .as_ref()
+                .filter(|_| seen)
+                .map(|m| m.reading())
+            {
+                Some(reading) if reading.idle => "idle".to_owned(),
+                Some(reading) => reading.fps.map(|f| format!("{f:.1}")).unwrap_or_default(),
+                None => String::new(),
+            },
+            gpu_ms: match (
+                self.room.meter.as_ref().filter(|_| seen),
+                self.room.timing(),
+            ) {
+                (None, _) => String::new(),
+                (Some(meter), Timing::Able) => meter
+                    .reading()
+                    .gpu
+                    .map(|ms| format!("{ms:.2}"))
+                    .unwrap_or_default(),
+                (Some(_), _) => "none".to_owned(),
+            },
             settled: match (seen, self.room.settled()) {
                 (false, _) => "",
                 (true, true) => "true",
@@ -1611,6 +1640,12 @@ impl App {
             // 選びを外すのは Esc（どちらの図でも。窓が在れば、タイムラインがその Esc を先に取って窓を外す）。
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 self.room.chosen = None;
+            }
+            // 描く速さの板を出す・消すのは F（空間の枚が見えている時だけ。Ctrl・⌘ などを押しながらの F はブラウザの物）。
+            if self.layout.visible().contains(&Pane::Space)
+                && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F))
+            {
+                self.room.gauge(self.room.meter.is_none());
             }
         }
         self.top(ui);
@@ -2869,6 +2904,14 @@ fn style_box(ui: &mut egui::Ui, room: &mut Room) {
     });
     if room.style.is_none() && room.look() != Look::Full {
         ui.label(mute(&t("style-lowered")));
+    }
+    let mut open = room.meter.is_some();
+    if ui
+        .checkbox(&mut open, t("gauge-check"))
+        .on_hover_text(t("gauge-check-hover"))
+        .changed()
+    {
+        room.gauge(open);
     }
 }
 

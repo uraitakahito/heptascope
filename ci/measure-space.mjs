@@ -2,7 +2,7 @@
 // 空間の絵が「読めるか」と「速いか」を、本物の画面で測る。CI では流さない（GPU の在る環境で、手で流す）。
 //
 //   node ci/measure-space.mjs look  <heptascope の URL> [--draw full] [--days 1,31] [--ramp <数の列>] [--name <カテゴリの列>]
-//   node ci/measure-space.mjs speed <heptascope の URL> [--draw full] [--days 1,31] [--webgl2] [--play]
+//   node ci/measure-space.mjs speed <heptascope の URL> [--draw full] [--days 1,31] [--webgl2] [--play] [--fps]
 //
 // 要る物: 環境変数 CDP に、遠隔操作の口を開けた Chrome の URL（例 http://127.0.0.1:9222）。WebGPU を使うので、headless なら
 // --enable-unsafe-webgpu --hide-scrollbars --window-size=1440,900 も付けて起こす。
@@ -15,7 +15,8 @@
 //   正解の絵（点の番号・光を当てない色・床の影の印）は、画面が WebGPU に渡す shader の終わりを、この道具がブラウザの中で差し替えて撮る
 //   （画面のコードには、測りのための物を入れない）。差し替える所の字が変わると、道具が止まって知らせる。
 // speed が測る物: 目を回す（--play なら再生する）間の、コマの間隔・描く命令を出してから GPU が終えるまで・画面の CPU の時間と、
-//   GPU に持たせた絵と buffer の量。
+//   GPU に持たせた絵と buffer の量。--fps なら、描く速さの板を開いて測る（板の有る無しで速さが替わらないかを見る。板の GPU の長さ
+//   `data-gpu-ms` も出す）。
 import { inflateSync } from 'node:zlib';
 
 const [what, base, ...rest] = process.argv.slice(2);
@@ -343,9 +344,9 @@ async function look() {
 // ---- 速いか ----
 
 async function speed() {
-  const [webgl2, play] = [rest.includes('--webgl2'), rest.includes('--play')];
+  const [webgl2, play, fps] = [rest.includes('--webgl2'), rest.includes('--play'), rest.includes('--fps')];
   for (const day of days) {
-    const hash = `days=${day}&draw=${draw}${play ? '&play=1' : ''}`;
+    const hash = `days=${day}&draw=${draw}${play ? '&play=1' : ''}${fps ? '&fps=1' : ''}`;
     // 4K の画面を、2 倍の細かさで使う大きさ。
     await open(hash, { webgl2, width: 1920, height: 960 }, async ({ call, run, page, width, height }) => {
       const mouse = (type, x, buttons) =>
@@ -364,16 +365,18 @@ async function speed() {
         return sorted.length ? `${sorted[sorted.length >> 1].toFixed(1)}（遅い方の 5% は ${sorted[Math.floor(sorted.length * 0.95)].toFixed(1)}）` : '測れない';
       };
       const seen = JSON.parse(await run('JSON.stringify(measured)'));
+      const gauge = fps ? await run('document.body.dataset.gpuMs') : '';
       await sleep(3000);
       const settle = await run('measured.last - measured.up');
       console.log(
         [
-          `${day} 日（${page.points} 点）・draw=${draw}・${webgl2 ? 'WebGL2' : 'WebGPU'}・${play ? '再生' : '回す'}（ミリ秒）`,
+          `${day} 日（${page.points} 点）・draw=${draw}・${webgl2 ? 'WebGL2' : 'WebGPU'}・${play ? '再生' : '回す'}・板 ${fps ? 'あり' : 'なし'}（ミリ秒）`,
           `コマの間隔 ${pair(seen.gaps)}`,
           `GPU が終えるまで ${pair(seen.gpu)}`,
           `画面の CPU ${pair(seen.cpu)}`,
           webgl2 ? 'GPU に持たせた量 測れない' : `GPU に持たせた量 ${(seen.bytes / 1e6).toFixed(0)} MB`,
           `止めてから描き終わるまで ${play || webgl2 ? '測れない' : settle.toFixed(0)}`,
+          ...(fps ? [`板の GPU（点） ${gauge || 'まだ'}`] : []),
         ].join('\n  '),
       );
     });
