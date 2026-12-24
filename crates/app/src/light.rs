@@ -16,7 +16,7 @@
 mod run;
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use run::Light;
+pub(crate) use run::{DEPTH_BITS, Light};
 
 use heptascope_core::Matrix;
 use heptascope_core::space::NEAR;
@@ -702,6 +702,7 @@ mod tests {
                 window: None,
                 floor,
                 haze: [0.0, 1.0],
+                look: Default::default(),
             })
         };
         assert_eq!([eye(-0.7).room[3], eye(0.7).room[3]], [1.0, -1.0]);

@@ -19,13 +19,17 @@
 //!   今の状態を `document.body` の `data-` の欄に書く。
 pub mod app;
 mod form;
+// 前の描き方（`gpu`・`solid`）は、もう使わない（t-cke5 の 5 本目の PR で消す）。
 #[cfg(target_arch = "wasm32")]
+#[allow(dead_code)]
 mod gpu;
 pub mod i18n;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod light;
+mod pace;
 mod panes;
 #[cfg(target_arch = "wasm32")]
+#[allow(dead_code)]
 mod solid;
 mod space;
 pub mod state;
@@ -37,6 +41,7 @@ mod web;
 
 pub use app::App;
 pub use i18n::Lang;
+pub use pace::Look;
 pub use space::{Dots, EDGE, FILL, Renderer, Scene};
 pub use state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request,

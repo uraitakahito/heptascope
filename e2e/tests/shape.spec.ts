@@ -1,17 +1,17 @@
-// 点の形（docs/src/ui.md の「点の形」）。形は GPU の別の描き方（自前の絵に描いて重ねる）なので、ブラウザで本当に描かれるかを見る。
+// 点の形（docs/src/ui.md の「点の形」）。ブラウザで本当に描かれるかを見る。
 // 左の盤の選びは canvas の中で DOM から押せないので、入口の URL の `#shape` で開く。
 import { expect, test } from '@playwright/test';
-import { OUTSIDE_SEEN, SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColor, probeColors } from './helpers';
+import { SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColor, probeColors, probeLegend, settled } from './helpers';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-test('#shape で開くと、点を段の形で GPU が描き、窓の外の点は灰の形になる（console の誤りと CSP の違反は 0）', async ({ page }) => {
+test('#shape で開くと、点を段の形で GPU が描き、窓の外の点は色の無い形になる（console の誤りと CSP の違反は 0）', async ({ page }) => {
   const problems = collectProblems(page);
   // 直近 3 日の窓: 見本の直近の 5 点は内、10 日前の 1 点は外（window.spec.ts と同じ）。
   const now = Date.now();
   const window = `${new Date(now - 3 * DAY).toISOString()}/${new Date(now + HOUR).toISOString()}`;
-  await openReady(page, `/#view=space&shape=outputTokens&window=${window}`);
+  await openReady(page, `/#view=space&draw=lite&shape=outputTokens&window=${window}`);
   await expect(body(page)).toHaveAttribute('data-renderer', 'gpu');
   await expect(body(page)).toHaveAttribute('data-shape', 'outputTokens');
   // 段ごとの点の数。時の窓では分け直さないので、窓の外の点も入れた、期間の点の数になる。
@@ -21,23 +21,15 @@ test('#shape で開くと、点を段の形で GPU が描き、窓の外の点�
   await expect(body(page)).toHaveAttribute('data-inside', String(SAMPLE.month.points - 1));
   await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points));
 
-  // 窓の外の点の中心の周りに、灰の画素が在る（格子の線が透けうるので、3×3 の内でいちばん灰に近い物を見る）。
-  let outside: [number, number, number] = [0, 0, 0];
-  await expect
-    .poll(
-      async () => {
-        const colors = await probeColors(page, 'data-probe-outside', 1);
-        outside = colors.reduce((a, b) => (colorGap(b, OUTSIDE_SEEN) < colorGap(a, OUTSIDE_SEEN) ? b : a));
-        return colorGap(outside, SPACE_BG);
-      },
-      { message: '窓の外の点の画素と、地の色の差' },
-    )
-    .toBeGreaterThan(15);
-  expect(Math.max(...outside) - Math.min(...outside), '窓の外の点の画素は、色みの無い灰').toBeLessThan(25);
-  // 窓の内の点の中心の画素は、灰でも地の色でもない（何も描かれなければ、地の色のまま）。
-  const inside = await probeColor(page);
-  expect(colorGap(inside, SPACE_BG), '窓の内の点の画素と、地の色の差').toBeGreaterThan(40);
-  expect(colorGap(inside, OUTSIDE_SEEN), '窓の内の点の画素と、灰の差').toBeGreaterThan(40);
+  await settled(page);
+  // 窓の外の点の周り（17×17 の画素）に、地より明るく、色みの無い画素が在る。
+  const around = await probeColors(page, 'data-probe-outside', 8);
+  const bright = around.reduce((a, b) => (colorGap(b, SPACE_BG) > colorGap(a, SPACE_BG) ? b : a));
+  expect(colorGap(bright, SPACE_BG), '窓の外の点のいちばん明るい画素と、地の色の差').toBeGreaterThan(30);
+  expect(Math.max(...bright) - Math.min(...bright), '窓の外の点のいちばん明るい画素の色み').toBeLessThan(60);
+  // 窓の内の点の中心の画素は、凡例の色に近い。
+  const legend = await probeLegend(page);
+  expect(colorGap(await probeColor(page), legend), `窓の内の点の画素と、凡例の色 ${legend} の差`).toBeLessThan(60);
   expect(problems).toEqual([]);
 });
 

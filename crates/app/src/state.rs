@@ -523,11 +523,11 @@ pub struct Start {
     pub pick: Option<Key>,
     /// 空間の目（`eye=<横の回り>,<縦の傾き>,<遠さ>`）。小数 2 桁に丸め、100 倍した整数で持つ。無ければ初めの目。
     pub eye: Option<[i32; 3]>,
-    /// 空間の点の描き方（`draw=lite`・`draw=full`）。無ければ、今までの描き方。
+    /// 空間の点の描き方（`draw=lite`・`draw=full`）。無ければ、描く速さを見て自動で決める（[`crate::Look`]）。
     pub style: Option<Style>,
 }
 
-/// 空間の点の描き方のうち、光を計算する物（`crate::light`）。作りかけ（t-cke5）で、URL で名指した時だけ使う。
+/// 空間の点の描き方（`crate::light`）の、人の選び。選ばなければ自動。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
     /// 軽い描き方。
@@ -1535,8 +1535,10 @@ pub struct Status {
     pub links: String,
     /// 空間の点を描いた道（`painter`）。散布図の時は空。
     pub renderer: &'static str,
-    /// 空間の点の描き方（`data-draw`。[`Style::id`]。今までの描き方なら `old`、点を描けない環境なら `none`）。散布図の時は空。
-    pub style: &'static str,
+    /// 空間の点の、今の描き方（`data-draw`。`full`・`lite`・`coarse`。点を描けない環境なら `none`）。散布図の時は空。
+    pub look: &'static str,
+    /// 空間の絵が、もう替わらないか（`data-settled`。止まっている間に重ねる枚を描き終えたら `true`、まだなら `false`）。散布図の時は空。
+    pub settled: &'static str,
     /// 空間で描いた点の数（目の前に写った点。時の窓の外の灰の点も数える）。散布図の時は 0。
     pub drawn: usize,
     /// 空間で、時の窓の内に描いた点のうち、いちばん手前の点の中心（画面の点の単位の `x,y`。e2e が、その画素に点が
@@ -1544,7 +1546,10 @@ pub struct Status {
     pub probe: String,
     /// `probe` の点の、色の項目が決めた色（凡例の色。`#rrggbb`。光・霞・透けの前）。`probe` が空なら空。
     pub probe_color: String,
-    /// 空間で、時の窓の外に描いた点（灰）のうち、いちばん手前の点の中心（`probe` と同じ形）。窓が無い時・窓の外の点を
+    /// 空間で、時の窓の内の点のうち、いちばん大きい点の、真下の床の所（`probe` と同じ形。e2e が、影が落ちているかを見る）。
+    /// `probe` が空の時と、枠の外へ写る時は空。
+    pub probe_floor: String,
+    /// 空間で、時の窓の外に描いた点（ガラス）のうち、いちばん手前の点の中心（`probe` と同じ形）。窓が無い時・窓の外の点を
     /// 描いていない時と、散布図の時は空。
     pub probe_outside: String,
     /// 空間の原点（3 本の軸が始まる角。[`heptascope_core::ORIGIN`]）の丸の中心（`probe` と同じ形。丸は点の後に描くので、

@@ -26,6 +26,7 @@ use heptascope_core::{
 
 use crate::form;
 use crate::i18n::{self, Lang, t, t_args};
+use crate::pace::Look;
 use crate::panes::{Layout, Pane};
 use crate::space::{Lens, Raw, Renderer, Room, least};
 use crate::state::{
@@ -458,14 +459,14 @@ impl App {
         self.lang
     }
 
-    /// 入口の URL が名指した、空間の点の描き方（無ければ、今までの描き方）。入口が、これに合う描き手を渡す。
-    pub fn style(&self) -> Option<Style> {
-        self.room.style
+    /// 裏の tab から戻った（入口が知らせる）。居ない間を、空間を描く速さに数えない。
+    pub fn returned(&mut self) {
+        self.room.pause();
     }
 
     /// 空間の点の描き手を渡す（wasm の入口が GPU の描き手を渡す）。渡さなければ、点も egui の Painter で描く（native の試験）。
     pub fn with_renderer(mut self, renderer: Box<dyn Renderer>) -> Self {
-        self.room.renderer = Some(renderer);
+        self.room.equip(renderer);
         self
     }
 
@@ -1475,7 +1476,12 @@ impl App {
             terms,
             links: chosen_links(view, self.room.chosen.as_ref().map(|(_, i)| *i)),
             renderer: if seen { self.room.renderer() } else { "" },
-            style: if seen { self.room.style() } else { "" },
+            look: if seen { self.room.look_id() } else { "" },
+            settled: match (seen, self.room.settled()) {
+                (false, _) => "",
+                (true, true) => "true",
+                (true, false) => "false",
+            },
             drawn: if seen { self.room.drawn } else { 0 },
             probe: match (seen, self.room.probe) {
                 (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),
@@ -1486,6 +1492,10 @@ impl App {
                     let [r, g, b, _] = color.to_srgba_unmultiplied();
                     format!("#{r:02x}{g:02x}{b:02x}")
                 }
+                _ => String::new(),
+            },
+            probe_floor: match (seen, self.room.probe_floor) {
+                (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),
                 _ => String::new(),
             },
             probe_outside: match (seen, self.room.probe_outside) {
@@ -2034,6 +2044,10 @@ impl App {
             view.axis(size.as_str()).column,
             least(shape.is_some()),
         );
+        if screen == Screen::Space && self.room.able() {
+            ui.separator();
+            style_box(ui, &mut self.room);
+        }
     }
 
     /// 左の盤の頭: データソースの切り替え（データソースが 2 つ以上の時だけ。名は `/api/sources` の名）。今のデータソースでない名を押すと、そのデータソースで
@@ -2834,6 +2848,28 @@ fn axis_slot(
             }
         }
     });
+}
+
+/// 「描き方」の選び（自動・きれい・軽い）。自動が遅さで落としている間は、その旨の 1 行も出す。
+fn style_box(ui: &mut egui::Ui, room: &mut Room) {
+    ui.label(RichText::new(t("style-title")).strong());
+    ui.horizontal_wrapped(|ui| {
+        for (style, name, hover) in [
+            (None, t("style-auto"), t("style-auto-hover")),
+            (Some(Style::Full), t("style-full"), t("style-full-hover")),
+            (Some(Style::Lite), t("style-lite"), t("style-lite-hover")),
+        ] {
+            let response = ui
+                .selectable_label(room.style == style, name)
+                .on_hover_text(hover);
+            if response.clicked() && room.style != style {
+                room.restyle(style);
+            }
+        }
+    });
+    if room.style.is_none() && room.look() != Look::Full {
+        ui.label(mute(&t("style-lowered")));
+    }
 }
 
 /// 軸の大文字の字（X・Y・Z の順）。
