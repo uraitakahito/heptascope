@@ -14,7 +14,7 @@ struct Eye {
     place: vec4<f32>,
     // 箱の半分の幅（3 つの軸）と、床が箱の下の面なら 1、上の面（箱を下から見上げる時）なら -1。
     room: vec4<f32>,
-    // 描く枠の幅と高さ（画素）・画面の 1 点の画素の数・使わない。
+    // 描く枠の幅と高さ（画素）・画面の 1 点の画素の数・止まってから何枚目か（動いている間は 0）。
     size: vec4<f32>,
     // 時の窓の始めと終わり（期間の初めからの秒）・窓が在れば 1・使わない。
     window: vec4<f32>,
@@ -50,10 +50,25 @@ fn vs_full(@builtin(vertex_index) v: u32) -> Full {
     return Full(vec4<f32>(c, 0.0, 1.0), vec2<f32>(0.5 + 0.5 * c.x, 0.5 - 0.5 * c.y));
 }
 
+// 止まっている間に重ねる枚ごとの、画素の内のずれ（-0.5〜0.5。動いている間は 0）。
+fn jitter() -> vec2<f32> {
+    let n = eye.size.w;
+    if (n < 0.5) {
+        return vec2<f32>(0.0);
+    }
+    // 黄金比を 2 次元に広げた並び（どこで止めても、画素の内に均しく散る）。
+    return fract(n * vec2<f32>(0.7548777, 0.5698403)) - 0.5;
+}
+
+// 画面の位置 `clip` を、今の枚のずれの分だけ動かす。
+fn jittered(clip: vec4<f32>) -> vec4<f32> {
+    return clip - vec4<f32>(jitter() / eye.size.xy * vec2<f32>(2.0, -2.0) * clip.w, 0.0, 0.0);
+}
+
 // 画素（枠の左上から）を通る、目からの線の向き。長さは、深さが 1 進む分（深さ t の所は `eye.place.xyz + ray(px) * t`）。
 fn ray(px: vec2<f32>) -> vec3<f32> {
     let focal = vec2<f32>(length(eye.matrix[0].xyz), length(eye.matrix[1].xyz));
-    let at = (px / eye.size.xy * 2.0 - 1.0) * vec2<f32>(1.0, -1.0) / focal;
+    let at = ((px + jitter()) / eye.size.xy * 2.0 - 1.0) * vec2<f32>(1.0, -1.0) / focal;
     return to_world(vec3<f32>(at, -1.0));
 }
 

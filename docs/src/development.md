@@ -57,13 +57,13 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `crates/server/` | server（package `heptascope`・binary `heptascope-server`）。`src/config.rs` 設定・`src/guard.rs` アクセス制御・`src/errors.rs` 断る答えの形・`src/lib.rs` パス（`/healthz` と、層の重ね方）・`src/web.rs` 画面を配るパス・`src/rows.rs` frame のパスの入口（`/api/frame`。引数の形・期間の確かめ・読む順の並び）・`src/sources.rs` データソースの一覧（`/api/sources`）と中継（データソースに聞く・ページを辿る・上限）・`src/licenses.rs` 許しの文のパス・`build.rs` build した画面（無ければ代わりの物）を埋め込む支度 |
 | `crates/server/web-src/` | 画面の入口の HTML・style・起こす script・tab の印（`index.html`・`app.css`・`boot.js`・`favicon.svg`）。inline の script・style は書かない（CSP が断る） |
 | `crates/server/web/` | build した画面（`heptascope.js`・`heptascope_bg.wasm`）。`ci/build-web.sh` が置く。**git には入れない** |
-| `crates/app/` | 画面（package `heptascope-app`。egui）。`src/app.rs` 画面（`App`。HTTP を持たない）・`src/space.rs` 空間の画面（3D。軸の箱を Painter で描き、目を回す・寄る・点を選ぶ。点は渡された描き手が描き、無ければ Painter）・`src/gpu.rs` 空間の点を GPU で描く描き手（wasm の時だけ。eframe の wgpu の paint callback と WGSL の shader）・`src/form.rs` 点の形（段ごとの立体と、値の無い点の輪。頂点と面・GPU に送る網目・凡例の絵）・`src/solid.rs` 形を選んだ時の、点の GPU の描き（wasm の時だけ。`src/gpu.rs` の callback が呼ぶ）・`src/light.rs` 空間の点の、光を計算する描き方（作りかけ。URL の `draw=lite` で使う。段の並び・絵の形・毎枚送る値と、shader の字。shader は `src/light/*.wgsl`）・`src/light/run.rs` その段を GPU で動かす描き手（wasm の時だけ）・`src/state.rs` 描かない状態（期間・画面・割り当て・選んだ点の鍵・URL の `#` の引数で渡す初めの状態・次に読む問い・読めなかった訳・`data-` の欄に書く状態）・`src/theme.rs` 色・`src/i18n.rs` 画面の字（訳の file を鍵で引く。下の「画面の字」）・`locales/<言語>.ftl` 訳の file・`src/web.rs` ブラウザの入口（wasm の時だけ。URL の `#` の引数を読み、`/api/frame` を読んで frame を画面に渡す。開いた時と読み直しの時に、`/api/sources` を読んで渡す）。native でも build・test でき、eframe・ehttp・wasm-bindgen・bytemuck は wasm の時だけの依存 |
+| `crates/app/` | 画面（package `heptascope-app`。egui）。`src/app.rs` 画面（`App`。HTTP を持たない）・`src/space.rs` 空間の画面（3D。軸の箱を Painter で描き、目を回す・寄る・点を選ぶ。点は渡された描き手が描き、無ければ Painter）・`src/gpu.rs` 空間の点を GPU で描く描き手（wasm の時だけ。eframe の wgpu の paint callback と WGSL の shader）・`src/form.rs` 点の形（段ごとの立体と、値の無い点の輪。頂点と面・GPU に送る網目・凡例の絵）・`src/solid.rs` 形を選んだ時の、点の GPU の描き（wasm の時だけ。`src/gpu.rs` の callback が呼ぶ）・`src/light.rs` 空間の点の、光を計算する描き方（作りかけ。URL の `draw=lite`・`draw=full` で使う。段の並び・絵の形・毎枚送る値と、shader の字。shader は `src/light/*.wgsl`）・`src/light/run.rs` その段を GPU で動かす描き手（wasm の時だけ）・`src/state.rs` 描かない状態（期間・画面・割り当て・選んだ点の鍵・URL の `#` の引数で渡す初めの状態・次に読む問い・読めなかった訳・`data-` の欄に書く状態）・`src/theme.rs` 色・`src/i18n.rs` 画面の字（訳の file を鍵で引く。下の「画面の字」）・`locales/<言語>.ftl` 訳の file・`src/web.rs` ブラウザの入口（wasm の時だけ。URL の `#` の引数を読み、`/api/frame` を読んで frame を画面に渡す。開いた時と読み直しの時に、`/api/sources` を読んで渡す）。native でも build・test でき、eframe・ehttp・wasm-bindgen・bytemuck は wasm の時だけの依存 |
 | `crates/core/` | 芯（package `heptascope-core`）。受け渡しの frame（`src/frame.rs` 読んで確かめる・書く・`src/points.rs` frame の行を列の印のとおりに束ねて点にする一般のまとめ方・`src/join.rs` 名を付けた結びで、いくつかの表の frame を鍵ごとに束ねてから結び、1 つの frame にする）と、画面の計算（`src/dim.rs` 項目と単位・`src/align.rs` 同じ単位・同じ刻み方の軸をそろえる選び・`src/view.rs` 行をまとめる・点を座標と目盛りの字と色と大きさに写す・`src/timeline.rs` タイムラインの計算・`src/shape.rs` 点の形の段（値を段に分ける・段の値の幅の字））と、試験の見本の frame の作り手（`src/sample.rs`。試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。画面を持たず、async でもない。server と画面の両方が使う |
 | `crates/core/src/space.rs` | 3D の空間の計算（芯の内）。目（向き・距離と、引いて回す・輪で寄る量の決まり）と、その行列（CPU の写しと GPU の shader が同じ物を使う）・点を画面の位置と深さに写す・指に近い点を選ぶ・項目の割り当てから点の 3D の位置を作る（カテゴリの項目は、点のまとめの鍵の字から決まる散らし）・軸の写しと目盛り・重なる目盛りの字の間引き・そろえた軸の箱の辺（`edges`。今の箱を越えない）と、刻みを決めた目盛り（`ticks_by`）。画面（`crates/app`）が呼ぶ |
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
 | `docs/` | この本（mdBook。日本語だけ） |
 
 ## 画面を build する
@@ -218,6 +218,27 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 - WGSL として読め、検査を通る（WebGPU が受ける形）。
 - GLSL ES 3.00 に変えられる（WebGL2 の道。wgpu がブラウザの中でするのと同じ変換）。
 - 段の表の読む絵・書く絵の数と、shader の `@group(1)`・`@location` の数が同じ。毎枚送る値の大きさも同じ。
+
+### 空間の絵を測る
+
+`ci/measure-space.mjs` は、空間の点の色や影が読めるかと、描く速さを、本物の画面で測る。CI では流さない（GPU の在る環境で、描き方を変えた時に手で流す）。使い方と、何をどう測るかは、file の頭に在る。
+
+```sh
+# 遠隔操作の口を開けた Chrome を起こしておき、その URL を CDP に置く
+CDP=http://127.0.0.1:9222 node ci/measure-space.mjs look  http://127.0.0.1:18814 --draw full --ramp <数の列> --name <カテゴリの列>
+CDP=http://127.0.0.1:9222 node ci/measure-space.mjs speed http://127.0.0.1:18814 --draw full --days 31
+```
+
+描き方を変えて merge する前に、次を満たすことを見る（1 日と 31 日の期間で。点が 1,000 と 5,000 ほどのデータ）。
+
+| 測る物 | 線 |
+|---|---|
+| 連なる色が、正しい所から 1 割を越えてずれて読める点 | 2% 以下 |
+| カテゴリの色が、違う名に読める点 | 0.5% 以下 |
+| 似た色の点が重なる境目のうち、見分けにくい所（色の段差が OKLab で 0.04 未満） | 1 日で 24%・31 日で 20.4% 以下（光を計算しなかった 0.37.0 の 3 分の 2） |
+| 床の影の縁のうち、見分けにくい所（同じく 0.04 未満） | 1 日で 7.9%・31 日で 11.0% 以下（0.37.0 の値） |
+
+線の値は、使用量のデータソースの 1 日と 31 日の行で決めた。境目と影の縁の割合は、点の並びで替わる。ほかのデータで測る時は、変える前と後の比べにだけ使う。
 
 ## 待たせない書き方
 

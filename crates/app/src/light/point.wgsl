@@ -28,7 +28,7 @@ fn quad(v: u32, center: vec3<f32>, radius: f32, color: vec4<f32>) -> Point {
     let at = corner(v) * REACH[clamp(form, 0, BALL)];
     let r = radius * eye.right.w;
     let pos = vec4<f32>(center + to_world(vec3<f32>(at, 0.0)) * r, 1.0) * eye.matrix;
-    return Point(pos, at, vec4<f32>(center, r), vec4<f32>(color.rgb, f32(form)));
+    return Point(jittered(pos), at, vec4<f32>(center, r), vec4<f32>(color.rgb, f32(form)));
 }
 
 struct Surface {
