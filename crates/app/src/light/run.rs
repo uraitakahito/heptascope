@@ -4,11 +4,14 @@
 //!   送り直さない（点ごとの時刻と窓の両端から、vertex shader が内外を決める。秒は f32 なので、1 年の期間の終わりの近くで 2 秒ほどの
 //!   細かさ）。落とし線の濃さに使う混み方（点ごとに数 1 つ）だけは、窓が動いた枚に数え直して送る。
 //! - 絵は、描く枠の画素の数に合わせて持つ。大きさが替わった時だけ作り直し、空間を見せていない間は手放す（[`Renderer::release`]）。
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
 use eframe::egui_wgpu::{self, wgpu};
 
 use super::{BALL, Draws, Eye, FULL, Format, Image, LITE, Onto, Pass, Plan, SHOW_LINEAR, code};
 use crate::pace::Look;
-use crate::space::{Renderer, Scene};
+use crate::space::{Renderer, Scene, Timing};
 
 /// 深さの buffer の細かさ（egui の枠の物と同じ。wasm の入口が eframe にこの数で作らせる）。
 pub(crate) const DEPTH_BITS: u8 = 24;
@@ -17,6 +20,19 @@ const LABEL: Option<&str> = Some("heptascope の光");
 
 /// 初めに取る、点の buffer の大きさ（点の数）。足りなければ、2 の冪で取り直す。
 const FIRST_CAPACITY: usize = 1024;
+
+/// GPU の時刻を読み戻す置き場の数（答えは数枚遅れて届くので、回して使う。みな待っている枚は測らない）。
+const CLOCK_SLOTS: usize = 3;
+
+/// 測れた GPU の長さを、読まれるまで持つ数（板が読むのは毎枚なので、ふつうは 1 つか 2 つ）。
+const CLOCK_KEEP: usize = 64;
+
+/// 1 枚の GPU の長さとして受ける長さ（ミリ秒）の上限。これより長い・0 以下の値は、時刻の取り違えとみなして捨てる（初めの 1 回が
+/// ずれることがある）。
+const CLOCK_LONGEST_MS: f64 = 1000.0;
+
+/// 測れた GPU の長さ（ミリ秒）の置き場。GPU の答えの callback が書き、[`Light::take_gpu`] が取る。
+type Measured = Arc<Mutex<Vec<f32>>>;
 
 fn format(format: Format) -> wgpu::TextureFormat {
     match format {
@@ -64,6 +80,8 @@ pub(crate) struct Light {
     window: Option<[f32; 2]>,
     /// 前の枚の目と、枠の所と、画面の 1 点の画素の数。
     seen: Option<(Eye, egui::Rect, f32)>,
+    /// 測れた GPU の長さ（[`Stage`] の [`Clock`] が書く）。
+    measured: Measured,
 }
 
 impl std::fmt::Debug for Light {
@@ -94,7 +112,16 @@ impl Light {
             sent: Vec::new(),
             window: None,
             seen: None,
+            measured: Measured::default(),
         }
+    }
+
+    /// GPU が、点を描く長さを測る時刻を書けるか（入口が、在れば device に求めてある）。
+    fn clocked(&self) -> bool {
+        self.state
+            .device
+            .features()
+            .contains(wgpu::Features::TIMESTAMP_QUERY)
     }
 
     /// GPU に置いた物に触る（egui の描き手の `callback_resources` に在る）。
@@ -130,7 +157,10 @@ impl Renderer for Light {
         let swapped = self.plan.is_none_or(|last| !std::ptr::eq(last, plan));
         if swapped {
             self.plan = Some(plan);
-            let stage = Stage::new(&self.state.device, self.state.target_format, plan);
+            let clock = self
+                .clocked()
+                .then(|| Clock::new(&self.state.device, &self.state.queue, &self.measured));
+            let stage = Stage::new(&self.state.device, self.state.target_format, plan, clock);
             let mut renderer = self.state.renderer.write();
             renderer.callback_resources.insert(stage);
         }
@@ -178,6 +208,7 @@ impl Renderer for Light {
                 eye,
                 rect: scene.rect,
                 coarse: scene.look == Look::Coarse,
+                timed: scene.timed,
                 ctx: painter.ctx().clone(),
             },
         ));
@@ -188,6 +219,125 @@ impl Renderer for Light {
             self.stage(Stage::release);
         }
     }
+
+    fn timing(&self) -> Timing {
+        match self.state.adapter.get_info().backend {
+            _ if self.clocked() => Timing::Able,
+            wgpu::Backend::Gl => Timing::WebGl2,
+            _ => Timing::Unable,
+        }
+    }
+
+    fn take_gpu(&mut self) -> Vec<f32> {
+        self.measured
+            .lock()
+            .map(|mut measured| std::mem::take(&mut *measured))
+            .unwrap_or_default()
+    }
+}
+
+/// GPU の時刻（WebGPU の timestamp-query）で、点を描く段の長さを測る物。終わりの段（egui の枠に重ねる段）は egui の pass の
+/// 中なので測らない（画面いっぱいの四角 1 枚）。
+struct Clock {
+    /// 始めと終わりの時刻。
+    set: wgpu::QuerySet,
+    /// 時刻を書き出す置き場と、読み戻す置き場（使っている間は印が立つ）。
+    resolve: wgpu::Buffer,
+    slots: Vec<(wgpu::Buffer, Arc<AtomicBool>)>,
+    /// 時刻の 1 の長さ（ナノ秒。web では 1）。
+    period: f64,
+    measured: Measured,
+}
+
+impl Clock {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, measured: &Measured) -> Self {
+        let size = 2 * size_of::<u64>() as u64;
+        let buffer = |usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: LABEL,
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        Self {
+            set: device.create_query_set(&wgpu::QuerySetDescriptor {
+                label: LABEL,
+                ty: wgpu::QueryType::Timestamp,
+                count: 2,
+            }),
+            resolve: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
+            slots: (0..CLOCK_SLOTS)
+                .map(|_| {
+                    let usage = wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST;
+                    (buffer(usage), Arc::default())
+                })
+                .collect(),
+            period: f64::from(queue.get_timestamp_period()),
+            measured: measured.clone(),
+        }
+    }
+
+    /// 空いた読み戻しの置き場（みな待っていれば無い）。
+    fn free(&self) -> Option<usize> {
+        self.slots
+            .iter()
+            .position(|(_, busy)| !busy.load(Ordering::Acquire))
+    }
+
+    /// 段 `k` に書かせる時刻（初めの段の始めと、終わりの段の終わり）。
+    fn writes(
+        &self,
+        k: usize,
+        first: usize,
+        last: usize,
+    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        (k == first || k == last).then(|| wgpu::RenderPassTimestampWrites {
+            query_set: &self.set,
+            beginning_of_pass_write_index: (k == first).then_some(0),
+            end_of_pass_write_index: (k == last).then_some(1),
+        })
+    }
+
+    /// 書いた時刻を置き場 `slot` へ写し、出した後に読み戻す（読めたら [`Measured`] に長さを足す）。
+    fn read_back(&self, encoder: &mut wgpu::CommandEncoder, slot: usize) {
+        let (buffer, busy) = &self.slots[slot];
+        encoder.resolve_query_set(&self.set, 0..2, &self.resolve, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve, 0, buffer, 0, self.resolve.size());
+        busy.store(true, Ordering::Release);
+        // 印は、callback が走っても、encoder が出されずに callback ごと捨てられても下ろす（画面の枠を取れなかった枚は、egui が
+        // encoder を出さない。下ろさないと、置き場が使えなくなり、測らなくなる）。
+        let (buffer, busy) = (buffer.clone(), Release(busy.clone()));
+        let (period, measured) = (self.period, self.measured.clone());
+        encoder.map_buffer_on_submit(&buffer.clone(), wgpu::MapMode::Read, .., move |result| {
+            if result.is_ok() {
+                let ms = buffer.slice(..).get_mapped_range().ok().map(|range| {
+                    let stamp = |k: usize| -> u64 {
+                        bytemuck::pod_read_unaligned(&range[8 * k..8 * k + 8])
+                    };
+                    (stamp(1) as f64 - stamp(0) as f64) * period / 1e6
+                });
+                buffer.unmap();
+                if let Some(ms) = ms.filter(|ms| *ms > 0.0 && *ms < CLOCK_LONGEST_MS)
+                    && let Ok(mut measured) = measured.lock()
+                {
+                    measured.push(ms as f32);
+                    let over = measured.len().saturating_sub(CLOCK_KEEP);
+                    measured.drain(..over);
+                }
+            }
+            drop(busy);
+        });
+    }
+}
+
+/// 読み戻しの置き場の使っている印を、手放す時に下ろす。
+struct Release(Arc<AtomicBool>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// 1 枚の描き（egui の paint callback）。
@@ -196,6 +346,8 @@ struct Frame {
     rect: egui::Rect,
     /// 点を描く細かさを半分にするか。
     coarse: bool,
+    /// GPU が点を描く長さを測るか（描く速さの板を開いている間だけ）。
+    timed: bool,
     /// 止まっている間に重ねる枚を、続けて描いてもらうため。
     ctx: egui::Context,
 }
@@ -228,7 +380,7 @@ impl egui_wgpu::CallbackTrait for Frame {
                 screen.pixels_per_point / part as f32,
                 0.0,
             ];
-            if stage.prepare(device, queue, encoder, eye, size) {
+            if stage.prepare(device, queue, encoder, eye, size, self.timed) {
                 self.ctx.request_repaint();
             }
         }
@@ -282,6 +434,8 @@ struct Stage {
     kept: Option<[f32; 5]>,
     /// 最後に描いた枚の [`Eye`] と、同じ [`Eye`] で続けて描いた枚の数。点を送り直すか絵を作り直すと無くなる。
     still: Option<(Eye, u32)>,
+    /// GPU の時刻を書けるなら、その道具。
+    clock: Option<Clock>,
 }
 
 /// 点ごとに `T` を 1 つ持つ buffer。
@@ -518,7 +672,12 @@ impl Drop for Canvas {
 }
 
 impl Stage {
-    fn new(device: &wgpu::Device, target: wgpu::TextureFormat, plan: &'static Plan) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        target: wgpu::TextureFormat,
+        plan: &'static Plan,
+        clock: Option<Clock>,
+    ) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: LABEL,
             entries: &[
@@ -582,6 +741,7 @@ impl Stage {
             canvas: None,
             kept: None,
             still: None,
+            clock,
         }
     }
 
@@ -623,7 +783,7 @@ impl Stage {
     }
 
     /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。描いたら `true`（次の枚も続けて描く。止まっていれば重ね、
-    /// 重ね終えていれば、その印を画面が書く）。
+    /// 重ね終えていれば、その印を画面が書く）。`timed` なら、描いた段の長さを GPU の時刻で測る（[`Clock`]）。
     fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -631,6 +791,7 @@ impl Stage {
         encoder: &mut wgpu::CommandEncoder,
         mut eye: Eye,
         size: [u32; 2],
+        timed: bool,
     ) -> bool {
         // 枠がつぶれている間は描かない（大きさ 0 の絵は作れない）。
         if size.contains(&0) {
@@ -660,11 +821,25 @@ impl Stage {
         let Some(canvas) = &self.canvas else {
             return false;
         };
-        for (k, built) in self.passes.iter().enumerate() {
+        // この枚に描く段（替わった時だけ描く段は、替わっていなければ描かない）。
+        let drawn: Vec<usize> = (0..self.passes.len())
+            .filter(|&k| {
+                let pass = &self.passes[k].pass;
+                !pass.writes.is_empty() && !(pass.onto == Onto::Kept && same)
+            })
+            .collect();
+        // 測るなら、初めの段の始めと終わりの段の終わりに時刻を書かせる。
+        let clock = self
+            .clock
+            .as_ref()
+            .filter(|_| timed)
+            .zip(drawn.first().zip(drawn.last()))
+            .and_then(|(clock, (&first, &last))| {
+                clock.free().map(|slot| (clock, slot, first, last))
+            });
+        for &k in &drawn {
+            let built = &self.passes[k];
             let onto = built.pass.onto;
-            if built.pass.writes.is_empty() || (onto == Onto::Kept && same) {
-                continue;
-            }
             let view = |image: Image| canvas.images[image as usize].as_ref();
             let colors: Vec<_> = built
                 .pass
@@ -709,6 +884,8 @@ impl Stage {
                         stencil_ops: None,
                     }
                 }),
+                timestamp_writes: clock
+                    .and_then(|(clock, _, first, last)| clock.writes(k, first, last)),
                 ..Default::default()
             });
             pass.set_blend_constant(wgpu::Color {
@@ -718,6 +895,9 @@ impl Stage {
                 a: 1.0 / f64::from(n + 1),
             });
             self.run(k, canvas, &mut pass);
+        }
+        if let Some((clock, slot, _, _)) = clock {
+            clock.read_back(encoder, slot);
         }
         true
     }

@@ -10,6 +10,7 @@
 //! - `form`: 点の形（段ごとの立体 4 つと、値の無い点の輪）の頂点・面・凡例の絵。
 //! - `light`: 空間の点を、光を計算して描く描き手（段の並びと WGSL の shader。GPU で動かすのは wasm の時だけ）。
 //! - `pace`: 描く速さを見て、軽い描き方に替える決め。
+//! - `meter`: 描く速さの板（F・`fps=1`）に出す数（fps・1 コマの長さの真ん中・GPU と CPU の長さ）を数える。
 //! - `strip`: 中央の下のタイムライン（期間を分けた棒の主の量・時の窓を引いて作る・動かす・端を動かす・再生）。
 //! - `table`: 表の枚（点の一覧・並べ替え・行を押して選ぶ・絞りの字の欄。egui_table）。
 //! - [`theme`]: 色と、egui の見た目の決まり。
@@ -21,6 +22,7 @@ mod form;
 pub mod i18n;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod light;
+mod meter;
 mod pace;
 mod panes;
 mod space;
@@ -34,7 +36,7 @@ mod web;
 pub use app::App;
 pub use i18n::Lang;
 pub use pace::Look;
-pub use space::{Dots, EDGE, FILL, Renderer, Scene};
+pub use space::{Dots, EDGE, FILL, Renderer, Scene, Timing};
 pub use state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request,
     Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start, Status, Step, Style, blank,

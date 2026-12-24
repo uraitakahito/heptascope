@@ -7,11 +7,12 @@ use std::collections::VecDeque;
 
 use crate::state::Style;
 
-/// 見る長さ: 直近のこの数のコマか、この長さ（ミリ秒）の、短い方。遅い環境でも、数秒で決まる。
-const FRAMES: usize = 60;
-const SPAN_MS: f32 = 2000.0;
+/// 見る長さ: 直近のこの数のコマか、この長さ（ミリ秒）の、短い方。遅い環境でも、数秒で決まる。描く速さの板（[`crate::meter`]）も、
+/// 同じ長さで真ん中を出す。
+pub(crate) const FRAMES: usize = 60;
+pub(crate) const SPAN_MS: f32 = 2000.0;
 /// 決めるのに要る、いちばん少ないコマの数（1 度の引っかかりで替えない）。
-const LEAST: usize = 6;
+pub(crate) const LEAST: usize = 6;
 /// 1 つのコマの間隔は、長くてもこの長さ（ミリ秒）に数える。1 度の長い引っかかりが、見る長さを使い切らないように（使い切ると、
 /// 直後の数コマだけで決まってしまう）。
 const LONGEST_MS: f32 = 500.0;
@@ -19,8 +20,9 @@ const LONGEST_MS: f32 = 500.0;
 const REST_FRAMES: usize = 30;
 const REST_MS: f32 = 1000.0;
 /// 遅いコマ（1 秒に 30 枚ほどか、それより遅い）と、とても遅いコマ（15 枚ほどか、それより遅い）の間隔（ミリ秒）。間隔は画面の刻みの
-/// 倍数（60 Hz なら 16.7 の倍数）で少し揺れるので、33.3 と 66.7 より少し手前に置く。
-const SLOW_MS: f32 = 28.0;
+/// 倍数（60 Hz なら 16.7 の倍数）で少し揺れるので、33.3 と 66.7 より少し手前に置く。描く速さの板（[`crate::meter`]）の
+/// 「軽くする線」と遅いコマも、この値で引く。
+pub(crate) const SLOW_MS: f32 = 28.0;
 const VERY_SLOW_MS: f32 = 58.0;
 /// 軽くした後の間隔が、前のこの割合を越えていれば、速くなっていない。
 const NO_FASTER: f32 = 0.8;
@@ -147,12 +149,17 @@ impl Pace {
         self.middle() >= limit
     }
 
-    /// 間隔の真ん中（数が偶数なら、真ん中の 2 つの長い方）。
+    /// 間隔の真ん中（[`middle`]）。
     fn middle(&self) -> f32 {
-        let mut frames: Vec<f32> = self.frames.iter().copied().collect();
-        frames.sort_by(f32::total_cmp);
-        frames.get(frames.len() / 2).copied().unwrap_or(0.0)
+        middle(self.frames.iter().copied())
     }
+}
+
+/// 間隔の真ん中（数が偶数なら、真ん中の 2 つの長い方）。無ければ 0。描く速さの板（[`crate::meter`]）も、これで出す。
+pub(crate) fn middle(frames: impl Iterator<Item = f32>) -> f32 {
+    let mut frames: Vec<f32> = frames.collect();
+    frames.sort_by(f32::total_cmp);
+    frames.get(frames.len() / 2).copied().unwrap_or(0.0)
 }
 
 #[cfg(test)]

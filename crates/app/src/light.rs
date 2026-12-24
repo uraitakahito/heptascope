@@ -709,6 +709,7 @@ mod tests {
                 window: None,
                 floor,
                 look: Default::default(),
+                timed: false,
             })
         };
         assert_eq!([eye(-0.7).room[3], eye(0.7).room[3]], [1.0, -1.0]);

@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use eframe::egui_wgpu::wgpu;
+use eframe::egui_wgpu::{WgpuSetup, wgpu};
 use heptascope_core::Frame;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -55,13 +55,25 @@ impl WebHandle {
     #[wasm_bindgen]
     pub async fn start(&self, canvas: web_sys::HtmlCanvasElement) -> Result<(), JsValue> {
         let returned = watch(&canvas)?;
+        let mut options = eframe::WebOptions {
+            depth_buffer: DEPTH_BITS,
+            ..eframe::WebOptions::default()
+        };
+        // 描く速さの板の GPU の長さ: GPU が時刻を書く問い（timestamp-query）を持てば求める（WebGPU だけ。WebGL2 は持たない）。
+        // 求めるだけで、時刻を書かせるのは板を開いている間だけ（[`crate::light`]）。
+        if let WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+            let base = setup.device_descriptor.clone();
+            setup.device_descriptor = Arc::new(move |adapter| {
+                let mut descriptor = base(adapter);
+                descriptor.required_features |=
+                    adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
+                descriptor
+            });
+        }
         self.runner
             .start(
                 canvas,
-                eframe::WebOptions {
-                    depth_buffer: DEPTH_BITS,
-                    ..eframe::WebOptions::default()
-                },
+                options,
                 Box::new(move |cc| {
                     theme::apply(&cc.egui_ctx);
                     // eframe の wgpu は、描き手を取れなければ画面そのものを起こさない。だから wasm では、いつも在る
@@ -191,9 +203,13 @@ struct Shell {
 }
 
 impl eframe::App for Shell {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if self.returned.take() {
             self.app.returned();
+        }
+        // 前の枚で CPU が 1 枚を作った長さ（描く速さの板）。
+        if let Some(seconds) = frame.info().cpu_usage {
+            self.app.cpu(seconds);
         }
         let result = self.inbox.lock().ok().and_then(|mut inbox| inbox.take());
         match result {
@@ -299,7 +315,7 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 }
 
 /// 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-rows`・`data-points`・`data-view`・`data-x`・
-/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-settled`・`data-drawn`・`data-probe`・
+/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-fps`・`data-gpu-ms`・`data-settled`・`data-drawn`・`data-probe`・
 /// `data-probe-color`・`data-probe-floor`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`）。
@@ -339,6 +355,9 @@ fn write(status: &Status) {
         ("links", status.links.clone()),
         ("renderer", status.renderer.to_owned()),
         ("draw", status.look.to_owned()),
+        ("fps", status.fps.clone()),
+        // `gpuMs` は、属性の名では `data-gpu-ms`。
+        ("gpuMs", status.gpu_ms.clone()),
         ("settled", status.settled.to_owned()),
         ("drawn", status.drawn.to_string()),
         ("probe", status.probe.clone()),
