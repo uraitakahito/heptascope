@@ -52,7 +52,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 
 ## 置き場所
 
-| 所 | 中身 |
+| 場所 | 中身 |
 |---|---|
 | `crates/server/` | server（package `heptascope`・binary `heptascope-server`）。`src/config.rs` 設定・`src/guard.rs` アクセス制御・`src/errors.rs` 断る答えの形・`src/lib.rs` パス（`/healthz` と、層の重ね方）・`src/web.rs` 画面を配るパス・`src/rows.rs` frame のパスの入口（`/api/frame`。引数の形・期間の確かめ・読む順の並び）・`src/sources.rs` データソースの一覧（`/api/sources`）と中継（データソースに聞く・ページを辿る・上限）・`src/licenses.rs` 許しの文のパス・`build.rs` build した画面（無ければ代わりの物）を埋め込む支度 |
 | `crates/server/web-src/` | 画面の入口の HTML・style・起こす script・tab の印（`index.html`・`app.css`・`boot.js`・`favicon.svg`）。inline の script・style は書かない（CSP が断る） |
