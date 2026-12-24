@@ -11,7 +11,7 @@
 //! - 小数の絵（[`Format::Rgba16F`]・[`Format::R32F`]）に描けない環境（WebGL2 で `EXT_color_buffer_float` の無い物）では動かない。
 //!   その時は、空間の画面が知らせを出す（[`crate::Renderer::able`]）。
 //!
-//! 作りかけ（t-cke5）: いまは URL の `#draw=lite` で開いた時だけ使う。
+//! 作りかけ（t-cke5）: いまは URL の `#draw=lite`・`#draw=full` で開いた時だけ使う。
 #[cfg(target_arch = "wasm32")]
 mod run;
 
@@ -57,11 +57,29 @@ pub(crate) enum Image {
     Depth,
     /// 光の量（linear。1 を越えうる）。点の在る画素で a が 1。
     Lit,
+    /// 床に映る側の、光の量と、目からの深さ（点が無ければ 0）。
+    Mirror,
+    /// 床に映る側の重なり。
+    MirrorDepth,
+    /// 真上の灯りが当たる割合と、まわりの開け具合（ぼかす前と後）。
+    RawSoft,
+    Soft,
+    /// 床に映る光の量と、映る割合（ぼかす前と後）。
+    RawReflected,
+    Reflected,
+    /// 止まっている間の枚を重ねた、光の量。
+    Sum,
+    /// にじみ（枠の半分から、半分ずつ小さく）。
+    Glow1,
+    Glow2,
+    Glow3,
+    Glow4,
+    Glow5,
 }
 
 impl Image {
     /// みな（[`Image`] の番号の順）。
-    pub(crate) const ALL: [Self; 7] = [
+    pub(crate) const ALL: [Self; 19] = [
         Self::Top,
         Self::TopDepth,
         Self::Color,
@@ -69,22 +87,46 @@ impl Image {
         Self::Distance,
         Self::Depth,
         Self::Lit,
+        Self::Mirror,
+        Self::MirrorDepth,
+        Self::RawSoft,
+        Self::Soft,
+        Self::RawReflected,
+        Self::Reflected,
+        Self::Sum,
+        Self::Glow1,
+        Self::Glow2,
+        Self::Glow3,
+        Self::Glow4,
+        Self::Glow5,
     ];
 
     /// 画素の形。
     pub(crate) fn format(self) -> Format {
         match self {
-            Self::Color => Format::Rgba8,
-            Self::Normal | Self::Lit => Format::Rgba16F,
+            Self::Color | Self::RawSoft | Self::Soft => Format::Rgba8,
             Self::Top | Self::Distance => Format::R32F,
-            Self::TopDepth | Self::Depth => Format::Depth,
+            Self::TopDepth | Self::Depth | Self::MirrorDepth => Format::Depth,
+            _ => Format::Rgba16F,
         }
     }
 
     /// 大きさ（画素）。`frame` は描く枠、`top` は真上から見た絵の 1 辺（[`Plan::top`]）。
     pub(crate) fn size(self, frame: [u32; 2], top: u32) -> [u32; 2] {
+        let shrunk = |times: u32| frame.map(|x| x.div_ceil(1 << times));
         match self {
             Self::Top | Self::TopDepth => [top; 2],
+            Self::Mirror
+            | Self::MirrorDepth
+            | Self::RawSoft
+            | Self::Soft
+            | Self::RawReflected
+            | Self::Reflected
+            | Self::Glow1 => shrunk(1),
+            Self::Glow2 => shrunk(2),
+            Self::Glow3 => shrunk(3),
+            Self::Glow4 => shrunk(4),
+            Self::Glow5 => shrunk(5),
             _ => frame,
         }
     }
@@ -106,6 +148,8 @@ pub(crate) enum Onto {
     Cleared,
     /// 前の段が書いた物に、光の量を足す（深さは比べるだけで、書かない）。
     Added,
+    /// 前の枚までの平均に、今の枚を同じ重みで混ぜる（止まって `n` 枚目なら 1 / (n + 1)）。
+    Averaged,
     /// [`Onto::Cleared`] と同じ書き方で、点・時の窓・床の側・点の大きさが替わった枚だけ描く（目を動かしても替わらない絵）。
     Kept,
 }
@@ -134,6 +178,8 @@ pub(crate) struct Plan {
     pub(crate) passes: &'static [Pass],
     /// 真上から見た絵の 1 辺（画素）。
     pub(crate) top: u32,
+    /// 止まっている間に重ねる枚の数（1 なら重ねない）。描き終えたら、替わる物が無い間は、見せる段だけを描く。
+    pub(crate) still: u32,
 }
 
 const TOP: Pass = Pass {
@@ -186,33 +232,169 @@ pub(crate) const SHOW_LINEAR: &str = "fs_show_linear";
 /// 軽い描き方: 影は 1 か所だけを引き、陰・映り込みは計算しない。
 pub(crate) const LITE: Plan = Plan {
     top: 1024,
+    still: 1,
     passes: &[
         TOP,
         SHAPE,
         Pass {
             name: "光（軽い）",
             shader: include_str!("light/lite.wgsl"),
-            draws: Draws::Full,
             fragment: "fs_lite",
             reads: &[Image::Color, Image::Normal, Image::Distance, Image::Top],
             writes: &[Image::Lit],
-            depth: None,
-            onto: Onto::Cleared,
+            ..FULL_SCREEN
         },
         LINE,
         GLASS,
         Pass {
             name: "見せる",
-            shader: include_str!("light/show.wgsl"),
-            draws: Draws::Full,
+            shader: concat!(
+                include_str!("light/show_plain.wgsl"),
+                include_str!("light/show.wgsl")
+            ),
             fragment: "fs_show",
             reads: &[Image::Lit],
-            writes: &[],
-            depth: None,
             onto: Onto::Added,
+            ..FULL_SCREEN
         },
     ],
 };
+
+/// きれいな描き方: 柔らかい影・陰・床の映り込みを足し、止まっている間に重ねて、明るい所をにじませる。
+pub(crate) const FULL: Plan = Plan {
+    top: 2048,
+    still: 64,
+    passes: &[
+        TOP,
+        SHAPE,
+        Pass {
+            name: "床に映る側",
+            shader: include_str!("light/mirror.wgsl"),
+            draws: Draws::Points("vs_mirror"),
+            fragment: "fs_mirror",
+            reads: &[],
+            writes: &[Image::Mirror],
+            depth: Some(Image::MirrorDepth),
+            onto: Onto::Cleared,
+        },
+        Pass {
+            name: "影・陰・映り込み",
+            shader: concat!(
+                include_str!("light/half.wgsl"),
+                include_str!("light/shade.wgsl")
+            ),
+            fragment: "fs_shade",
+            reads: &[Image::Normal, Image::Distance, Image::Mirror, Image::Top],
+            writes: &[Image::RawSoft, Image::RawReflected],
+            ..FULL_SCREEN
+        },
+        Pass {
+            name: "ぼかし",
+            shader: concat!(
+                include_str!("light/half.wgsl"),
+                include_str!("light/blur.wgsl")
+            ),
+            fragment: "fs_blur",
+            reads: &[
+                Image::Normal,
+                Image::Distance,
+                Image::RawSoft,
+                Image::RawReflected,
+            ],
+            writes: &[Image::Soft, Image::Reflected],
+            ..FULL_SCREEN
+        },
+        Pass {
+            name: "光（きれい）",
+            shader: concat!(
+                include_str!("light/half.wgsl"),
+                include_str!("light/full.wgsl")
+            ),
+            fragment: "fs_full",
+            reads: &[
+                Image::Color,
+                Image::Normal,
+                Image::Distance,
+                Image::Soft,
+                Image::Reflected,
+                Image::Top,
+            ],
+            writes: &[Image::Lit],
+            ..FULL_SCREEN
+        },
+        LINE,
+        GLASS,
+        Pass {
+            name: "重ねる",
+            shader: include_str!("light/average.wgsl"),
+            fragment: "fs_average",
+            reads: &[Image::Lit],
+            writes: &[Image::Sum],
+            onto: Onto::Averaged,
+            ..FULL_SCREEN
+        },
+        Pass {
+            fragment: "fs_bright",
+            ..shrink(&[Image::Sum], &[Image::Glow1])
+        },
+        shrink(&[Image::Glow1], &[Image::Glow2]),
+        shrink(&[Image::Glow2], &[Image::Glow3]),
+        shrink(&[Image::Glow3], &[Image::Glow4]),
+        shrink(&[Image::Glow4], &[Image::Glow5]),
+        widen(&[Image::Glow5], &[Image::Glow4]),
+        widen(&[Image::Glow4], &[Image::Glow3]),
+        widen(&[Image::Glow3], &[Image::Glow2]),
+        widen(&[Image::Glow2], &[Image::Glow1]),
+        Pass {
+            name: "見せる（にじみ）",
+            shader: concat!(
+                include_str!("light/show_glow.wgsl"),
+                include_str!("light/show.wgsl")
+            ),
+            fragment: "fs_show",
+            reads: &[Image::Sum, Image::Glow1],
+            onto: Onto::Added,
+            ..FULL_SCREEN
+        },
+    ],
+};
+
+/// 枠の全面を 1 枚で描く段の、よくある形。
+const FULL_SCREEN: Pass = Pass {
+    name: "",
+    shader: "",
+    draws: Draws::Full,
+    fragment: "",
+    reads: &[],
+    writes: &[],
+    depth: None,
+    onto: Onto::Cleared,
+};
+
+/// にじみを、半分に縮める段。
+const fn shrink(reads: &'static [Image], writes: &'static [Image]) -> Pass {
+    Pass {
+        name: "にじみを縮める",
+        shader: include_str!("light/glow.wgsl"),
+        fragment: "fs_shrink",
+        reads,
+        writes,
+        ..FULL_SCREEN
+    }
+}
+
+/// にじみを、倍に広げて足す段。
+const fn widen(reads: &'static [Image], writes: &'static [Image]) -> Pass {
+    Pass {
+        name: "にじみを広げる",
+        shader: include_str!("light/glow.wgsl"),
+        fragment: "fs_widen",
+        reads,
+        writes,
+        onto: Onto::Added,
+        ..FULL_SCREEN
+    }
+}
 
 /// 段 `pass` の shader の字: どの段も使う物に、点を描く段なら形の計算を足し、灯りと材質と、その段の物を続ける。
 pub(crate) fn code(pass: &Pass) -> String {
@@ -272,7 +454,7 @@ pub(crate) struct Eye {
     place: [f32; 4],
     /// 箱の半分の幅（3 つの軸）と、床が箱の下の面なら 1、上の面なら -1。
     room: [f32; 4],
-    /// 描く枠の幅と高さ（画素）・画面の 1 点の画素の数・使わない。
+    /// 描く枠の幅と高さ（画素）・画面の 1 点の画素の数・止まってから何枚目か（動いている間は 0）。
     pub(crate) size: [f32; 4],
     /// 時の窓の始めと終わり（期間の初めからの秒）・窓が在れば 1（無ければ 0）・使わない。
     window: [f32; 4],
@@ -324,7 +506,7 @@ mod tests {
     use super::*;
 
     /// 段の並びを、名を付けて、みな。
-    const PLANS: [(&str, Plan); 1] = [("軽い", LITE)];
+    const PLANS: [(&str, Plan); 2] = [("軽い", LITE), ("きれい", FULL)];
 
     /// wgpu が使う naga で、WGSL を読んで確かめる。
     fn read(pass: &Pass) -> (naga::Module, naga::valid::ModuleInfo) {
@@ -425,7 +607,10 @@ mod tests {
     /// どの段も、前の段が書いた絵だけを読み、自分の書く絵を読まない。終わりの段だけが egui の枠に描く。
     #[test]
     fn 段は_前の段の書いた絵だけを読む() {
-        for (plan, Plan { passes, .. }) in PLANS {
+        for (plan, Plan { passes, still, .. }) in PLANS {
+            // 重ねる段が在る描き方だけが、止まっている間に続けて描く。
+            let averaged = passes.iter().any(|pass| pass.onto == Onto::Averaged);
+            assert_eq!(averaged, still > 1, "{plan}");
             let mut written: Vec<Image> = Vec::new();
             for (k, pass) in passes.iter().enumerate() {
                 for image in pass.reads {
@@ -464,7 +649,7 @@ mod tests {
     /// GPU に持つ絵の量（MB）。4K の画面いっぱいに空間を出した時で見る。段や絵を足す時に、増えた量に気づくための物。
     #[test]
     fn 絵の量は_4k_の画面でも_決めた量に収まる() {
-        for ((name, plan), most) in PLANS.into_iter().zip([245]) {
+        for ((name, plan), most) in PLANS.into_iter().zip([242, 430]) {
             let bytes: usize = Image::ALL
                 .into_iter()
                 .filter(|image| {

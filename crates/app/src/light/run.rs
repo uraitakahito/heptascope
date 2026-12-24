@@ -6,9 +6,10 @@
 //! - 絵は、描く枠の画素の数に合わせて持つ。大きさが替わった時だけ作り直し、空間を見せていない間は手放す（[`Renderer::release`]）。
 use eframe::egui_wgpu::{self, wgpu};
 
-use super::{BALL, Draws, Eye, Format, Image, LITE, Onto, Pass, Plan, SHOW_LINEAR, code};
+use super::{BALL, Draws, Eye, FULL, Format, Image, LITE, Onto, Pass, Plan, SHOW_LINEAR, code};
 use crate::gpu::DEPTH_BITS;
 use crate::space::{Renderer, Scene};
+use crate::state::Style;
 
 const LABEL: Option<&str> = Some("heptascope の光");
 
@@ -61,8 +62,8 @@ impl std::fmt::Debug for Light {
 }
 
 impl Light {
-    /// eframe の wgpu の描き手に、軽い描き方の段を作って置く。
-    pub(crate) fn new(state: &egui_wgpu::RenderState) -> Self {
+    /// eframe の wgpu の描き手に、描き方 `style` の段を作って置く。
+    pub(crate) fn new(state: &egui_wgpu::RenderState, style: Style) -> Self {
         // WebGL2 では、小数の絵に描けるかが環境で違う（`EXT_color_buffer_float`）。
         let able = Image::ALL.into_iter().all(|image| {
             state
@@ -71,8 +72,12 @@ impl Light {
                 .allowed_usages
                 .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
         });
+        let plan = match style {
+            Style::Lite => &LITE,
+            Style::Full => &FULL,
+        };
         if able {
-            let stage = Stage::new(&state.device, state.target_format, &LITE);
+            let stage = Stage::new(&state.device, state.target_format, plan);
             state.renderer.write().callback_resources.insert(stage);
         }
         Self {
@@ -132,6 +137,7 @@ impl Renderer for Light {
             Frame {
                 eye: Eye::new(&scene),
                 rect: scene.rect,
+                ctx: painter.ctx().clone(),
             },
         ));
     }
@@ -147,6 +153,8 @@ impl Renderer for Light {
 struct Frame {
     eye: Eye,
     rect: egui::Rect,
+    /// 止まっている間に重ねる枚を、続けて描いてもらうため。
+    ctx: egui::Context,
 }
 
 impl egui_wgpu::CallbackTrait for Frame {
@@ -170,7 +178,9 @@ impl egui_wgpu::CallbackTrait for Frame {
             let size = [frame.width_px, frame.height_px].map(|x| u32::try_from(x).unwrap_or(0));
             let mut eye = self.eye;
             eye.size = [size[0] as f32, size[1] as f32, screen.pixels_per_point, 0.0];
-            stage.prepare(device, queue, encoder, eye, size);
+            if stage.prepare(device, queue, encoder, eye, size) {
+                self.ctx.request_repaint();
+            }
         }
         Vec::new()
     }
@@ -220,6 +230,8 @@ struct Stage {
     canvas: Option<Canvas>,
     /// 替わった時だけ描く段（[`Onto::Kept`]）を描いた時の、点の大きさ・床・時の窓。点を送り直すか絵を作り直すと無くなる。
     kept: Option<[f32; 5]>,
+    /// 最後に描いた枚の [`Eye`] と、同じ [`Eye`] で続けて描いた枚の数。点を送り直すか絵を作り直すと無くなる。
+    still: Option<(Eye, u32)>,
 }
 
 /// 点ごとに `T` を 1 つ持つ buffer。
@@ -302,18 +314,29 @@ impl Built {
             };
             (fragment, vec![Some(color)])
         } else {
-            let add = wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::One,
-                operation: wgpu::BlendOperation::Add,
+            let mix = |src_factor, dst_factor| {
+                let part = wgpu::BlendComponent {
+                    src_factor,
+                    dst_factor,
+                    operation: wgpu::BlendOperation::Add,
+                };
+                Some(wgpu::BlendState {
+                    color: part,
+                    alpha: part,
+                })
+            };
+            let blend = match pass.onto {
+                Onto::Cleared | Onto::Kept => None,
+                Onto::Added => mix(wgpu::BlendFactor::One, wgpu::BlendFactor::One),
+                Onto::Averaged => mix(
+                    wgpu::BlendFactor::Constant,
+                    wgpu::BlendFactor::OneMinusConstant,
+                ),
             };
             let color = |image: &Image| {
                 Some(wgpu::ColorTargetState {
                     format: format(image.format()),
-                    blend: (pass.onto == Onto::Added).then_some(wgpu::BlendState {
-                        color: add,
-                        alpha: add,
-                    }),
+                    blend,
                     write_mask: wgpu::ColorWrites::ALL,
                 })
             };
@@ -425,6 +448,15 @@ impl Canvas {
     }
 }
 
+impl Drop for Canvas {
+    /// WebGPU では、手放しただけの絵は、ブラウザが片付けるまで GPU に残る（枠の大きさを引いて替える間に積もる）ので、すぐ消す。
+    fn drop(&mut self) {
+        for view in self.images.iter().flatten() {
+            view.texture().destroy();
+        }
+    }
+}
+
 impl Stage {
     fn new(device: &wgpu::Device, target: wgpu::TextureFormat, plan: &'static Plan) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -489,6 +521,7 @@ impl Stage {
             count: 0,
             canvas: None,
             kept: None,
+            still: None,
         }
     }
 
@@ -504,6 +537,7 @@ impl Stage {
         }
         self.count = u32::try_from(points.len()).unwrap_or(u32::MAX);
         self.kept = None;
+        self.still = None;
     }
 
     /// 混み方を送る（送った点と同じ並び）。
@@ -518,31 +552,42 @@ impl Stage {
         self.canvas = None;
     }
 
-    /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。
+    /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。止まっていて、まだ重ねる枚が残っていれば `true`。
     fn prepare(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        eye: Eye,
+        mut eye: Eye,
         size: [u32; 2],
-    ) {
+    ) -> bool {
         // 枠がつぶれている間は描かない（大きさ 0 の絵は作れない）。
         if size.contains(&0) {
             self.canvas = None;
-            return;
+            return false;
         }
-        queue.write_buffer(&self.eye, 0, bytemuck::bytes_of(&eye));
         self.canvas.take_if(|canvas| canvas.size != size);
         if self.canvas.is_none() {
             self.canvas = Some(Canvas::new(device, self.plan, &self.passes, size));
             self.kept = None;
+            self.still = None;
         }
         let kept = Some(eye.kept());
         let same = self.kept == kept;
         self.kept = kept;
+        // 前の枚と同じ物を描くなら、重ねる。重ね終えていれば、前の絵をそのまま見せる。
+        let n = match &self.still {
+            Some((last, n)) if bytemuck::bytes_of(last) == bytemuck::bytes_of(&eye) => *n,
+            _ => 0,
+        };
+        if n >= self.plan.still {
+            return false;
+        }
+        self.still = Some((eye, n + 1));
+        eye.size[3] = n as f32;
+        queue.write_buffer(&self.eye, 0, bytemuck::bytes_of(&eye));
         let Some(canvas) = &self.canvas else {
-            return;
+            return false;
         };
         for (k, built) in self.passes.iter().enumerate() {
             let onto = built.pass.onto;
@@ -562,6 +607,7 @@ impl Stage {
                         ops: wgpu::Operations {
                             load: match onto {
                                 Onto::Added => wgpu::LoadOp::Load,
+                                Onto::Averaged if n > 0 => wgpu::LoadOp::Load,
                                 _ => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                             },
                             store: wgpu::StoreOp::Store,
@@ -594,8 +640,15 @@ impl Stage {
                 }),
                 ..Default::default()
             });
+            pass.set_blend_constant(wgpu::Color {
+                r: 1.0 / f64::from(n + 1),
+                g: 1.0 / f64::from(n + 1),
+                b: 1.0 / f64::from(n + 1),
+                a: 1.0 / f64::from(n + 1),
+            });
             self.run(k, canvas, &mut pass);
         }
+        n + 1 < self.plan.still
     }
 
     /// 段 `k` を描く。

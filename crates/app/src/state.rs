@@ -523,7 +523,7 @@ pub struct Start {
     pub pick: Option<Key>,
     /// 空間の目（`eye=<横の回り>,<縦の傾き>,<遠さ>`）。小数 2 桁に丸め、100 倍した整数で持つ。無ければ初めの目。
     pub eye: Option<[i32; 3]>,
-    /// 空間の点の描き方（`draw=lite`）。無ければ、今までの描き方。
+    /// 空間の点の描き方（`draw=lite`・`draw=full`）。無ければ、今までの描き方。
     pub style: Option<Style>,
 }
 
@@ -532,16 +532,19 @@ pub struct Start {
 pub enum Style {
     /// 軽い描き方。
     Lite,
+    /// きれいな描き方。
+    Full,
 }
 
 impl Style {
     /// みな。
-    pub const ALL: [Self; 1] = [Self::Lite];
+    pub const ALL: [Self; 2] = [Self::Lite, Self::Full];
 
     /// URL の `draw=` の値。
     pub fn id(self) -> &'static str {
         match self {
             Self::Lite => "lite",
+            Self::Full => "full",
         }
     }
 }
@@ -3048,6 +3051,7 @@ mod tests {
             "#pick=-3/n1024/t1700000000000",
             "#eye=-1.10,0.60,5.20",
             "#draw=lite",
+            "#draw=full",
             "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&draw=lite&lang=en",
         ] {
             let start = parse(hash, usage());

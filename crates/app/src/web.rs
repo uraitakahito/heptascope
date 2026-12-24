@@ -18,7 +18,7 @@ use wasm_bindgen::prelude::*;
 use crate::gpu::{DEPTH_BITS, Gpu};
 use crate::i18n::Lang;
 use crate::light::Light;
-use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, Style, read, read_sources};
+use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, read, read_sources};
 use crate::{App, Renderer, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
@@ -70,7 +70,7 @@ impl WebHandle {
                         .ok_or("eframe did not provide a wgpu render state")?;
                     let app = App::starting(&hash()).with_lang(lang());
                     let renderer: Box<dyn Renderer> = match app.style() {
-                        Some(Style::Lite) => Box::new(Light::new(state)),
+                        Some(style) => Box::new(Light::new(state, style)),
                         None => Box::new(Gpu::new(state)),
                     };
                     Ok(Box::new(Shell {

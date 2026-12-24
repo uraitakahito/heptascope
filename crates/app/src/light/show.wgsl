@@ -40,9 +40,15 @@ fn eased(uv: vec2<f32>) -> vec4<f32> {
 
 // 見せる色（gamma の値）。暗い床の坂に段が見えないように、1 段に満たない幅で散らす。
 fn shown(i: Full) -> vec4<f32> {
-    let c = eased(i.uv);
+    // 重ねている間は、縁がもう滑らか。動いている間だけ均す。
+    var c = tap(i.uv);
+    if (eye.size.w < 0.5) {
+        c = eased(i.uv);
+    }
+    let solid = clamp(c.a, 0.0, 1.0);
+    let light = c.rgb + glow(i.uv, solid);
     let noise = fract(52.9829189 * fract(dot(floor(i.pos.xy), vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
-    return vec4<f32>(developed(c.rgb) + noise / 255.0, clamp(c.a, 0.0, 1.0));
+    return vec4<f32>(developed(light) + noise / 255.0, solid);
 }
 
 // 描く先が gamma の形（eframe が選ぶ Rgba8Unorm・Bgra8Unorm）の時。
