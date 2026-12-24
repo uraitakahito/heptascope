@@ -55,16 +55,9 @@ pub(crate) enum Image {
     Depth,
     /// 光の量（linear。1 を越えうる）。点の在る画素で a が 1。
     Lit,
-    /// 床に映る側の、光の量と、目からの深さ（点が無ければ 0）。
-    Mirror,
-    /// 床に映る側の重なり。
-    MirrorDepth,
     /// 真上の灯りが当たる割合と、まわりの開け具合（ぼかす前と後）。
     RawSoft,
     Soft,
-    /// 床に映る光の量と、映る割合（ぼかす前と後）。
-    RawReflected,
-    Reflected,
     /// 止まっている間の枚を重ねた、光の量。
     Sum,
     /// にじみ（枠の半分から、半分ずつ小さく）。
@@ -77,7 +70,7 @@ pub(crate) enum Image {
 
 impl Image {
     /// みな（[`Image`] の番号の順）。
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Top,
         Self::TopDepth,
         Self::Color,
@@ -85,12 +78,8 @@ impl Image {
         Self::Distance,
         Self::Depth,
         Self::Lit,
-        Self::Mirror,
-        Self::MirrorDepth,
         Self::RawSoft,
         Self::Soft,
-        Self::RawReflected,
-        Self::Reflected,
         Self::Sum,
         Self::Glow1,
         Self::Glow2,
@@ -104,7 +93,7 @@ impl Image {
         match self {
             Self::Color | Self::RawSoft | Self::Soft => Format::Rgba8,
             Self::Top | Self::Distance => Format::R32F,
-            Self::TopDepth | Self::Depth | Self::MirrorDepth => Format::Depth,
+            Self::TopDepth | Self::Depth => Format::Depth,
             _ => Format::Rgba16F,
         }
     }
@@ -114,13 +103,7 @@ impl Image {
         let shrunk = |times: u32| frame.map(|x| x.div_ceil(1 << times));
         match self {
             Self::Top | Self::TopDepth => [top; 2],
-            Self::Mirror
-            | Self::MirrorDepth
-            | Self::RawSoft
-            | Self::Soft
-            | Self::RawReflected
-            | Self::Reflected
-            | Self::Glow1 => shrunk(1),
+            Self::RawSoft | Self::Soft | Self::Glow1 => shrunk(1),
             Self::Glow2 => shrunk(2),
             Self::Glow3 => shrunk(3),
             Self::Glow4 => shrunk(4),
@@ -220,7 +203,8 @@ const LINE: Pass = Pass {
     reads: &[],
     writes: &[Image::Lit],
     depth: Some(Image::Depth),
-    onto: Onto::Added,
+    // 混んだ所で何十本と重なっても、床が光らないように。
+    onto: Onto::Brightest,
 };
 
 const GLASS: Pass = Pass {
@@ -237,7 +221,7 @@ const GLASS: Pass = Pass {
 /// 描く先が sRGB の形の時の、見せる段の入口（ほかの時は [`Pass::fragment`]）。
 pub(crate) const SHOW_LINEAR: &str = "fs_show_linear";
 
-/// 軽い描き方: 影は 1 か所だけを引き、陰・映り込みは計算しない。
+/// 軽い描き方: 影は 1 か所だけを引き、陰は計算しない。
 pub(crate) const LITE: Plan = Plan {
     top: 1024,
     still: 1,
@@ -268,7 +252,7 @@ pub(crate) const LITE: Plan = Plan {
     ],
 };
 
-/// きれいな描き方: 柔らかい影・陰・床の映り込みを足し、止まっている間に重ねて、明るい所をにじませる。
+/// きれいな描き方: 柔らかい影と陰を足し、止まっている間に重ねて、明るい所をにじませる。
 pub(crate) const FULL: Plan = Plan {
     top: 2048,
     still: 64,
@@ -276,24 +260,14 @@ pub(crate) const FULL: Plan = Plan {
         TOP,
         SHAPE,
         Pass {
-            name: "床に映る側",
-            shader: include_str!("light/mirror.wgsl"),
-            draws: Draws::Points("vs_mirror"),
-            fragment: "fs_mirror",
-            reads: &[],
-            writes: &[Image::Mirror],
-            depth: Some(Image::MirrorDepth),
-            onto: Onto::Cleared,
-        },
-        Pass {
-            name: "影・陰・映り込み",
+            name: "影・陰",
             shader: concat!(
                 include_str!("light/half.wgsl"),
                 include_str!("light/shade.wgsl")
             ),
             fragment: "fs_shade",
-            reads: &[Image::Normal, Image::Distance, Image::Mirror, Image::Top],
-            writes: &[Image::RawSoft, Image::RawReflected],
+            reads: &[Image::Normal, Image::Distance, Image::Top],
+            writes: &[Image::RawSoft],
             ..FULL_SCREEN
         },
         Pass {
@@ -303,13 +277,8 @@ pub(crate) const FULL: Plan = Plan {
                 include_str!("light/blur.wgsl")
             ),
             fragment: "fs_blur",
-            reads: &[
-                Image::Normal,
-                Image::Distance,
-                Image::RawSoft,
-                Image::RawReflected,
-            ],
-            writes: &[Image::Soft, Image::Reflected],
+            reads: &[Image::Normal, Image::Distance, Image::RawSoft],
+            writes: &[Image::Soft],
             ..FULL_SCREEN
         },
         Pass {
@@ -324,7 +293,6 @@ pub(crate) const FULL: Plan = Plan {
                 Image::Normal,
                 Image::Distance,
                 Image::Soft,
-                Image::Reflected,
                 Image::Top,
             ],
             writes: &[Image::Lit],
@@ -656,7 +624,7 @@ mod tests {
     /// GPU に持つ絵の量（MB）。4K の画面いっぱいに空間を出した時で見る。段や絵を足す時に、増えた量に気づくための物。
     #[test]
     fn 絵の量は_4k_の画面でも_決めた量に収まる() {
-        for ((name, plan), most) in PLANS.into_iter().zip([242, 430]) {
+        for ((name, plan), most) in PLANS.into_iter().zip([242, 372]) {
             let bytes: usize = Image::ALL
                 .into_iter()
                 .filter(|image| {

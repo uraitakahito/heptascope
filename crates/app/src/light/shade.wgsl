@@ -1,9 +1,8 @@
-// 影・陰・床の映り込みの段。半分の細かさで計算し、ざらつきは、次のぼかしの段（blur.wgsl）と、止まっている間の重ねで消す。
+// 影と陰の段。半分の細かさで計算し、ざらつきは、次のぼかしの段（blur.wgsl）と、止まっている間の重ねで消す。
 
 @group(1) @binding(0) var normals: texture_2d<f32>;
 @group(1) @binding(1) var distances: texture_2d<f32>;
-@group(1) @binding(2) var mirrored: texture_2d<f32>;
-@group(1) @binding(3) var heights: texture_2d<f32>;
+@group(1) @binding(2) var heights: texture_2d<f32>;
 
 // 真上の灯りの半径（箱の幅は 2）。大きいほど影がぼける。
 const LAMP = 0.30;
@@ -74,31 +73,9 @@ fn openness(p: vec3<f32>, n: vec3<f32>, radius: f32, at: vec2<f32>) -> f32 {
     return 1.0 - hidden / 8.0;
 }
 
-// 床の、目からの深さ `t` の所に映る物（光の量と、映る割合）。床から離れた物ほど薄く映る。
-fn reflection(at: vec2<f32>, t: f32) -> vec4<f32> {
-    let size = vec2<f32>(textureDimensions(mirrored));
-    let gap = clamp((textureLoad(mirrored, vec2<i32>(at), 0).w - t) * 2.0, 0.05, 1.0);
-    var sum = vec4<f32>(0.0);
-    for (var i = 0.0; i < 4.0; i += 1.0) {
-        // 床のざらつきの分だけ、縦に長くぼかす。
-        let off = disc(i, 4.0, noise(at, 6.0)) * vec2<f32>(0.24, 0.72) * eye.size.z * gap;
-        let m = textureLoad(mirrored, vec2<i32>(clamp(at + off, vec2<f32>(0.0), size - 1.0)), 0);
-        if (m.w > 0.0) {
-            sum += vec4<f32>(m.rgb * (1.0 - 0.65 * clamp((m.w - t) * 0.9, 0.0, 1.0)), 1.0) * 0.25;
-        }
-    }
-    return sum;
-}
-
-struct Shade {
-    // 真上の灯りが当たる割合と、まわりの開け具合。
-    @location(0) soft: vec4<f32>,
-    // 床に映る光の量と、映る割合。
-    @location(1) reflected: vec4<f32>,
-};
-
+// 真上の灯りが当たる割合と、まわりの開け具合。
 @fragment
-fn fs_shade(i: Full) -> Shade {
+fn fs_shade(i: Full) -> @location(0) vec4<f32> {
     let at = i.pos.xy;
     let pixel = full_pixel(at);
     let d = ray(vec2<f32>(pixel) + 0.5);
@@ -107,13 +84,13 @@ fn fs_shade(i: Full) -> Shade {
         let p = eye.place.xyz + d * distance;
         let n = normalize(textureLoad(normals, pixel, 0).xyz);
         let lit = soft_light(p + n * 0.006, 0.014, noise(at, 4.0));
-        return Shade(vec4<f32>(lit, openness(p, n, NEARBY, at), 0.0, 1.0), vec4<f32>(0.0));
+        return vec4<f32>(lit, openness(p, n, NEARBY, at), 0.0, 1.0);
     }
     let t = floor_at(d);
     if (t < 0.0) {
-        return Shade(vec4<f32>(1.0), vec4<f32>(0.0));
+        return vec4<f32>(1.0);
     }
     let p = eye.place.xyz + d * t;
     let open = openness(p, vec3<f32>(0.0, 0.0, eye.room.w), NEARBY * 2.2, at);
-    return Shade(vec4<f32>(soft_light(p, 0.004, noise(at, 4.0)), open, 0.0, 1.0), reflection(at, t));
+    return vec4<f32>(soft_light(p, 0.004, noise(at, 4.0)), open, 0.0, 1.0);
 }
