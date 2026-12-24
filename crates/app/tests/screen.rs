@@ -692,7 +692,7 @@ fn 読んでいる間に期間を替えたら_前の期間の答えと訳は出�
 
 #[test]
 fn 途中までの答えには_訳ごとの帯を出す() {
-    let pages = "途中まで: 読む頁の上限で止めました。期間を短くすると、全部を読めます。";
+    let pages = "途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。";
     let time = "途中まで: castlist を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。";
     let harness = loaded(cut("pages"));
     assert!(shown(&harness, pages));
@@ -706,7 +706,7 @@ fn 途中までの答えには_訳ごとの帯を出す() {
     assert!(!shown(&harness, pages));
     assert_eq!(harness.state().status().truncated, "time");
 
-    // 外のデータソースの頁を継いだ大きさの上限で止めた答え。
+    // 外のデータソースのページを継いだ大きさの上限で止めた答え。
     let size = "途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。";
     let harness = loaded(cut("size"));
     assert!(shown(&harness, size));
@@ -1536,7 +1536,7 @@ fn 空間でも_行が_0_の時はその旨の字_知らせの帯も出す() {
     let mut harness = space(cut("pages"));
     assert!(shown(
         &harness,
-        "途中まで: 読む頁の上限で止めました。期間を短くすると、全部を読めます。"
+        "途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。"
     ));
     assert!(shown(&harness, "X: モデル"));
     assert!(harness.state_mut().poll(NOW + REFRESH_MS).is_some());
@@ -3243,7 +3243,7 @@ const MAIN_NOTE: &str = "セッションの本体の会話。subagent でない�
 const NO_NOTE: &str = "解説なし";
 
 #[test]
-fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説の無い値は解説なしと頁への_link() {
+fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説の無い値は解説なしとページへの_link() {
     // 解説の付かない frame には、解説も「解説なし」も link も出さない。
     let mut harness = space(answer(sample()));
     let at = spot(&harness, 2);
@@ -3253,7 +3253,7 @@ fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説
         assert!(!shown(&harness, label), "{label}");
     }
     assert!(harness.query_by_label_contains("詳しく ↗").is_none());
-    // 点 2 は main なので、解説と、詳しい頁への link（読み上げの名に欄と値）と、その host。
+    // 点 2 は main なので、解説と、詳しいページへの link（読み上げの名に欄と値）と、その host。
     let mut harness = space(noted());
     let at = spot(&harness, 2);
     click_at(&mut harness, at);
@@ -3273,7 +3273,7 @@ fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説
         harness.state_mut().take_opens(),
         vec!["https://docs.example/names/#main".to_owned()]
     );
-    // Explore の点（行 2。点 0〜3 のどれか）は解説が無いので「解説なし」と、解説の全体の頁への link。
+    // Explore の点（行 2。点 0〜3 のどれか）は解説が無いので「解説なし」と、解説の全体のページへの link。
     let explore = (0..4)
         .find(|&i| {
             let at = spot(&harness, i);
@@ -3284,7 +3284,7 @@ fn 右の盤は_解説の付く列の値の下に解説と_link_を出し_解説
     assert!(explore < 4);
     assert!(shown(&harness, NO_NOTE));
     assert!(harness.query_by_label(open).is_none());
-    press(&mut harness, "agent type: 解説の頁 ↗");
+    press(&mut harness, "agent type: 解説のページ ↗");
     assert_eq!(
         harness.state_mut().take_opens(),
         vec!["https://docs.example/names/".to_owned()]
@@ -3741,10 +3741,10 @@ fn 値の解説は_どの_frame_のどの列にも付き_link_の無い解説は
     // 今の言語の解説が無ければ、ほかの言語の解説。
     let harness = picked(json!({"items": {"main": {"text": {"en": "The main lane"}}}}));
     assert!(shown(&harness, "The main lane"));
-    // 値の解説も頁も無い: 「解説なし」だけ。
+    // 値の解説もページも無い: 「解説なし」だけ。
     let harness = picked(json!({"items": {"other": {"text": {"ja": "ほか"}}}}));
     assert!(shown(&harness, NO_NOTE));
-    assert!(harness.query_by_label_contains("解説の頁 ↗").is_none());
+    assert!(harness.query_by_label_contains("解説のページ ↗").is_none());
     // 解説を添えない列には、何も足さない。
     let harness = picked(Value::Null);
     assert!(!shown(&harness, NO_NOTE));
