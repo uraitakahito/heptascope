@@ -99,6 +99,8 @@ fn cut(by: &str) -> Frame {
 fn harness(app: App) -> Harness<'static, App> {
     let mut harness = Harness::builder()
         .with_size(egui::vec2(1280.0, 800.0))
+        // 輪で寄ると、egui が数枚に分けて動かし、その次の枚も描く（描く速さを測るため）。
+        .with_max_steps(8)
         .allow_missing_glyphs()
         .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
     harness.run();
@@ -237,10 +239,12 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             terms: String::new(),
             links: String::new(),
             renderer: "",
-            style: "",
+            look: "",
+            settled: "",
             drawn: 0,
             probe: String::new(),
             probe_color: String::new(),
+            probe_floor: String::new(),
             probe_outside: String::new(),
             origin: String::new(),
             window: String::new(),
@@ -417,10 +421,12 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             terms: String::new(),
             links: String::new(),
             renderer: "",
-            style: "",
+            look: "",
+            settled: "",
             drawn: 0,
             probe: String::new(),
             probe_color: String::new(),
+            probe_floor: String::new(),
             probe_outside: String::new(),
             origin: String::new(),
             window: String::new(),
@@ -1097,10 +1103,12 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             terms: String::new(),
             links: String::new(),
             renderer: "painter",
-            style: "old",
+            look: "full",
+            settled: "true",
             drawn: 4,
             probe: opened.state().status().probe.clone(),
             probe_color: opened.state().status().probe_color.clone(),
+            probe_floor: opened.state().status().probe_floor.clone(),
             probe_outside: String::new(),
             origin: opened.state().status().origin.clone(),
             window: String::new(),
@@ -1676,7 +1684,7 @@ fn 点を描けない環境では_空間にその旨だけを出し_散布図は
         assert!(!shown(&harness, label), "{label}");
     }
     let status = harness.state().status();
-    assert_eq!((status.style, status.drawn), ("none", 0));
+    assert_eq!((status.look, status.drawn), ("none", 0));
     assert_eq!((status.probe, status.origin), Default::default());
     // 押しても、点は選ばれない。
     click_at(&mut harness, MIDDLE);
@@ -1684,7 +1692,84 @@ fn 点を描けない環境では_空間にその旨だけを出し_散布図は
     press(&mut harness, "散布図");
     assert!(!shown(&harness, UNABLE));
     assert_eq!(harness.state().status().points, 4);
-    assert_eq!(harness.state().status().style, "");
+    assert_eq!(harness.state().status().look, "");
+}
+
+/// software で描く環境の描き手。
+#[derive(Debug)]
+struct Software;
+
+impl Renderer for Software {
+    fn slow(&self) -> bool {
+        true
+    }
+
+    fn draw(&mut self, _painter: &egui::Painter, _scene: Scene<'_>) {}
+}
+
+const LOWERED: &str = "描くのが遅いので、軽い描き方にしています";
+
+#[test]
+fn 描き方を選ぶと_その描き方で描き_url_に残る() {
+    let mut harness = handed(&Recorder::default());
+    let now = |harness: &Harness<'_, App>| (harness.state().status().look, url(harness));
+    assert_eq!(now(&harness), ("full", "#view=space".to_owned()));
+    press(&mut harness, "軽い");
+    assert_eq!(now(&harness), ("lite", "#view=space&draw=lite".to_owned()));
+    press(&mut harness, "きれい");
+    assert_eq!(now(&harness), ("full", "#view=space&draw=full".to_owned()));
+    press(&mut harness, "自動");
+    assert_eq!(now(&harness), ("full", "#view=space".to_owned()));
+    // 散布図の時は、選びを出さない。
+    press(&mut harness, "散布図");
+    assert!(!shown(&harness, "描き方"));
+}
+
+#[test]
+fn software_で描く環境では_自動なら軽い描き方から始め_選べばきれいに描く() {
+    let mut app = App::starting("#view=space").with_renderer(Box::new(Software));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert_eq!(harness.state().status().look, "lite");
+    assert!(shown(&harness, LOWERED));
+    press(&mut harness, "きれい");
+    assert_eq!(harness.state().status().look, "full");
+    assert!(!shown(&harness, LOWERED));
+}
+
+#[test]
+fn 目を回す間のコマが遅ければ_自動で軽い描き方に替わる() {
+    // 1 コマ 40 ミリ秒（25 枚/秒）と、16 ミリ秒（60 枚/秒）の画面を、同じだけ回す。
+    for (step, look) in [(0.040, "lite"), (0.016, "full")] {
+        let mut app = App::starting("#view=space").with_renderer(Box::new(Recorder::default()));
+        assert!(app.poll(NOW).is_some());
+        app.loaded(&answer(sample()));
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(1280.0, 800.0))
+            .with_step_dt(step)
+            .allow_missing_glyphs()
+            .build_ui_state(|ui, app: &mut App| app.ui(ui), app);
+        harness.run();
+        assert_eq!(harness.state().status().look, "full");
+        harness.event(Event::PointerMoved(MIDDLE));
+        harness.event(Event::PointerButton {
+            pos: MIDDLE,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        });
+        for k in 0..150 {
+            let off = if k % 2 == 0 { 20.0 } else { 40.0 };
+            harness.event(Event::PointerMoved(MIDDLE + vec2(off, 0.0)));
+            harness.step();
+        }
+        assert_eq!(harness.state().status().look, look, "1 コマ {step} 秒");
+        // 止めても、戻さない。
+        harness.run();
+        assert_eq!(harness.state().status().look, look);
+        assert_eq!(shown(&harness, LOWERED), look == "lite");
+    }
 }
 
 #[test]

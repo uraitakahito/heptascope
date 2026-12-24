@@ -9,17 +9,20 @@
 //! 画面で言語を替えたら、`<html lang>` を書き替える。
 //! 画面で条件（期間・図・欄・データソース・時の窓・絞り・言語など）を替えたら、落ち着いてから URL の `#` を今の条件に
 //! 書き替える（[`Rewrite`]。読み直さない・戻るの履歴を増やさない）。読み込み直すと、その `#` を読んで同じ条件で開く。
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use eframe::egui_wgpu::wgpu;
 use heptascope_core::Frame;
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
-use crate::gpu::{DEPTH_BITS, Gpu};
-use crate::i18n::Lang;
-use crate::light::Light;
+use crate::i18n::{Lang, t};
+use crate::light::{DEPTH_BITS, Light};
 use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, read, read_sources};
-use crate::{App, Renderer, theme};
+use crate::{App, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
 const TICK: Duration = Duration::from_secs(5);
@@ -51,6 +54,7 @@ impl WebHandle {
     /// canvas に画面を出す。
     #[wasm_bindgen]
     pub async fn start(&self, canvas: web_sys::HtmlCanvasElement) -> Result<(), JsValue> {
+        let returned = watch(&canvas)?;
         self.runner
             .start(
                 canvas,
@@ -58,7 +62,7 @@ impl WebHandle {
                     depth_buffer: DEPTH_BITS,
                     ..eframe::WebOptions::default()
                 },
-                Box::new(|cc| {
+                Box::new(move |cc| {
                     theme::apply(&cc.egui_ctx);
                     // eframe の wgpu は、描き手を取れなければ画面そのものを起こさない。だから wasm では、いつも在る
                     // （無ければ起こさない。点を Painter で描く道は、描き手の無い native の試験だけ）。
@@ -68,18 +72,59 @@ impl WebHandle {
                         .wgpu_render_state
                         .as_ref()
                         .ok_or("eframe did not provide a wgpu render state")?;
-                    let app = App::starting(&hash()).with_lang(lang());
-                    let renderer: Box<dyn Renderer> = match app.style() {
-                        Some(style) => Box::new(Light::new(state, style)),
-                        None => Box::new(Gpu::new(state)),
-                    };
+                    // WebGPU の GPU が落ちた（WebGL2 は [`watch`] が見る）。画面を閉じて手放した時（Destroyed）は、知らせない。
+                    state.device.set_device_lost_callback(|reason, _| {
+                        if reason != wgpu::DeviceLostReason::Destroyed {
+                            lost();
+                        }
+                    });
                     Ok(Box::new(Shell {
-                        app: app.with_renderer(renderer),
+                        app: App::starting(&hash())
+                            .with_lang(lang())
+                            .with_renderer(Box::new(Light::new(state))),
+                        returned,
                         ..Shell::default()
                     }))
                 }),
             )
             .await
+    }
+}
+
+/// ブラウザの知らせを聞く: canvas の WebGL2 の GPU が落ちたら [`lost`]、裏の tab から戻ったら、返した印を立てる。
+fn watch(canvas: &web_sys::HtmlCanvasElement) -> Result<Rc<Cell<bool>>, JsValue> {
+    let on = |target: &web_sys::EventTarget, name: &str, act: Box<dyn Fn()>| {
+        // 画面を閉じるまで聞くので、手放さない。
+        let act = Closure::wrap(act).into_js_value();
+        target.add_event_listener_with_callback(name, act.unchecked_ref())
+    };
+    on(canvas, "webglcontextlost", Box::new(lost))?;
+    let returned = Rc::new(Cell::new(false));
+    if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+        let returned = returned.clone();
+        let act = Box::new(move || returned.set(true));
+        on(&document, "visibilitychange", act)?;
+    }
+    Ok(returned)
+}
+
+/// GPU が落ちて、画面をもう描けない: canvas をしまい、読み込み直すように頼む字を出す（URL の `#` に条件が残っているので、読み込み
+/// 直せば同じ条件で開く）。
+fn lost() {
+    log::warn!("GPU が落ちた");
+    let element = |id| {
+        web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.get_element_by_id(id))
+    };
+    if let (Some(canvas), Some(message)) = (element("screen"), element("message")) {
+        message.set_text_content(Some(&t("gpu-lost")));
+        // `hidden` の欄を付け外しする（boot.js の、起こせない時の字と同じ出し方）。
+        if message.remove_attribute("hidden").is_err()
+            || canvas.set_attribute("hidden", "").is_err()
+        {
+            log::warn!("GPU が落ちた知らせを出せない");
+        }
     }
 }
 
@@ -141,10 +186,15 @@ struct Shell {
     written: Option<Status>,
     /// URL の `#` の書き替えの決め。
     rewrite: Rewrite,
+    /// 裏の tab に回ったか、そこから戻った（[`watch`]）。
+    returned: Rc<Cell<bool>>,
 }
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.returned.take() {
+            self.app.returned();
+        }
         let result = self.inbox.lock().ok().and_then(|mut inbox| inbox.take());
         match result {
             Some(Ok(frame)) => self.app.loaded(&frame),
@@ -249,8 +299,8 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 }
 
 /// 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-rows`・`data-points`・`data-view`・`data-x`・
-/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-drawn`・`data-probe`・
-/// `data-probe-color`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
+/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-settled`・`data-drawn`・`data-probe`・
+/// `data-probe-color`・`data-probe-floor`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`）。
 fn write(status: &Status) {
@@ -288,10 +338,12 @@ fn write(status: &Status) {
         ("terms", status.terms.clone()),
         ("links", status.links.clone()),
         ("renderer", status.renderer.to_owned()),
-        ("draw", status.style.to_owned()),
+        ("draw", status.look.to_owned()),
+        ("settled", status.settled.to_owned()),
         ("drawn", status.drawn.to_string()),
         ("probe", status.probe.clone()),
         ("probeColor", status.probe_color.clone()),
+        ("probeFloor", status.probe_floor.clone()),
         // `probeOutside` は、属性の名では `data-probe-outside`。
         ("probeOutside", status.probe_outside.clone()),
         ("origin", status.origin.clone()),

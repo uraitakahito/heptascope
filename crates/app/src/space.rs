@@ -18,6 +18,7 @@ use heptascope_core::{
 use crate::app::{fits_within, mute, text_width, tooltip, unit};
 use crate::form;
 use crate::i18n::{self, t, t_args};
+use crate::pace::{Look, Pace};
 use crate::state::{Chosen, SpaceSlots, Style};
 use crate::theme::{
     self, ACCENT, BAND, DIVIDER, DIVIDER_WIDTH, FG, LINE, MUTE, OUTSIDE, OUTSIDE_FADE,
@@ -266,6 +267,8 @@ pub struct Scene<'a> {
     pub floor: f32,
     /// 霞の始まりと終わりの、目からの深さ（[`haze`]）。
     pub haze: [f32; 2],
+    /// 描き方。
+    pub look: Look,
 }
 
 /// 霞の始まり（薄めない）と終わり（いちばん薄める）の、目からの深さ。箱がすっぽり入る球の、いちばん手前と奥。箱を回しても替わらず、
@@ -282,6 +285,16 @@ const CELLS: usize = 32;
 pub trait Renderer: std::fmt::Debug {
     /// 今の環境で点を描けるか。描けなければ、空間の画面は、箱も点も描かずに、その旨の字を出す。
     fn able(&self) -> bool {
+        true
+    }
+
+    /// 遅いと初めから分かっている環境（software の描画）か。
+    fn slow(&self) -> bool {
+        false
+    }
+
+    /// 最後に描いた絵が、もう替わらないか（止まっている間に重ねる枚を、描き終えたか）。
+    fn settled(&self) -> bool {
         true
     }
 
@@ -399,6 +412,8 @@ pub(crate) struct Room {
     pub(crate) probe: Option<Pos2>,
     /// `probe` の点の、色の項目が決めた色（凡例の色。光を当てる前）。
     pub(crate) probe_color: Option<egui::Color32>,
+    /// 時の窓の内の点のうち、いちばん大きい点の、真下の床の所（枠の外へ写る時は無い）。
+    pub(crate) probe_floor: Option<Pos2>,
     /// 最後に描いた、時の窓の外の点のうち、いちばん手前の点の中心（窓が無い時と、描いた点が無ければ無い）。
     pub(crate) probe_outside: Option<Pos2>,
     /// 最後に描いた、原点の丸の中心（原点が目の後ろで写らない時と、枠の外へ写る時は無い）。
@@ -409,8 +424,12 @@ pub(crate) struct Room {
     aimed: Option<(Aim, Option<usize>)>,
     /// 点の描き手。無ければ、点も Painter で描く。
     pub(crate) renderer: Option<Box<dyn Renderer>>,
-    /// 入口の URL が名指した、点の描き方。
+    /// 人が選んだ点の描き方（URL の `draw=` か、左の欄）。無ければ自動。
     pub(crate) style: Option<Style>,
+    /// 描く速さと、自動で決めた描き方。
+    pace: Pace,
+    /// 前の枚で目か窓が動いたなら、その枚の時刻（秒）。次の枚までの間を、描く速さとして数える。
+    moved: Option<f64>,
     /// 見せる点（絞り）を替えたので、次の枚で描き手に点を送り直す。
     resend: bool,
     /// 最後に描いた箱の半分の幅（そろえた軸は 1 単位が同じ長さ）。まだ描いていなければ無い。
@@ -428,10 +447,30 @@ impl Room {
         }
     }
 
-    /// 点の描き方を決める。
+    /// 点の描き方を選ぶ（`None` は自動）。
     pub(crate) fn styled(mut self, style: Option<Style>) -> Self {
-        self.style = style;
+        self.restyle(style);
         self
+    }
+
+    /// 点の描き方を選び替える（`None` は自動）。
+    pub(crate) fn restyle(&mut self, style: Option<Style>) {
+        self.style = style;
+        self.pause();
+    }
+
+    /// 点の描き手を持たせる。
+    pub(crate) fn equip(&mut self, renderer: Box<dyn Renderer>) {
+        if renderer.slow() {
+            self.pace.start_lite();
+        }
+        self.renderer = Some(renderer);
+    }
+
+    /// 描くのが途切れた（裏の tab に居た・見せていなかった など）。その間を、描く速さに数えない。
+    pub(crate) fn pause(&mut self) {
+        self.moved = None;
+        self.pace.rest();
     }
 
     /// データソースを替えた: 割り当て `slots` で初めから（目は既定・選んだ点も描いた印も無い）。点の描き手は保つ（次に描く枚で、
@@ -441,6 +480,7 @@ impl Room {
         *self = Self {
             renderer,
             style: self.style,
+            pace: std::mem::take(&mut self.pace),
             ..Self::new(slots)
         };
     }
@@ -461,6 +501,7 @@ impl Room {
         if let Some(renderer) = &mut self.renderer {
             renderer.release();
         }
+        self.pause();
     }
 
     /// 形の欄が替わった（段を分け直し、点の値を作り直す。目と選びは保つ）。
@@ -528,17 +569,27 @@ impl Room {
     }
 
     /// 今の環境で点を描けるか（描き手が無ければ Painter で描くので、描ける）。
-    fn able(&self) -> bool {
+    pub(crate) fn able(&self) -> bool {
         self.renderer.as_ref().is_none_or(|r| r.able())
     }
 
-    /// 点の描き方の字（`data-draw`）。
-    pub(crate) fn style(&self) -> &'static str {
-        match self.style {
-            _ if !self.able() => "none",
-            Some(style) => style.id(),
-            None => "old",
+    /// 今の描き方。
+    pub(crate) fn look(&self) -> Look {
+        self.pace.look(self.style)
+    }
+
+    /// 今の描き方の字（`data-draw`）。
+    pub(crate) fn look_id(&self) -> &'static str {
+        if self.able() {
+            self.look().id()
+        } else {
+            "none"
         }
+    }
+
+    /// 描いた絵が、もう替わらないか（`data-settled`）。
+    pub(crate) fn settled(&self) -> bool {
+        self.renderer.as_ref().is_none_or(|r| r.settled())
     }
 
     /// 選んだ点の鍵の字。選んでいなければ空。
@@ -636,7 +687,8 @@ impl Room {
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, view: &View, lens: Lens, matched: &[bool]) {
         if !self.able() {
             // 前に描いた枚の印（点の数・点と原点の中心）は、もう当たらない。
-            (self.drawn, self.probe, self.probe_color, self.probe_outside) = (0, None, None, None);
+            (self.drawn, self.probe, self.probe_color) = (0, None, None);
+            (self.probe_floor, self.probe_outside) = (None, None);
             (self.origin, self.hovered, self.last) = (None, None, None);
             ui.centered_and_justified(|ui| {
                 ui.label(mute(&t("space-unable")));
@@ -746,6 +798,21 @@ impl Room {
         // 点 `i` を指で選べるか（窓の内で、絞りに合う）。
         let hit = |i: usize| inside(i) && dots.shown.get(i).copied().unwrap_or(false);
         let window = lens.window;
+        // 描く速さ: 目か窓が動いた枚から次の枚までの間を数える（続けて描くように頼むので、間は描くのにかかった長さになる）。
+        let now = ui.input(|i| i.time);
+        if let Some(before) = self.moved.take() {
+            self.pace.push(((now - before) * 1000.0) as f32, self.style);
+        }
+        match self.counted {
+            Some((_, last, _)) if fresh || last != area => self.pace.rest(),
+            Some((last, _, w)) if last != eye || w != window => {
+                self.moved = Some(now);
+                ui.ctx().request_repaint();
+            }
+            Some(_) => {}
+            None => self.pace.rest(),
+        }
+        let look = self.pace.look(self.style);
         let mut probes = None;
         match self.renderer.as_mut() {
             Some(renderer) => {
@@ -766,6 +833,7 @@ impl Room {
                         window: lens.bounds(),
                         floor: far_side(&m, edges, 2),
                         haze: haze(eye.distance(), edges),
+                        look,
                     },
                 );
             }
@@ -778,6 +846,13 @@ impl Room {
             self.drawn = drawn;
             self.probe = near.map(|(at, _)| at);
             self.probe_color = near.map(|(_, i)| dots.fill[i]);
+            let drawn = (0..dots.at.len()).filter(|&i| hit(i));
+            let largest = drawn.max_by(|&i, &j| dots.radius[i].total_cmp(&dots.radius[j]));
+            self.probe_floor = largest.and_then(|i| {
+                let [x, y, _] = dots.at[i];
+                let foot = project(&m, [x, y, far_side(&m, edges, 2)], area)?;
+                Some(pos2(foot.x, foot.y)).filter(|at| frame.contains(*at))
+            });
             self.probe_outside = outside.map(|(at, _)| at);
         }
         marks.paint(&painter);

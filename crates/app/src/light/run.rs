@@ -7,9 +7,11 @@
 use eframe::egui_wgpu::{self, wgpu};
 
 use super::{BALL, Draws, Eye, FULL, Format, Image, LITE, Onto, Pass, Plan, SHOW_LINEAR, code};
-use crate::gpu::DEPTH_BITS;
+use crate::pace::Look;
 use crate::space::{Renderer, Scene};
-use crate::state::Style;
+
+/// 深さの buffer の細かさ（egui の枠の物と同じ。wasm の入口が eframe にこの数で作らせる）。
+pub(crate) const DEPTH_BITS: u8 = 24;
 
 const LABEL: Option<&str> = Some("heptascope の光");
 
@@ -39,11 +41,21 @@ struct Point {
     t: f32,
 }
 
+/// 描き方の段の並び。
+fn plan(look: Look) -> &'static Plan {
+    match look {
+        Look::Full => &FULL,
+        Look::Lite | Look::Coarse => &LITE,
+    }
+}
+
 /// 空間の点の描き手（光を計算する描き方）。
 pub(crate) struct Light {
     state: egui_wgpu::RenderState,
-    /// 描く環境が、要る絵に描けるか。描けなければ、[`Stage`] を作っていない。
+    /// 描く環境が、要る絵に描けるか。描けなければ、[`Stage`] を作らない。
     able: bool,
+    /// 作ってある [`Stage`] の段の並び。まだ描いていなければ無い。
+    plan: Option<&'static Plan>,
     /// 枠と同じ大きさの絵を GPU に持たせているか。
     holding: bool,
     /// 送った点の、[`crate::space::Dots`] での番号（絞りに合わない点は送らない）。
@@ -62,8 +74,8 @@ impl std::fmt::Debug for Light {
 }
 
 impl Light {
-    /// eframe の wgpu の描き手に、描き方 `style` の段を作って置く。
-    pub(crate) fn new(state: &egui_wgpu::RenderState, style: Style) -> Self {
+    /// 段は、初めて描く時に作る（描き方は、その時に決まる）。
+    pub(crate) fn new(state: &egui_wgpu::RenderState) -> Self {
         // WebGL2 では、小数の絵に描けるかが環境で違う（`EXT_color_buffer_float`）。
         let able = Image::ALL.into_iter().all(|image| {
             state
@@ -72,17 +84,10 @@ impl Light {
                 .allowed_usages
                 .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
         });
-        let plan = match style {
-            Style::Lite => &LITE,
-            Style::Full => &FULL,
-        };
-        if able {
-            let stage = Stage::new(&state.device, state.target_format, plan);
-            state.renderer.write().callback_resources.insert(stage);
-        }
         Self {
             state: state.clone(),
             able,
+            plan: None,
             holding: false,
             sent: Vec::new(),
             window: None,
@@ -103,9 +108,31 @@ impl Renderer for Light {
         self.able
     }
 
+    fn slow(&self) -> bool {
+        self.state.adapter.get_info().device_type == wgpu::DeviceType::Cpu
+    }
+
+    fn settled(&self) -> bool {
+        let renderer = self.state.renderer.read();
+        renderer
+            .callback_resources
+            .get::<Stage>()
+            .is_some_and(Stage::settled)
+    }
+
     fn draw(&mut self, painter: &egui::Painter, scene: Scene<'_>) {
         let dots = scene.dots;
-        if scene.fresh {
+        let plan = plan(scene.look);
+        // 描き方が替わったら、段を作り直す（点も送り直す）。
+        let swapped = self.plan.is_none_or(|last| !std::ptr::eq(last, plan));
+        if swapped {
+            self.plan = Some(plan);
+            let stage = Stage::new(&self.state.device, self.state.target_format, plan);
+            let mut renderer = self.state.renderer.write();
+            renderer.callback_resources.insert(stage);
+        }
+        let fresh = scene.fresh || swapped;
+        if fresh {
             // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
             self.sent = (0..dots.at.len()).filter(|&i| dots.shown[i]).collect();
             let points: Vec<Point> = self
@@ -125,7 +152,7 @@ impl Renderer for Light {
             let (device, queue) = (&self.state.device, &self.state.queue);
             self.stage(|stage| stage.send(device, queue, &points));
         }
-        if scene.fresh || self.window != scene.window {
+        if fresh || self.window != scene.window {
             self.window = scene.window;
             let crowds = dots.crowds(scene.window);
             let crowds: Vec<f32> = self.sent.iter().map(|&i| crowds[i]).collect();
@@ -137,6 +164,7 @@ impl Renderer for Light {
             Frame {
                 eye: Eye::new(&scene),
                 rect: scene.rect,
+                coarse: scene.look == Look::Coarse,
                 ctx: painter.ctx().clone(),
             },
         ));
@@ -153,6 +181,8 @@ impl Renderer for Light {
 struct Frame {
     eye: Eye,
     rect: egui::Rect,
+    /// 点を描く細かさを半分にするか。
+    coarse: bool,
     /// 止まっている間に重ねる枚を、続けて描いてもらうため。
     ctx: egui::Context,
 }
@@ -175,9 +205,16 @@ impl egui_wgpu::CallbackTrait for Frame {
                 screen_size_px: screen.size_in_pixels,
             }
             .viewport_in_pixels();
-            let size = [frame.width_px, frame.height_px].map(|x| u32::try_from(x).unwrap_or(0));
+            let part = if self.coarse { 2 } else { 1 };
+            let size = [frame.width_px, frame.height_px]
+                .map(|x| u32::try_from(x).unwrap_or(0).div_ceil(part));
             let mut eye = self.eye;
-            eye.size = [size[0] as f32, size[1] as f32, screen.pixels_per_point, 0.0];
+            eye.size = [
+                size[0] as f32,
+                size[1] as f32,
+                screen.pixels_per_point / part as f32,
+                0.0,
+            ];
             if stage.prepare(device, queue, encoder, eye, size) {
                 self.ctx.request_repaint();
             }
@@ -552,7 +589,13 @@ impl Stage {
         self.canvas = None;
     }
 
-    /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。止まっていて、まだ重ねる枚が残っていれば `true`。
+    /// 重ねる枚を、描き終えたか。
+    fn settled(&self) -> bool {
+        self.still.is_some_and(|(_, n)| n >= self.plan.still)
+    }
+
+    /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。描いたら `true`（次の枚も続けて描く。止まっていれば重ね、
+    /// 重ね終えていれば、その印を画面が書く）。
     fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -648,7 +691,7 @@ impl Stage {
             });
             self.run(k, canvas, &mut pass);
         }
-        n + 1 < self.plan.still
+        true
     }
 
     /// 段 `k` を描く。

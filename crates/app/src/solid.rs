@@ -14,7 +14,8 @@ use eframe::egui_wgpu::{self, wgpu};
 use heptascope_core::Matrix;
 
 use crate::form::{self, FORMS, LIGHT, SHADE, Vertex};
-use crate::gpu::{DEPTH_BITS, Instance, TO_LINEAR, Uniform, fragment};
+use crate::gpu::{Instance, TO_LINEAR, Uniform, fragment};
+use crate::light::DEPTH_BITS;
 
 /// 1 画素の標本の数（どの GPU でも使える数）。
 const SAMPLES: u32 = 4;

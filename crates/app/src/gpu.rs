@@ -32,12 +32,10 @@ use heptascope_core::Matrix;
 use heptascope_core::space::NEAR;
 
 use crate::form::FORMS;
+use crate::light::DEPTH_BITS;
 use crate::solid::{Parts, Solid};
 use crate::space::{Dots, EDGE, Renderer, Scene};
 use crate::theme::{BG, DROP_FADE, FOOT, FOOT_FADE, HAZE, HAZE_PLAIN, OUTSIDE, OUTSIDE_FADE};
-
-/// 深さの buffer の bit の数（eframe の `WebOptions::depth_buffer` と、点の pipeline の深さの形）。
-pub(crate) const DEPTH_BITS: u8 = 24;
 
 /// 点 1 つ（instance 1 つ）。
 #[repr(C)]

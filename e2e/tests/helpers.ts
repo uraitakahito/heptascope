@@ -188,14 +188,8 @@ export const SPACE_BG: [number, number, number] = [13, 16, 22];
 export const FG: [number, number, number] = [226, 232, 242];
 
 /**
- * 時の窓の外の点（灰）を、空間の地の上に描いた時の色（crates/app/src/theme.rs の OUTSIDE (110, 116, 128) を、
- * OUTSIDE_FADE（0.5）の濃さで SPACE_BG に重ねた物。画面は gamma の値のまま重ねる）。
- */
-export const OUTSIDE_SEEN: [number, number, number] = [62, 66, 75];
-
-/**
  * 画面の `data-probe`（時の窓の内の、いちばん手前に描いた点の中心。画面の点の単位の `x,y`）か、ほかの同じ形の印
- * （`data-probe-outside`。窓の外の点）の所の、写しの画素の色。
+ * （`data-probe-outside`。窓の外の点 など）の所の、写しの画素の色。
  * 点が本当に描かれたか（GPU の描きが何も出さなくても、ほかの印は替わらない）を、その画素が地の色でないことで見る。
  */
 export async function probeColor(page: Page, marker = 'data-probe'): Promise<[number, number, number]> {
@@ -204,17 +198,30 @@ export async function probeColor(page: Page, marker = 'data-probe'): Promise<[nu
 
 /**
  * probeColor の印の所を中心に、上下左右に `reach` 画素ずつ広げた四角の、写しの画素の色（左上から行ごと）。
- * 窓の外の灰の点は透けて（OUTSIDE_SEEN）、点の下の格子の線も透けて見える。点のカテゴリの散らしは見本の行を置いた
- * 時刻（10 分の枠）で決まるので、点の中心の 1 画素に格子の線が掛かるかは、試験を流した時刻で替わる。その時は、周りの
- * 画素で点の色を見る。
+ * 点のカテゴリの散らしは見本の行を置いた時刻（10 分の枠）で決まるので、点の所の 1 画素に格子の線や落とし線が掛かるかは、
+ * 試験を流した時刻で替わる。その時は、周りの画素で見る。
  */
 export async function probeColors(page: Page, marker: string, reach: number): Promise<[number, number, number][]> {
+  return colorsAt(page, await probeAt(page, marker), reach);
+}
+
+/** 印（`data-probe` と同じ形）の所。 */
+export async function probeAt(page: Page, marker: string): Promise<[number, number]> {
   const probe = await body(page).getAttribute(marker);
   expect(probe, `${marker} が在る`).toMatch(/^\d+(\.\d+)?,\d+(\.\d+)?$/);
-  const [x, y] = probe!.split(',').map(Number);
+  return probe!.split(',').map(Number) as [number, number];
+}
+
+/** 画面の `at` を中心に、上下左右に `reach` 画素ずつ広げた四角の、写しの画素の色（左上から行ごと）。 */
+export async function colorsAt(page: Page, [x, y]: [number, number], reach: number): Promise<[number, number, number][]> {
   const side = 2 * reach + 1;
   const clip = { x: Math.round(x) - reach, y: Math.round(y) - reach, width: side, height: side };
   return pngPixels(await page.screenshot({ clip })).pixels;
+}
+
+/** 空間の絵が、もう替わらなくなる（止まっている間に重ねる枚を描き終える）まで待つ。GPU の無い環境では、1 枚に長くかかる。 */
+export async function settled(page: Page): Promise<void> {
+  await expect(body(page)).toHaveAttribute('data-settled', 'true', { timeout: 60_000 });
 }
 
 /** `data-probe-color`（`data-probe` の点の、凡例の色）。 */
