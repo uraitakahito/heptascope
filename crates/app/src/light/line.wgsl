@@ -27,7 +27,7 @@ fn vs_line(
     let off = across * (f32(v & 1u) * 2.0 - 1.0) * eye.size.z / eye.size.xy * end.w;
     // `crowd` は、床の同じ升に在る点の数。
     let thin = min(2.0 / max(crowd, 1.0), 1.0);
-    return Line(jittered(vec4<f32>(end.xy + off, end.zw)), vec4<f32>(linear(color.rgb) * 0.17 * thin * thin, 0.0), f32(v >> 1u));
+    return Line(jittered(vec4<f32>(end.xy + off, end.zw)), vec4<f32>(linear(color.rgb) * 0.14 * thin * thin, 0.0), f32(v >> 1u));
 }
 
 @fragment
