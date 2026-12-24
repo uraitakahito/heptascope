@@ -364,11 +364,11 @@ impl Built {
             };
             (fragment, vec![Some(color)])
         } else {
-            let mix = |src_factor, dst_factor| {
+            let blend = |src_factor, dst_factor, operation| {
                 let part = wgpu::BlendComponent {
                     src_factor,
                     dst_factor,
-                    operation: wgpu::BlendOperation::Add,
+                    operation,
                 };
                 Some(wgpu::BlendState {
                     color: part,
@@ -377,10 +377,20 @@ impl Built {
             };
             let blend = match pass.onto {
                 Onto::Cleared | Onto::Kept => None,
-                Onto::Added => mix(wgpu::BlendFactor::One, wgpu::BlendFactor::One),
-                Onto::Averaged => mix(
+                Onto::Added => blend(
+                    wgpu::BlendFactor::One,
+                    wgpu::BlendFactor::One,
+                    wgpu::BlendOperation::Add,
+                ),
+                Onto::Brightest => blend(
+                    wgpu::BlendFactor::One,
+                    wgpu::BlendFactor::One,
+                    wgpu::BlendOperation::Max,
+                ),
+                Onto::Averaged => blend(
                     wgpu::BlendFactor::Constant,
                     wgpu::BlendFactor::OneMinusConstant,
+                    wgpu::BlendOperation::Add,
                 ),
             };
             let color = |image: &Image| {
@@ -397,7 +407,7 @@ impl Built {
             egui_wgpu::depth_format_from_bits(DEPTH_BITS, 0)
                 .map(|format| (format, false, wgpu::CompareFunction::Always))
         } else {
-            let write = pass.onto != Onto::Added;
+            let write = !pass.onto.over();
             pass.depth
                 .map(|image| (format(image.format()), write, wgpu::CompareFunction::Less))
         };
@@ -667,7 +677,7 @@ impl Stage {
                         resolve_target: None,
                         ops: wgpu::Operations {
                             load: match onto {
-                                Onto::Added => wgpu::LoadOp::Load,
+                                _ if onto.over() => wgpu::LoadOp::Load,
                                 Onto::Averaged if n > 0 => wgpu::LoadOp::Load,
                                 _ => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                             },
@@ -683,9 +693,9 @@ impl Stage {
                     wgpu::RenderPassDepthStencilAttachment {
                         view,
                         depth_ops: Some(wgpu::Operations {
-                            load: match onto {
-                                Onto::Added => wgpu::LoadOp::Load,
-                                _ => wgpu::LoadOp::Clear(1.0),
+                            load: match onto.over() {
+                                true => wgpu::LoadOp::Load,
+                                false => wgpu::LoadOp::Clear(1.0),
                             },
                             // 後の段が、同じ深さに照らす時だけ残す。
                             store: match self.passes[k + 1..]

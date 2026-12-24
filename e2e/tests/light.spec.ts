@@ -11,6 +11,9 @@ import {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+// GPU の無い環境（CI）では、きれいな描き方が止まるまでに 1 枚の画面で 15〜20 秒かかる。`settled` の 60 秒を、2 枚の画面で待てる長さにする。
+test.describe.configure({ timeout: 150_000 });
+
 for (const [draw, name, shape] of [
   ['lite', '玉', ''],
   ['lite', '形', '&shape=outputTokens'],
@@ -49,6 +52,32 @@ for (const draw of ['lite', 'full']) {
     expect(Math.max(...bright) - Math.min(...bright), `いちばん明るい画素 ${bright} の色み`).toBeLessThan(60);
     // 窓の内の点は、色のまま。
     expect(colorGap(await probeColor(page), await probeLegend(page)), '窓の内の点の中心と、凡例の色の差').toBeLessThan(30);
+    expect(problems).toEqual([]);
+  });
+}
+
+for (const draw of ['lite', 'full']) {
+  test(`#draw=${draw} では、表示する期間の外の点がいくつ重なっても、白く飛ばない`, async ({ page }) => {
+    const problems = collectProblems(page);
+    // 見本の行を、セッションだけ変えて 300 倍にする（別の点になる）。軸はどれも、見本のどの点でも値の同じ列なので、みな 1 か所に重なる。
+    await page.route('**/api/frame*', async (route) => {
+      const response = await route.fetch();
+      const frame = await response.json();
+      const session = frame.fields.findIndex((field: { name: string }) => field.name === 'sessionId');
+      frame.values = frame.values.map((column: unknown[], k: number) =>
+        Array.from({ length: 300 }, (_, copy) => column.map((value) => (k === session ? `${value}-${copy}` : value))).flat());
+      await route.fulfill({ response, json: frame });
+    });
+    // どの点も入らない窓。
+    const now = Date.now();
+    const window = `${new Date(now - 25 * DAY).toISOString()}/${new Date(now - 24 * DAY).toISOString()}`;
+    await openReady(page, `/#view=space&draw=${draw}&x=totalInputTokensPerRequest&y=totalInputTokensPerRequest&z=peakTotalInputTokens&window=${window}`);
+    await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points * 300));
+    await expect(body(page)).toHaveAttribute('data-inside', '0');
+    await settled(page);
+    // 玉の真ん中は、灯りがほとんど映らない所。1 つ分の光なら暗く、足し合わせると白くなる。
+    const middle = brightness(await probeColors(page, 'data-probe-outside', 2));
+    expect(middle, '重なったガラスの真ん中の明るさ').toBeLessThan(128);
     expect(problems).toEqual([]);
   });
 }

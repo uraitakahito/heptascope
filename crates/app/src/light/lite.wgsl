@@ -31,5 +31,5 @@ fn fs_lite(i: Full) -> @location(0) vec4<f32> {
         return vec4<f32>(0.0);
     }
     let p = eye.place.xyz + d * t;
-    return vec4<f32>(FLOOR * (0.35 + 0.65 * is_lit(p, 0.004)) * floor_fade(p, i.pos.xy), 0.0);
+    return vec4<f32>(FLOOR * (0.06 + 0.54 * is_lit(p, 0.004)) * floor_fade(p, i.pos.xy), 0.0);
 }

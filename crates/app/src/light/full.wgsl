@@ -89,9 +89,10 @@ fn fs_full(i: Full) -> @location(0) vec4<f32> {
     let p = eye.place.xyz + d * t;
     let sharp = sharp_light(p, 0.004);
     let share = 0.05 + 0.95 * pow(1.0 - abs(v.z), 5.0);
-    let plain = FLOOR * 0.80 * (0.10 * open + 0.90 * mix(near.soft.x, sharp, 0.75));
+    // 床は、点より目立たないように暗い。影の中は真っ黒にする（床を暗くした分、影の縁が見えにくくなるのを補う）。
+    let plain = FLOOR * 0.44 * mix(near.soft.x, sharp, 0.75);
     // 映り込みは、影の中では弱める（影の形を先に見せる）。
-    let mirrored = near.reflected.rgb * 7.0 * mix(0.05, 1.0, sharp);
-    let sky = lamps(reflect(-v, vec3<f32>(0.0, 0.0, eye.room.w)), 0.5) * 0.10 * (1.0 - near.reflected.a);
+    let mirrored = near.reflected.rgb * 9.1 * mix(0.05, 1.0, sharp);
+    let sky = lamps(reflect(-v, vec3<f32>(0.0, 0.0, eye.room.w)), 0.5) * 0.05 * (1.0 - near.reflected.a);
     return vec4<f32>((plain + (mirrored + sky) * share) * floor_fade(p, px), 0.0);
 }

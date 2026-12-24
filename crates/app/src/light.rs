@@ -10,8 +10,6 @@
 //!   枠・軸と、同じ所に写る。
 //! - 小数の絵（[`Format::Rgba16F`]・[`Format::R32F`]）に描けない環境（WebGL2 で `EXT_color_buffer_float` の無い物）では動かない。
 //!   その時は、空間の画面が知らせを出す（[`crate::Renderer::able`]）。
-//!
-//! 作りかけ（t-cke5）: いまは URL の `#draw=lite`・`#draw=full` で開いた時だけ使う。
 #[cfg(target_arch = "wasm32")]
 mod run;
 
@@ -148,10 +146,20 @@ pub(crate) enum Onto {
     Cleared,
     /// 前の段が書いた物に、光の量を足す（深さは比べるだけで、書かない）。
     Added,
+    /// 前の段が書いた物と比べて、色ごとに明るい方を残す（深さは [`Onto::Added`] と同じ）。いくつ重ねても、いちばん明るい 1 つより
+    /// 明るくならず、描く順にもよらない。
+    Brightest,
     /// 前の枚までの平均に、今の枚を同じ重みで混ぜる（止まって `n` 枚目なら 1 / (n + 1)）。
     Averaged,
     /// [`Onto::Cleared`] と同じ書き方で、点・時の窓・床の側・点の大きさが替わった枚だけ描く（目を動かしても替わらない絵）。
     Kept,
+}
+
+impl Onto {
+    /// 前の段が書いた絵と深さを、消さずに使うか。
+    pub(crate) fn over(self) -> bool {
+        matches!(self, Self::Added | Self::Brightest)
+    }
 }
 
 /// 段 1 つ。
@@ -223,7 +231,7 @@ const GLASS: Pass = Pass {
     reads: &[],
     writes: &[Image::Lit],
     depth: Some(Image::Depth),
-    onto: Onto::Added,
+    onto: Onto::Brightest,
 };
 
 /// 描く先が sRGB の形の時の、見せる段の入口（ほかの時は [`Pass::fragment`]）。
@@ -624,12 +632,11 @@ mod tests {
                 for image in pass.writes {
                     assert_ne!(image.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
-                // 足す段は、前の段が書いた絵と深さに足す。消す段は、まだ誰も書いていない絵に書く。
+                // 重ねる段は、前の段が書いた絵と深さに重ねる。消す段は、まだ誰も書いていない絵に書く。
                 for image in pass.writes.iter().chain(&pass.depth) {
-                    let added = pass.onto == Onto::Added;
                     assert_eq!(
                         written.contains(image),
-                        added,
+                        pass.onto.over(),
                         "{plan} の {}: {image:?}",
                         pass.name
                     );
