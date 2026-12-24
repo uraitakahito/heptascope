@@ -129,6 +129,8 @@ memory の山は、試験 `rows_memory` の 2 つで測る（流し方は [開�
 
 container の memory 200 MiB に余りを残す。
 
+<a id="頁を辿る"></a>
+
 ### ページを辿る
 
 答えに `next`（ページの印）があれば、heptascope は同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、`next` の無いページまで辿って、列ごとに継いだ 1 つの frame を返す。画面はページを知らない。辿るかどうかの設定は無い。

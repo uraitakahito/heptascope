@@ -34,7 +34,7 @@ heptascope の hepta は 7。3D の空間で 1 つの点に同時に乗る 7 つ
 
 ## パスの一覧
 
-<a id="apiframe"></a><a id="上限"></a><a id="ページを辿る"></a><a id="apisources"></a>
+<a id="apiframe"></a><a id="上限"></a><a id="頁を辿る"></a><a id="apisources"></a>
 
 | パス | 中身 | 詳しく |
 |---|---|---|
