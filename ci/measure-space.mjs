@@ -11,7 +11,7 @@
 //   - 色: 20 画素以上見える点ごとに、画素の色の真ん中が凡例のどこに読めるか。連なる色は、正しい所から 1 割を越えてずれる点の割合。
 //     カテゴリの色は、違う名に読める点の割合。
 //   - 境目: 似た色の点が重なる境目のうち、見分けにくい（色の段差が OKLab で 0.04 未満）所の割合。
-//   - 足元: 床の影の縁のうち、見分けにくい（同じく 0.02 未満）所の割合。
+//   - 足元: 床の影の縁のうち、見分けにくい（同じく 0.04 未満）所の割合。
 //   正解の絵（点の番号・光を当てない色・床の影の印）は、画面が WebGPU に渡す shader の終わりを、この道具がブラウザの中で差し替えて撮る
 //   （画面のコードには、測りのための物を入れない）。差し替える所の字が変わると、道具が止まって知らせる。
 // speed が測る物: 目を回す（--play なら再生する）間の、コマの間隔・描く命令を出してから GPU が終えるまで・画面の CPU の時間と、
@@ -165,9 +165,14 @@ function pixels(png) {
   return { width, height, at: (i) => [data[i * step], data[i * step + 1], data[i * step + 2]] };
 }
 
+/** いま測っている期間の、行と点の数。撮る間に行が増えると、比べる絵の点がずれるので、替わったら止める。 */
+let counted;
+
 /** 空間の図の所を撮る（左の盤と、上と下の帯を外した所）。 */
 const shoot = (hash, patches) =>
-  open(hash, { patches }, async ({ call, width, height }) => {
+  open(hash, { patches }, async ({ call, page, width, height }) => {
+    const now = `${page.rows} 行・${page.points} 点`;
+    if (now !== (counted ??= now)) throw new Error(`測る間に行が替わった（${counted} → ${now}）。行の増えないデータソースで測り直す`);
     const clip = { x: 240, y: 116, width: width - 480, height: height - 240, scale: 1 };
     return pixels(Buffer.from((await call('Page.captureScreenshot', { format: 'png', clip })).data, 'base64'));
   });
@@ -301,6 +306,7 @@ async function look() {
   for (const day of days) {
     const plain = `days=${day}`;
     const say = [`${day} 日・draw=${draw}`];
+    counted = undefined;
     for (const [column, legend] of [[ramp, RAMP], [name, NAMES]]) {
       if (column === undefined) continue;
       const hash = `${plain}&color=${column}`;
@@ -328,7 +334,8 @@ async function look() {
     }
     const color = ramp === undefined ? '' : `&color=${ramp}`;
     const steps = feet(await shoot(`${plain}${color}&draw=full`, FLOOR), await shoot(`${plain}${color}&draw=${draw}`));
-    say.push(`見分けにくい足元の縁 ${percent(steps, (x) => x < 0.02).toFixed(1)}%（${steps.length} か所）`);
+    say.push(`見分けにくい足元の縁 ${percent(steps, (x) => x < 0.04).toFixed(1)}%（${steps.length} か所）`);
+    say[0] += `（${counted}・${new Date().toISOString()}）`;
     console.log(say.join('\n  '));
   }
 }
