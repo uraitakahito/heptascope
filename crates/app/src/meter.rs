@@ -92,7 +92,7 @@ impl Meter {
         push(&mut self.cpu, ms);
     }
 
-    /// 描くのが途切れた（裏の tab に居た・描き方を替えた など）: 数えた物を忘れ、初めから数える。
+    /// 描くのが途切れた（裏の tab に居た・描き方を選び替えた など）: 数えた物を忘れ、初めから数える。
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }

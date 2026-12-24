@@ -305,7 +305,9 @@ impl Clock {
         encoder.resolve_query_set(&self.set, 0..2, &self.resolve, 0);
         encoder.copy_buffer_to_buffer(&self.resolve, 0, buffer, 0, self.resolve.size());
         busy.store(true, Ordering::Release);
-        let (buffer, busy) = (buffer.clone(), busy.clone());
+        // 印は、callback が走っても、encoder が出されずに callback ごと捨てられても下ろす（画面の枠を取れなかった枚は、egui が
+        // encoder を出さない。下ろさないと、置き場が使えなくなり、測らなくなる）。
+        let (buffer, busy) = (buffer.clone(), Release(busy.clone()));
         let (period, measured) = (self.period, self.measured.clone());
         encoder.map_buffer_on_submit(&buffer.clone(), wgpu::MapMode::Read, .., move |result| {
             if result.is_ok() {
@@ -324,8 +326,17 @@ impl Clock {
                     measured.drain(..over);
                 }
             }
-            busy.store(false, Ordering::Release);
+            drop(busy);
         });
+    }
+}
+
+/// 読み戻しの置き場の使っている印を、手放す時に下ろす。
+struct Release(Arc<AtomicBool>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 

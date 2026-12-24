@@ -1547,7 +1547,7 @@ pub struct Status {
     pub renderer: &'static str,
     /// 空間の点の、今の描き方（`data-draw`。`full`・`lite`・`coarse`。点を描けない環境なら `none`）。散布図の時は空。
     pub look: &'static str,
-    /// 描く速さの板の fps（`data-fps`。小数 1 桁。止まっている間は `idle`、続けて描いた枚がまだ無ければ空）。板を閉じている時と、
+    /// 描く速さの板の fps（`data-fps`。小数 1 桁。止まっている間は `idle`、板を開いてまだ 1 枚も描いていなければ空）。板を閉じている時と、
     /// 空間の枚が見えていない時は空。
     pub fps: String,
     /// 描く速さの板の、GPU が点を描いた長さの真ん中（`data-gpu-ms`。ミリ秒、小数 2 桁）。測れない環境（WebGL2 など）では `none`、

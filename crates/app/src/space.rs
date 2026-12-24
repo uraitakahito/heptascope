@@ -505,6 +505,10 @@ impl Room {
     pub(crate) fn gauge(&mut self, open: bool) {
         if open != self.meter.is_some() {
             self.meter = open.then(Meter::default);
+            // 閉じた後に届いた GPU の答えは、前に開いていた間の物なので捨てる。
+            if let Some(renderer) = self.renderer.as_mut().filter(|_| open) {
+                renderer.take_gpu();
+            }
         }
     }
 
