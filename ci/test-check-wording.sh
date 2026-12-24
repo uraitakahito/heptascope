@@ -80,7 +80,7 @@ expect_hit "$tmp/code-after.rs"
 # 閉じていない印は、終わりまで黙って通さずに落とす。
 printf '// 見張りの試し\n\n// check-wording: off\nconst SOURCE: &str = "castlist";\n' > "$tmp/code-open.rs"
 expect_hit "$tmp/code-open.rs"
-# 見本（sample.rs）は見ない。docs では、データソースの例として castlist を挙げてよく、例の頁は見ない。
+# 見本（sample.rs）は見ない。docs では、データソースの例として castlist を挙げてよく、例のページは見ない。
 printf 'const FIRST: &str = "outputTokens";\n' > "$tmp/sample.rs"
 printf '# 見張りの試し\n\ncastlist をデータソースにする。\n' > "$tmp/source-ok.md"
 printf '# 例\n\n点の色で agent を見分ける。\n' > "$tmp/example-castlist.md"
@@ -93,4 +93,4 @@ status=0
 "$here/check-wording.sh" "$tmp/nothing-here" >/dev/null 2>&1 || status=$?
 [ "$status" -eq 1 ] || fail "見る file が無いのに exit 1 でない（${status}）"
 
-echo "ok: 字の見張りは、悪い例 25 個と空白のある path・印の外の行・閉じていない印を当て、当たらない file・コンピューターを指さない「機械」・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path と、試験・見本・例の頁・印の内の行を通す"
+echo "ok: 字の見張りは、悪い例 25 個と空白のある path・印の外の行・閉じていない印を当て、当たらない file・コンピューターを指さない「機械」・鉤括弧の「アクター」「担当」と CHANGELOG.md の「源」「席」「アクター」「担当」・行き先の path と、試験・見本・例のページ・印の内の行を通す"

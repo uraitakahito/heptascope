@@ -47,7 +47,7 @@ pub struct Frame {
     pub fields: Vec<Field>,
     /// 列ごとの値。どの列も同じ長さ。
     pub columns: Vec<Column>,
-    /// 次の頁の印。無ければ、これが終わりの頁。
+    /// 次のページの印。無ければ、これが終わりのページ。
     pub next: Option<String>,
     /// データソースが自分の上限で切ったか。
     pub truncated: bool,
@@ -61,11 +61,11 @@ pub struct Frame {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Cut {
-    /// 読む頁の上限に当たった。
+    /// 読むページの上限に当たった。
     Pages,
     /// データソースを読む全体の期限が来た。
     Time,
-    /// データソースの頁を継いだ大きさの上限に当たった。
+    /// データソースのページを継いだ大きさの上限に当たった。
     Size,
 }
 
@@ -199,7 +199,7 @@ pub struct Link {
 /// 列の値の解説（`valueNotes`）。字も link もデータソースが書いた物で、画面はそのまま出す。1 件より多い。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValueNotes {
-    /// 解説の全体の頁（受ける形でない URL は捨ててある）。
+    /// 解説の全体のページ（受ける形でない URL は捨ててある）。
     pub page: Option<Term>,
     /// 値の字で引く解説。
     pub items: BTreeMap<String, ValueNote>,
@@ -210,7 +210,7 @@ pub struct ValueNotes {
 pub struct ValueNote {
     /// 1 行の解説（日英のどちらかは在る。[`MAX_NOTE`] 字まで）。
     pub text: Text,
-    /// 詳しい頁（受ける形でない URL は捨ててある）。
+    /// 詳しいページ（受ける形でない URL は捨ててある）。
     pub link: Option<Term>,
 }
 
@@ -2444,7 +2444,7 @@ mod tests {
     }
 
     #[test]
-    fn 手引きの頁の小さい_frame_は_file_と同じ() {
+    fn 手引きのページの小さい_frame_は_file_と同じ() {
         let page = include_str!("../../../docs/src/sources.md");
         let start = page.find("```json\n").unwrap() + "```json\n".len();
         let end = start + page[start..].find("```").unwrap();
@@ -2453,7 +2453,7 @@ mod tests {
     }
 
     #[test]
-    fn 手引きの頁の店の売り上げの_frame_を読め_解説と初めの割り当てを持つ() {
+    fn 手引きのページの店の売り上げの_frame_を読め_解説と初めの割り当てを持つ() {
         let page = include_str!("../../../docs/src/sources.md");
         let section = &page[page.find("## 例: 店の売り上げ").unwrap()..];
         let start = section.find("```json\n").unwrap() + "```json\n".len();
@@ -2469,7 +2469,7 @@ mod tests {
                 .count(),
             1
         );
-        // 同じ 1 時間・同じ地域・同じ店の id の 2 行は、1 点にまとまる（頁の表に書いた数）。
+        // 同じ 1 時間・同じ地域・同じ店の id の 2 行は、1 点にまとまる（ページの表に書いた数）。
         assert_eq!(crate::view::View::from_frame(&frame).len(), 2);
     }
 

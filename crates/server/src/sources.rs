@@ -5,29 +5,29 @@
 //! 最後に読めた frame の題（`source.title`）と、frame が述べた表の一覧（手がかりの `tables`）だけで、一覧のパス `/api/sources` の
 //! `title` と `tables` に出す（起こし直すと消える）。
 //!
-//! 頁を辿る: 答えに `next`（頁の印）があれば、同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、列ごとに継いで 1 つの frame
-//! にして返す（画面は頁を知らなくてよい）。
-//! - 頁ごとに、1 頁目と同じ確かめをする。2 頁目からは、列の記述（本文に書かれたままの `fields`。heptascope の知らない型の列も
-//!   含む）と表の名（`table`）が 1 頁目と同じかも見る（違えば 502）。題・列・手がかり・`asOf` は 1 頁目の物。
-//! - 行は解釈しない。頁の本文から列の中身の字を切り出し（写さず、本文を指す）、列ごとに頁の順に流す。`next` の無い 1 頁だけの答えは、
+//! ページを辿る: 答えに `next`（ページの印）があれば、同じ問い（`from`・`to`・`table`）に `next` を付けて続きを聞き、列ごとに継いで 1 つの frame
+//! にして返す（画面はページを知らなくてよい）。
+//! - ページごとに、1 ページ目と同じ確かめをする。2 ページ目からは、列の記述（本文に書かれたままの `fields`。heptascope の知らない型の列も
+//!   含む）と表の名（`table`）が 1 ページ目と同じかも見る（違えば 502）。題・列・手がかり・`asOf` は 1 ページ目の物。
+//! - 行は解釈しない。ページの本文から列の中身の字を切り出し（写さず、本文を指す）、列ごとにページの順に流す。`next` の無い 1 ページだけの答えは、
 //!   今までどおり本文をそのまま返す（列も切り出さない）。
-//! - 上限に届いたら、頁の境で止め、そこまでの行に切れた印（`truncated`・`truncatedBy`）と、最後に読めた頁の `next` を付けて返す:
-//!   行（[`crate::SOURCE_MAX_ROWS`]）と頁（[`crate::SOURCE_MAX_PAGES`]）は `pages`、継いだ大きさ（[`crate::SOURCE_MAX_JOINED`]。次の頁が
+//! - 上限に届いたら、ページの境で止め、そこまでの行に切れた印（`truncated`・`truncatedBy`）と、最後に読めたページの `next` を付けて返す:
+//!   行（[`crate::SOURCE_MAX_ROWS`]）とページ（[`crate::SOURCE_MAX_PAGES`]）は `pages`、継いだ大きさ（[`crate::SOURCE_MAX_JOINED`]。次のページが
 //!   上限いっぱいでも越えない時だけ読む）は `size`、続きを読む内に来た全体の期限は `time`。期限のほかの訳で続きが読めなければ 502
-//!   （途中までの行を、切れた印の無いまま見せない）。データソースが自分で切った頁（`truncated`）で止め、その印と訳はそのまま伝える。
+//!   （途中までの行を、切れた印の無いまま見せない）。データソースが自分で切ったページ（`truncated`）で止め、その印と訳はそのまま伝える。
 //!
 //! 守り:
 //! - `GET` だけを送る。送る header は `Host`（設定 `HEPTASCOPE_SOURCE_HOSTS` に書いた字。書かなければ聞く先の `<host>:<port>` のまま）と
 //!   `Accept` だけで、browser から来た header は何も渡さない。移した先（3xx）へは、ついて行かない。接続は使い回さない。
 //! - 読む全体（並んで待つ時間・つなぐ・答えを読み終えるまで）に期限（[`crate::SOURCE_BUDGET`]）を置く。期限は問いを受けた時から
-//!   数え、並ぶ内に過ぎれば 503。1 頁目を読む内に過ぎれば 502 だが、並んで待った長さが読んだ長さより長ければ、期限を使ったのは
+//!   数え、並ぶ内に過ぎれば 503。1 ページ目を読む内に過ぎれば 502 だが、並んで待った長さが読んだ長さより長ければ、期限を使ったのは
 //!   並びなので 503（前の問いが期限まで順を握ると、同じころに並んだ後ろの問いは、自分の期限の間際に順を受け取る）。
 //! - 外のデータソースを読むのは、データソースみなで 1 度に 1 つ（並びを、データソースみなで 1 つ持つ。
-//!   [`crate::SOURCE_MAX_WAITING`] を超えた問いは、すぐ 503）。読む順は、頁をみな読み終えるまで握る。読む内に memory に持つ
-//!   外のデータソースの頁と、読んだ frame を、1 つの問いの分に抑えるため。継いだ答えは、送り先が本文を読み終えるまで握るが、
-//!   限りの長さ（[`crate::SOURCE_DRAIN`]）を過ぎれば、本文を誤りで終えて頁を捨て、順を次へ回す（読まない送り先が、外のデータソースへの
+//!   [`crate::SOURCE_MAX_WAITING`] を超えた問いは、すぐ 503）。読む順は、ページをみな読み終えるまで握る。読む内に memory に持つ
+//!   外のデータソースのページと、読んだ frame を、1 つの問いの分に抑えるため。継いだ答えは、送り先が本文を読み終えるまで握るが、
+//!   限りの長さ（[`crate::SOURCE_DRAIN`]）を過ぎれば、本文を誤りで終えてページを捨て、順を次へ回す（読まない送り先が、外のデータソースへの
 //!   問いをみな止め続けない）。
-//! - 頁 1 つの本文は、読みながら数え、上限（[`crate::SOURCE_MAX_BYTES`]）を越えれば切って 502。
+//! - ページ 1 つの本文は、読みながら数え、上限（[`crate::SOURCE_MAX_BYTES`]）を越えれば切って 502。
 //! - 200 でない答え（4xx は `errors.source.refused`、ほかは `errors.source.upstream`）・型が `application/json` でない答え・読めない frame・問いと合わない frame（データソースの名・`from`・`to`・問いに
 //!   書いた `table`）は 502。訳は記録（stdout）に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
 use std::collections::VecDeque;
@@ -153,7 +153,7 @@ struct Upstream {
     source: Source,
     budget: Duration,
     max_bytes: usize,
-    /// 頁を辿って継ぐ行・頁・本文の大きさの上限。
+    /// ページを辿って継ぐ行・ページ・本文の大きさの上限。
     max_rows: usize,
     max_pages: usize,
     max_joined: usize,
@@ -193,10 +193,10 @@ impl std::fmt::Display for Fault {
 }
 
 impl Upstream {
-    /// 引数を確かめ、読む順を待ってデータソースを読み（`next` があれば頁を辿る）、確かめた frame を返す。断る時は、その答え
+    /// 引数を確かめ、読む順を待ってデータソースを読み（`next` があればページを辿る）、確かめた frame を返す。断る時は、その答え
     /// （400・502・503）。
     async fn relay(&self, queue: &Queue, params: &Params) -> Response {
-        // 期限は、問いを受けた時から数える（並んで待つ時間も、どの頁も、この内）。
+        // 期限は、問いを受けた時から数える（並んで待つ時間も、どのページも、この内）。
         let started = Instant::now();
         let deadline = started + self.budget;
         let (from, to) = match window(params) {
@@ -211,7 +211,7 @@ impl Upstream {
                 &Text::new("errors.source.table"),
             );
         }
-        // 読む順は、頁をみな読み、確かめ終えるまで握る（読む内の頁と frame を、同時に 2 つの問いの分は持たない）。
+        // 読む順は、ページをみな読み、確かめ終えるまで握る（読む内のページと frame を、同時に 2 つの問いの分は持たない）。
         // 継いだ答えは、本文を流し終えるまで（長くても [`SOURCE_DRAIN`](crate::SOURCE_DRAIN)）握る（下）。
         let turn = match queue.enter(deadline).await {
             Ok(turn) => turn,
@@ -219,20 +219,20 @@ impl Upstream {
             Err(Refusal::Waited) => return self.unavailable("errors.source.waited"),
         };
         let entered = Instant::now();
-        // 読めた頁の本文。
+        // 読めたページの本文。
         let mut pages: Vec<Bytes> = Vec::new();
-        // 1 頁目の表の名と、本文に書かれた列の記述（続きの頁を読む時に、初めて切り出す）。
+        // 1 ページ目の表の名と、本文に書かれた列の記述（続きのページを読む時に、初めて切り出す）。
         let mut first_table: Option<String> = None;
         let mut first_fields: Option<serde_json::Value> = None;
         let (mut rows, mut bytes) = (0, 0);
-        // 次に聞く頁の印。止めた時は、最後に読めた頁の `next`（そのまま返す）。
+        // 次に聞くページの印。止めた時は、最後に読めたページの `next`（そのまま返す）。
         let mut next = params.next.clone();
         let end = loop {
             let target = self.target(from, to, table, next.as_deref());
             let body = match tokio::time::timeout_at(deadline, self.fetch(&target)).await {
                 Ok(Ok(body)) => body,
                 Ok(Err(fault)) => return self.failed(&fault),
-                // 1 頁も読めずに期限が来た。並んで待った長さが読んだ長さより長ければ、期限を使ったのは並びなので 503
+                // 1 ページも読めずに期限が来た。並んで待った長さが読んだ長さより長ければ、期限を使ったのは並びなので 503
                 // （前の問いが期限まで順を握ると、後ろの問いは自分の期限の間際に順を受け取る）。さもなくば、データソースが遅いので 502。
                 Err(_) if pages.is_empty() => {
                     let waited = entered.saturating_duration_since(started);
@@ -258,20 +258,20 @@ impl Upstream {
                 Err(refused) => return *refused,
             };
             if let Some(first) = pages.first() {
-                // 問いに `table` が無い時も、続きの頁は 1 頁目と同じ表でなければならない。
+                // 問いに `table` が無い時も、続きのページは 1 ページ目と同じ表でなければならない。
                 if frame.table != first_table {
                     return self.mismatch(&format!(
-                        "続きの頁の table が {:?}（1 頁目は {first_table:?}）",
+                        "続きのページの table が {:?}（1 ページ目は {first_table:?}）",
                         frame.table
                     ));
                 }
                 // 列は、読んだ後の物（知らない型の列を捨てた後）でなく、本文に書かれた記述（値の解説のほか）で比べる。継ぐのは本文の
-                // 値の並びの位置なので、続きの頁だけが列を足すと、値がずれる。
+                // 値の並びの位置なので、続きのページだけが列を足すと、値がずれる。
                 if first_fields.is_none() {
                     first_fields = fields_of(first);
                 }
                 if first_fields.is_none() || fields_of(&body) != first_fields {
-                    return self.unreadable("続きの頁の列の記述が 1 頁目と違う");
+                    return self.unreadable("続きのページの列の記述が 1 ページ目と違う");
                 }
             } else {
                 if !frame.source.title.is_empty() {
@@ -295,7 +295,7 @@ impl Upstream {
             if rows >= self.max_rows || pages.len() >= self.max_pages {
                 break End::Cut("pages");
             }
-            // 次の頁が上限いっぱいでも越えない時だけ、続きを読む（読んだ頁は捨てない）。
+            // 次のページが上限いっぱいでも越えない時だけ、続きを読む（読んだページは捨てない）。
             if bytes + self.max_bytes > self.max_joined {
                 break End::Cut("size");
             }
@@ -307,22 +307,22 @@ impl Upstream {
                 rows,
                 bytes,
                 end = ?end,
-                "データソースの頁を辿った"
+                "データソースのページを辿った"
             );
         }
         match (pages.len(), &end) {
-            // 1 頁だけで、heptascope が切っていない答えは、本文をそのまま返す。
+            // 1 ページだけで、heptascope が切っていない答えは、本文をそのまま返す。
             (1, End::Whole | End::Source(_)) => json(pages.remove(0)),
             // 継いだ答え（[`SOURCE_MAX_JOINED`](crate::SOURCE_MAX_JOINED) まで）は、読む順を本文に持たせ、流し終える（か、
             // 送り先が切る・限りの長さが過ぎる）まで握る。遅い送り先がいくつ並んでも、server が持つ継いだ答えは 1 つ分。
             _ => match joined(&pages, next.as_deref(), &end, turn, self.drain) {
                 Some(body) => json(body),
-                None => self.unreadable("頁の欄・列の値を切り出せない"),
+                None => self.unreadable("ページの欄・列の値を切り出せない"),
             },
         }
     }
 
-    /// 頁 1 つの本文を frame として読み、問いと合うかを確かめる。断る時は、その答え（502。大きいので箱に入れる）。
+    /// ページ 1 つの本文を frame として読み、問いと合うかを確かめる。断る時は、その答え（502。大きいので箱に入れる）。
     fn checked(
         &self,
         body: &[u8],
@@ -340,7 +340,7 @@ impl Upstream {
         Ok(frame)
     }
 
-    /// 問い（か 1 頁目）と合わない答え: 記録に 1 行残し、決まった字の 502 を返す。
+    /// 問い（か 1 ページ目）と合わない答え: 記録に 1 行残し、決まった字の 502 を返す。
     fn mismatch(&self, error: &str) -> Response {
         tracing::warn!(
             source = self.source.name,
@@ -513,12 +513,12 @@ fn bad_gateway(message: &Text) -> Response {
     reply(StatusCode::BAD_GATEWAY, "BadGateway", message)
 }
 
-/// 頁を辿り終えた訳。
+/// ページを辿り終えた訳。
 #[derive(Debug)]
 enum End {
-    /// 終わりの頁まで読んだ。
+    /// 終わりのページまで読んだ。
     Whole,
-    /// データソースが自分で切った頁で止めた（その頁の `truncatedBy`）。
+    /// データソースが自分で切ったページで止めた（そのページの `truncatedBy`）。
     Source(Option<String>),
     /// heptascope の上限で止めた（`truncatedBy` に書く字）。
     Cut(&'static str),
@@ -527,8 +527,8 @@ enum End {
 /// JSON の空白。
 const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 
-/// 頁の本文に書かれた列の記述（`fields`。値の並びは読み捨てる）。値の解説（`valueNotes`）は除く: データソースが頁の間に解説を
-/// 読み直しても値の並びの位置は変わらないので、比べに入れない（継いだ答えは 1 頁目の解説を使う）。切り出せなければ `None`（`fields` を 2 度書いた本文など）。
+/// ページの本文に書かれた列の記述（`fields`。値の並びは読み捨てる）。値の解説（`valueNotes`）は除く: データソースがページの間に解説を
+/// 読み直しても値の並びの位置は変わらないので、比べに入れない（継いだ答えは 1 ページ目の解説を使う）。切り出せなければ `None`（`fields` を 2 度書いた本文など）。
 fn fields_of(body: &[u8]) -> Option<serde_json::Value> {
     #[derive(Deserialize)]
     struct Listed {
@@ -543,8 +543,8 @@ fn fields_of(body: &[u8]) -> Option<serde_json::Value> {
     Some(fields)
 }
 
-/// 頁の本文から、列ごとの値の並びの中身の字（外の `[` `]` を除いた所。行が無ければ空）を切り出す（写さず、本文を指す）。
-/// [`Frame::parse`] が通った、継ぐ頁の本文に使う。切り出せなければ `None`（`values` を 2 度書いた本文など）。
+/// ページの本文から、列ごとの値の並びの中身の字（外の `[` `]` を除いた所。行が無ければ空）を切り出す（写さず、本文を指す）。
+/// [`Frame::parse`] が通った、継ぐページの本文に使う。切り出せなければ `None`（`values` を 2 度書いた本文など）。
 fn columns(body: &Bytes) -> Option<Vec<Bytes>> {
     #[derive(Deserialize)]
     struct Values<'a> {
@@ -566,7 +566,7 @@ fn columns(body: &Bytes) -> Option<Vec<Bytes>> {
         .collect()
 }
 
-/// 1 頁目の欄（書かれた順の、名と値の字）。
+/// 1 ページ目の欄（書かれた順の、名と値の字）。
 struct Members<'a>(Vec<(String, &'a RawValue)>);
 
 impl<'de: 'a, 'a> Deserialize<'de> for Members<'a> {
@@ -594,8 +594,8 @@ impl<'de: 'a, 'a> Deserialize<'de> for Members<'a> {
     }
 }
 
-/// 頁を継いだ frame の本文: 1 頁目の欄（`values`・`next`・`truncated`・`truncatedBy` のほか）をそのまま書き、`values` は列ごとに
-/// 頁の中身の字を順に流す（字を写さない）。`next` は止めた所の頁の印、切れた印は止めた訳から書く。`turn`（読む順）は、本文が
+/// ページを継いだ frame の本文: 1 ページ目の欄（`values`・`next`・`truncated`・`truncatedBy` のほか）をそのまま書き、`values` は列ごとに
+/// ページの中身の字を順に流す（字を写さない）。`next` は止めた所のページの印、切れた印は止めた訳から書く。`turn`（読む順）は、本文が
 /// 持つ（`drain` まで）。
 fn joined(
     pages: &[Bytes],

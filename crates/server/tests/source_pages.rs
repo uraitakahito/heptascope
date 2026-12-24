@@ -1,6 +1,6 @@
-//! データソースの頁を辿る: 答えに `next`（頁の印）があれば、heptascope が同じ問いに `next` を付けて続きを聞き、列ごとに継いで
-//! 1 つの frame で返す。偽のデータソース（頁の印ごとに決まった答えを返す server）を process の中に立てて見る。
-//! 頁が 1 つの答え（`next` の無い答え）の中継は `sources.rs` で見る。
+//! データソースのページを辿る: 答えに `next`（ページの印）があれば、heptascope が同じ問いに `next` を付けて続きを聞き、列ごとに継いで
+//! 1 つの frame で返す。偽のデータソース（ページの印ごとに決まった答えを返す server）を process の中に立てて見る。
+//! ページが 1 つの答え（`next` の無い答え）の中継は `sources.rs` で見る。
 mod common;
 
 use std::collections::HashMap;
@@ -25,14 +25,14 @@ const NAME: &str = "ci-runs";
 
 const DAY: (&str, &str) = ("2026-12-01T00:00:00Z", "2026-12-08T00:00:00Z");
 
-/// 列の記述（どの頁も同じ）。
+/// 列の記述（どのページも同じ）。
 const FIELDS: &str = r#"[
     {"name": "time", "type": "datetime", "role": "time"},
     {"name": "repo", "type": "string", "role": "dimension"},
     {"name": "minutes", "type": "number", "role": "measure", "unit": "min", "log": true}
   ]"#;
 
-/// 頁 1 つの本文。`values` は 3 つの列（時刻・repo・分）の中身の字、`rest` は足す欄（`"next": "p2",` など。無ければ空）。
+/// ページ 1 つの本文。`values` は 3 つの列（時刻・repo・分）の中身の字、`rest` は足す欄（`"next": "p2",` など。無ければ空）。
 fn page(values: [&str; 3], rest: &str) -> String {
     page_of(FIELDS, values, rest)
 }
@@ -56,7 +56,7 @@ fn page_of(fields: &str, values: [&str; 3], rest: &str) -> String {
     )
 }
 
-/// 2 行の頁（`n` 枚目。時刻は 12 月 `n` 日の 9 時と 10 時）。
+/// 2 行のページ（`n` 枚目。時刻は 12 月 `n` 日の 9 時と 10 時）。
 fn two_rows(n: u32, rest: &str) -> String {
     page(
         [
@@ -68,7 +68,7 @@ fn two_rows(n: u32, rest: &str) -> String {
     )
 }
 
-/// 偽のデータソースが、頁の印 1 つに返す答え。
+/// 偽のデータソースが、ページの印 1 つに返す答え。
 #[derive(Clone)]
 struct Reply {
     status: StatusCode,
@@ -85,7 +85,7 @@ fn ok(body: String) -> Reply {
     }
 }
 
-/// 頁の印（初めの頁は `None`）ごとに決まった答えを返す偽のデータソース。知らない印には 404。
+/// ページの印（初めのページは `None`）ごとに決まった答えを返す偽のデータソース。知らない印には 404。
 async fn pages(list: Vec<(Option<&'static str>, Reply)>) -> Fake {
     let list: Arc<HashMap<Option<String>, Reply>> = Arc::new(
         list.into_iter()
@@ -110,7 +110,7 @@ async fn pages(list: Vec<(Option<&'static str>, Reply)>) -> Fake {
     Fake::start(routes).await
 }
 
-/// 3 枚の頁（2 行ずつ。印は `p2`・`p3`）。
+/// 3 枚のページ（2 行ずつ。印は `p2`・`p3`）。
 async fn three_pages() -> Fake {
     pages(vec![
         (None, ok(two_rows(1, r#""next": "p2","#))),
@@ -129,7 +129,7 @@ fn ask() -> String {
     format!("/api/frame?source={NAME}&from={}&to={}", DAY.0, DAY.1)
 }
 
-/// 偽のデータソースが受けた `next` の並び（初めの頁は `None`）。
+/// 偽のデータソースが受けた `next` の並び（初めのページは `None`）。
 fn asked(fake: &Fake) -> Vec<Option<String>> {
     fake.seen()
         .iter()
@@ -164,11 +164,12 @@ fn assert_cut(
 }
 
 #[tokio::test]
-async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿り_列ごとに継いで_1_つの_frame_で返す() {
+async fn 次のページの印がある答えは_同じ問いに_next_を付けて辿り_列ごとに継いで_1_つの_frame_で返す()
+ {
     let fake = three_pages().await;
     let app = app(&fake, Config::default());
     let path = format!("{}&table=runs", ask());
-    // 表の名を書いた問い。頁はどれも、その表の名を返す。
+    // 表の名を書いた問い。ページはどれも、その表の名を返す。
     let fake_with_table = pages(vec![
         (
             None,
@@ -198,7 +199,7 @@ async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿�
         headers.get(axum::http::header::CACHE_CONTROL).unwrap(),
         "no-store"
     );
-    // 継いだ答えは、1 つの frame として読める。行は頁の順で、終わりの頁まで読んだので `next` も切れた印も無い。
+    // 継いだ答えは、1 つの frame として読める。行はページの順で、終わりのページまで読んだので `next` も切れた印も無い。
     let frame = Frame::parse(&body).unwrap();
     assert_eq!(frame.next, None);
     assert!(!frame.truncated);
@@ -221,7 +222,7 @@ async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿�
             Some(3.0)
         ])
     );
-    // 題・列・答えた時刻は、1 頁目の物。
+    // 題・列・答えた時刻は、1 ページ目の物。
     assert_eq!(frame.source.title.ja.as_deref(), Some("CI の回"));
     assert_eq!(frame.as_of.as_deref(), Some("2026-12-08T00:00:01.000Z"));
     assert_eq!(frame.fields.len(), 3);
@@ -230,7 +231,7 @@ async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿�
         assert!(body.contains(text), "{text}: {body}");
     }
 
-    // 続きは、同じ問い（from・to・table）に、前の頁の `next` を付けて聞く。
+    // 続きは、同じ問い（from・to・table）に、前のページの `next` を付けて聞く。
     assert_eq!(
         asked(&fake_with_table),
         [None, Some("p2".to_owned()), Some("p3".to_owned())]
@@ -242,7 +243,7 @@ async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿�
         assert_eq!(query["table"], "runs");
     }
 
-    // 問いに `next` を書けば、その頁から辿る。
+    // 問いに `next` を書けば、そのページから辿る。
     let (status, _, body) = send(&app, get(&format!("{}&next=p2", ask()))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(repos(&body), ["repo-2a", "repo-2b", "repo-3a", "repo-3b"]);
@@ -250,7 +251,7 @@ async fn 次の頁の印がある答えは_同じ問いに_next_を付けて辿�
 }
 
 #[tokio::test]
-async fn 行の無い頁が混じっても_列を継げる() {
+async fn 行の無いページが混じっても_列を継げる() {
     let fake = pages(vec![
         (None, ok(page(["", "", ""], r#""next": "p2","#))),
         (Some("p2"), ok(two_rows(2, r#""next": "p3","#))),
@@ -269,7 +270,8 @@ async fn 行の無い頁が混じっても_列を継げる() {
 }
 
 #[tokio::test]
-async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わない頁_列の違う頁_聞けない頁は_502() {
+async fn 続きのページも_1_ページ目と同じに確かめ_読めないページ_合わないページ_列の違うページ_聞けないページは_502()
+ {
     let other_fields = FIELDS.replace(r#""unit": "min""#, r#""unit": "s""#);
     let cases: Vec<(&str, Reply, &str)> = vec![
         (
@@ -283,7 +285,7 @@ async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わな
             "errors.source.mismatch",
         ),
         (
-            "列の記述が 1 頁目と違う",
+            "列の記述が 1 ページ目と違う",
             ok(page_of(
                 &other_fields,
                 [r#""2026-12-02T09:00:00.000Z""#, r#""repo-2a""#, "2.5"],
@@ -320,15 +322,16 @@ async fn 続きの頁も_1_頁目と同じに確かめ_読めない頁_合わな
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{name}: {body}");
         let (_, got) = refused(&headers, &body, "BadGateway");
         assert_eq!(got, code, "{name}: {body}");
-        // 読めた 1 頁目の行も返さない（途中までの行を、切れた印の無いまま見せない）。
+        // 読めた 1 ページ目の行も返さない（途中までの行を、切れた印の無いまま見せない）。
         assert!(!body.contains("repo-1a"), "{name}: {body}");
         assert_eq!(asked(&fake).len(), 2, "{name}");
     }
 }
 
 #[tokio::test]
-async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行を_pages_の印と次の頁の印で返す() {
-    // 既定: 行は 10 万、頁は 64。
+async fn 行とページの上限に届いたら_ページの境で止め_そこまでの行を_pages_の印と次のページの印で返す()
+ {
+    // 既定: 行は 10 万、ページは 64。
     assert_eq!(heptascope::SOURCE_MAX_ROWS, 100_000);
     assert_eq!(heptascope::SOURCE_MAX_PAGES, 64);
     assert_eq!(
@@ -340,7 +343,7 @@ async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行
         heptascope::SOURCE_MAX_PAGES
     );
 
-    // 行の上限 3: 2 頁（4 行）を読んだ所で届く。切るのは頁の境だけなので、読んだ頁の行はみな返す。
+    // 行の上限 3: 2 ページ（4 行）を読んだ所で届く。切るのはページの境だけなので、読んだページの行はみな返す。
     let fake = three_pages().await;
     let app_rows = app(
         &fake,
@@ -373,7 +376,7 @@ async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行
     assert!(!frame.truncated, "{body}");
     assert_eq!(repos(&body).len(), 6);
 
-    // 頁の上限 1: 1 頁目で止める。1 頁だけでも、切れた印と次の頁の印を付ける。
+    // ページの上限 1: 1 ページ目で止める。1 ページだけでも、切れた印と次のページの印を付ける。
     let fake = three_pages().await;
     let app_pages = app(
         &fake,
@@ -393,9 +396,9 @@ async fn 行と頁の上限に届いたら_頁の境で止め_そこまでの行
 }
 
 #[tokio::test]
-async fn 継いだ大きさの上限は_次の頁が上限いっぱいでも越えない時だけ読み_越えるなら_size_の印で止める()
+async fn 継いだ大きさの上限は_次のページが上限いっぱいでも越えない時だけ読み_越えるなら_size_の印で止める()
  {
-    // 既定: 継いだ大きさは 48 MiB（1 頁の上限 4 MiB の 12 枚）。
+    // 既定: 継いだ大きさは 48 MiB（1 ページの上限 4 MiB の 12 枚）。
     assert_eq!(heptascope::SOURCE_MAX_JOINED, 48 * 1024 * 1024);
     assert_eq!(
         Config::default().source_max_joined,
@@ -403,7 +406,7 @@ async fn 継いだ大きさの上限は_次の頁が上限いっぱいでも越�
     );
 
     let one = two_rows(1, r#""next": "p2","#).len();
-    // 1 頁の上限は 1,024 byte。2 頁を読んだ後は、もう 1 頁（上限いっぱい）を足すと越えるので、3 頁目を聞かない。
+    // 1 ページの上限は 1,024 byte。2 ページを読んだ後は、もう 1 ページ（上限いっぱい）を足すと越えるので、3 ページ目を聞かない。
     let fake = three_pages().await;
     let app = app(
         &fake,
@@ -424,8 +427,8 @@ async fn 継いだ大きさの上限は_次の頁が上限いっぱいでも越�
 }
 
 #[tokio::test]
-async fn 続きを読む内に全体の期限が来たら_読めた頁までを_time_の印と次の頁の印で返す() {
-    // 2 頁目に 5 秒かかるデータソース。期限は 1 秒。
+async fn 続きを読む内に全体の期限が来たら_読めたページまでを_time_の印と次のページの印で返す() {
+    // 2 ページ目に 5 秒かかるデータソース。期限は 1 秒。
     let fake = pages(vec![
         (None, ok(two_rows(1, r#""next": "p2","#))),
         (
@@ -455,7 +458,7 @@ async fn 続きを読む内に全体の期限が来たら_読めた頁までを_
 }
 
 #[tokio::test]
-async fn データソースが自分で切った頁で止め_その印と訳をそのまま伝える() {
+async fn データソースが自分で切ったページで止め_その印と訳をそのまま伝える() {
     let fake = pages(vec![
         (None, ok(two_rows(1, r#""next": "p2","#))),
         (
@@ -542,9 +545,9 @@ async fn 流し終えない送り先の継いだ答えは_限りの長さで切�
 }
 
 #[tokio::test]
-async fn 続きの頁だけが_heptascope_の知らない型の列を足したら_値をずらして継がず_502() {
-    // 2 頁目だけ、頭に知らない型の列がある（列の記述も値の並びも 4 つ）。heptascope は知らない型の列を捨てて読むので、
-    // 読んだ後の列は 1 頁目と同じに見える。継ぐのは本文の値の並びの位置なので、そのまま継ぐと値が 1 列ずれる。
+async fn 続きのページだけが_heptascope_の知らない型の列を足したら_値をずらして継がず_502() {
+    // 2 ページ目だけ、頭に知らない型の列がある（列の記述も値の並びも 4 つ）。heptascope は知らない型の列を捨てて読むので、
+    // 読んだ後の列は 1 ページ目と同じに見える。継ぐのは本文の値の並びの位置なので、そのまま継ぐと値が 1 列ずれる。
     let more_fields = FIELDS.replacen(
         '[',
         r#"[{"name": "later", "type": "duration-v2", "role": "dimension"},"#,
@@ -573,8 +576,8 @@ async fn 続きの頁だけが_heptascope_の知らない型の列を足した�
 }
 
 #[tokio::test]
-async fn 値の解説だけが頁の間に替わっても継ぎ_1_頁目の解説を使う() {
-    // データソースが、1 頁目の後に解説を読み直した（足した・替えた・無くした）。
+async fn 値の解説だけがページの間に替わっても継ぎ_1_ページ目の解説を使う() {
+    // データソースが、1 ページ目の後に解説を読み直した（足した・替えた・無くした）。
     let noted = |notes: &str| {
         FIELDS.replacen(
             r#""name": "repo","#,
@@ -623,7 +626,7 @@ async fn 値の解説だけが頁の間に替わっても継ぎ_1_頁目の解�
 }
 
 #[tokio::test]
-async fn 問いに表の名が無い時も_続きの頁の表が_1_頁目と違えば_502() {
+async fn 問いに表の名が無い時も_続きのページの表が_1_ページ目と違えば_502() {
     for (name, second) in [("別の表", r#""table": "jobs","#), ("表の名が無い", "")] {
         let fake = pages(vec![
             (None, ok(two_rows(1, r#""table": "runs", "next": "p2","#))),
@@ -639,7 +642,7 @@ async fn 問いに表の名が無い時も_続きの頁の表が_1_頁目と違�
 }
 
 #[tokio::test]
-async fn 頁が_1_つの答えは_values_を_2_度書いた本文でも_今までどおりそのまま返す() {
+async fn ページが_1_つの答えは_values_を_2_度書いた本文でも_今までどおりそのまま返す() {
     // 同じ欄が 2 度あれば後ろの物を読む（`Frame::parse`）。継がない答えは、列を切り出さず、本文に手を入れない。
     let twice = two_rows(1, r#""values": [],"#);
     assert!(Frame::parse(&twice).is_ok());
@@ -650,19 +653,19 @@ async fn 頁が_1_つの答えは_values_を_2_度書いた本文でも_今ま�
 }
 
 #[tokio::test]
-async fn 頁が_1_つの答えは_本文を流し終える前に_次の問いへ順を回す() {
+async fn ページが_1_つの答えは_本文を流し終える前に_次の問いへ順を回す() {
     let fake = pages(vec![(None, ok(two_rows(1, "")))]).await;
     let router = app(&fake, Config::default());
     let first = router.clone().oneshot(get(&ask())).await.unwrap();
     assert_eq!(first.status(), StatusCode::OK);
-    // 1 頁（4 MiB まで）の答えは、今までどおり、本文を持たれていても次の問いが読める。
+    // 1 ページ（4 MiB まで）の答えは、今までどおり、本文を持たれていても次の問いが読める。
     let (status, _, body) = send(&router, get(&ask())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(asked(&fake).len(), 2);
     drop(first);
 }
 
-/// 頁 1 つに `delay` かかる 3 枚の頁（2 行ずつ）。
+/// ページ 1 つに `delay` かかる 3 枚のページ（2 行ずつ）。
 async fn slow_pages(delay: Duration) -> Fake {
     let slow = |body| Reply { delay, ..ok(body) };
     pages(vec![
@@ -690,8 +693,8 @@ async fn five(app: &Router) -> Vec<(StatusCode, String)> {
 }
 
 #[tokio::test]
-async fn 頁を辿る問いを_5_つ同時に聞いても_期限の内に順が回れば_どれも終わりまで読める() {
-    // 1 つの問いに 0.3 秒（0.1 秒の頁が 3 枚）。5 つを順に読んで 1.5 秒。期限は 15 秒（既定）。
+async fn ページを辿る問いを_5_つ同時に聞いても_期限の内に順が回れば_どれも終わりまで読める() {
+    // 1 つの問いに 0.3 秒（0.1 秒のページが 3 枚）。5 つを順に読んで 1.5 秒。期限は 15 秒（既定）。
     let fake = slow_pages(Duration::from_millis(100)).await;
     let app = app(&fake, Config::default());
     for (status, body) in five(&app).await {
@@ -704,9 +707,9 @@ async fn 頁を辿る問いを_5_つ同時に聞いても_期限の内に順が�
 }
 
 #[tokio::test]
-async fn 頁を辿る問いを_5_つ同時に聞いて期限に収まらない時_後ろの問いは_読めた頁までか_503_で返る()
-{
-    // 1 つの問いに 0.6 秒（0.2 秒の頁が 3 枚）。5 つを順に読むと 3 秒で、期限の 1 秒に収まらない。
+async fn ページを辿る問いを_5_つ同時に聞いて期限に収まらない時_後ろの問いは_読めたページまでか_503_で返る()
+ {
+    // 1 つの問いに 0.6 秒（0.2 秒のページが 3 枚）。5 つを順に読むと 3 秒で、期限の 1 秒に収まらない。
     let fake = slow_pages(Duration::from_millis(200)).await;
     let app = app(
         &fake,
@@ -721,7 +724,7 @@ async fn 頁を辿る問いを_5_つ同時に聞いて期限に収まらない�
             StatusCode::OK => {
                 let frame = Frame::parse(&body).unwrap();
                 if frame.truncated {
-                    // 読めた頁の境で切れ、続きの印を持つ。
+                    // 読めたページの境で切れ、続きの印を持つ。
                     assert_eq!(frame.truncated_by.as_deref(), Some("time"), "{body}");
                     assert!(frame.next.is_some(), "{body}");
                     assert!(matches!(repos(&body).len(), 2 | 4), "{body}");
@@ -741,7 +744,7 @@ async fn 頁を辿る問いを_5_つ同時に聞いて期限に収まらない�
             other => panic!("思わぬ答え {other}: {body}"),
         }
     }
-    // 前の問いは終わりまで読め、後ろの問いは切れるか並んだまま期限が来る（途中の頁を落として継ぐことは無い）。
+    // 前の問いは終わりまで読め、後ろの問いは切れるか並んだまま期限が来る（途中のページを落として継ぐことは無い）。
     assert!(whole >= 1, "終わりまで読めた問いが無い");
     assert!(
         cut + waited >= 3,
@@ -750,12 +753,12 @@ async fn 頁を辿る問いを_5_つ同時に聞いて期限に収まらない�
 }
 
 #[tokio::test]
-async fn 頁を辿る問いを_20_ms_ずつずらして_5_つ聞いて期限に収まらない時_後ろの問いは_502_でなく_503()
+async fn ページを辿る問いを_20_ms_ずつずらして_5_つ聞いて期限に収まらない時_後ろの問いは_502_でなく_503()
  {
     // ブラウザから届く問いは、同時でも ms ずつずれる。前の問いは自分の期限まで順を握るので、後ろの問いは自分の期限の
-    // 20 ms ほど前に順を受け取り、1 頁目（0.2 秒）を読む内に期限が来る。並んだ長さの方が長いので、データソースに聞けない
+    // 20 ms ほど前に順を受け取り、1 ページ目（0.2 秒）を読む内に期限が来る。並んだ長さの方が長いので、データソースに聞けない
     // （502）でなく、順が回ってこなかった（503）。
-    // 問いの間（20 ms）が 1 頁の遅さ（200 ms）より短いことに頼る（後ろの問いが読める長さは、ほぼ前の問いとの間）。間を広げない。
+    // 問いの間（20 ms）が 1 ページの遅さ（200 ms）より短いことに頼る（後ろの問いが読める長さは、ほぼ前の問いとの間）。間を広げない。
     let fake = slow_pages(Duration::from_millis(200)).await;
     let app = app(
         &fake,
@@ -775,7 +778,7 @@ async fn 頁を辿る問いを_20_ms_ずつずらして_5_つ聞いて期限に�
         let (status, _, body) = ask.await.unwrap();
         out.push((status, body));
     }
-    // 1 つ目は終わりまで、2 つ目は読めた頁まで（期限の間際に 2 頁目を読み終えるかで、2 行か 4 行）。
+    // 1 つ目は終わりまで、2 つ目は読めたページまで（期限の間際に 2 ページ目を読み終えるかで、2 行か 4 行）。
     assert_eq!(out[0].0, StatusCode::OK, "{}", out[0].1);
     assert!(!Frame::parse(&out[0].1).unwrap().truncated, "{}", out[0].1);
     assert_eq!(out[1].0, StatusCode::OK, "{}", out[1].1);
