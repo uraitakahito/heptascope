@@ -62,7 +62,10 @@ function brightness(colors: [number, number, number][]): number {
 for (const draw of ['lite', 'full']) {
   test(`#draw=${draw} では、点の真下の床に影が落ちる`, async ({ page }) => {
     const problems = collectProblems(page);
-    await openReady(page, `/#view=space&draw=${draw}`);
+    // 軸はどれも数の列にする（カテゴリの軸の散らしは、点の時刻で替わる）。Y・Z は、見本のどの点でも値の同じ列なので、点は箱の
+    // 真ん中の高さで X に並び、いちばん大きい点（リクエスト数 2・出力 1,300）の隣は、離れている（出力 500 と 2,700）。
+    const slots = 'x=outputTokens&y=totalInputTokensPerRequest&z=peakTotalInputTokens&size=apiRequestCount';
+    await openReady(page, `/#view=space&draw=${draw}&${slots}`);
     await settled(page);
     const floor = await probeAt(page, 'data-probe-floor');
     const shadowed = brightness(await colorsAt(page, floor, 2));
@@ -71,7 +74,7 @@ for (const draw of ['lite', 'full']) {
     const now = Date.now();
     const window = `${new Date(now - 25 * DAY).toISOString()}/${new Date(now - 24 * DAY).toISOString()}`;
     const other = await page.context().newPage();
-    await openReady(other, `/#view=space&draw=${draw}&window=${window}`);
+    await openReady(other, `/#view=space&draw=${draw}&${slots}&window=${window}`);
     await expect(body(other)).toHaveAttribute('data-inside', '0');
     await settled(other);
     const lit = brightness(await colorsAt(other, floor, 2));

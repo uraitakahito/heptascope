@@ -1740,8 +1740,12 @@ fn software_で描く環境では_自動なら軽い描き方から始め_選べ
 
 #[test]
 fn 目を回す間のコマが遅ければ_自動で軽い描き方に替わる() {
-    // 1 コマ 40 ミリ秒（25 枚/秒）と、16 ミリ秒（60 枚/秒）の画面を、同じだけ回す。
-    for (step, look) in [(0.040, "lite"), (0.016, "full")] {
+    // 1 コマ 40 ミリ秒（25 枚/秒）と、16 ミリ秒（60 枚/秒）の画面を回す。軽くしても 40 ミリ秒のままなら、きれいな描き方に戻す。
+    for (step, turns, look) in [
+        (0.040, 100, "lite"),
+        (0.040, 200, "full"),
+        (0.016, 200, "full"),
+    ] {
         let mut app = App::starting("#view=space").with_renderer(Box::new(Recorder::default()));
         assert!(app.poll(NOW).is_some());
         app.loaded(&answer(sample()));
@@ -1759,13 +1763,17 @@ fn 目を回す間のコマが遅ければ_自動で軽い描き方に替わる(
             pressed: true,
             modifiers: Modifiers::NONE,
         });
-        for k in 0..150 {
+        for k in 0..turns {
             let off = if k % 2 == 0 { 20.0 } else { 40.0 };
             harness.event(Event::PointerMoved(MIDDLE + vec2(off, 0.0)));
             harness.step();
         }
-        assert_eq!(harness.state().status().look, look, "1 コマ {step} 秒");
-        // 止めても、戻さない。
+        assert_eq!(
+            harness.state().status().look,
+            look,
+            "1 コマ {step} 秒で {turns} 枚"
+        );
+        // 止めても、替わらない。
         harness.run();
         assert_eq!(harness.state().status().look, look);
         assert_eq!(shown(&harness, LOWERED), look == "lite");

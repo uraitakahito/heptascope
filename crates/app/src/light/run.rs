@@ -62,6 +62,8 @@ pub(crate) struct Light {
     sent: Vec<usize>,
     /// 混み方（[`crate::space::Dots::crowds`]）を数えた時の窓。
     window: Option<[f32; 2]>,
+    /// 前の枚の目と、枠の所と、画面の 1 点の画素の数。
+    seen: Option<(Eye, egui::Rect, f32)>,
 }
 
 impl std::fmt::Debug for Light {
@@ -91,6 +93,7 @@ impl Light {
             holding: false,
             sent: Vec::new(),
             window: None,
+            seen: None,
         }
     }
 
@@ -158,11 +161,21 @@ impl Renderer for Light {
             let crowds: Vec<f32> = self.sent.iter().map(|&i| crowds[i]).collect();
             self.stage(|stage| stage.send_crowds(&self.state.queue, &crowds));
         }
+        // 目か枠が替わったら、重ねた枚は、もう今の絵の物でない（描くのはこの後なので、`settled` が前の枚の事を言わないように、
+        // ここで忘れる）。
+        let eye = Eye::new(&scene);
+        let (rect, dense) = (scene.rect, painter.ctx().pixels_per_point());
+        if !self.seen.is_some_and(|(last, r, d)| {
+            bytemuck::bytes_of(&last) == bytemuck::bytes_of(&eye) && (r, d) == (rect, dense)
+        }) {
+            self.seen = Some((eye, rect, dense));
+            self.stage(Stage::restart);
+        }
         self.holding = true;
         painter.add(egui_wgpu::Callback::new_paint_callback(
             scene.rect,
             Frame {
-                eye: Eye::new(&scene),
+                eye,
                 rect: scene.rect,
                 coarse: scene.look == Look::Coarse,
                 ctx: painter.ctx().clone(),
@@ -592,6 +605,11 @@ impl Stage {
     /// 重ねる枚を、描き終えたか。
     fn settled(&self) -> bool {
         self.still.is_some_and(|(_, n)| n >= self.plan.still)
+    }
+
+    /// 重ねるのを、初めからにする。
+    fn restart(&mut self) {
+        self.still = None;
     }
 
     /// 終わりの段（egui の枠に重ねる）の前までの段を、自前の絵に描く。描いたら `true`（次の枚も続けて描く。止まっていれば重ね、
