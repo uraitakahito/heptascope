@@ -17,6 +17,7 @@
 // floor が測る物（床が点より目立たないか。目の向きと期間の組 VIEWS ごと。どれも小さいほどよい。軸の字と矢は除く）:
 //   - 床の明るさの平均と、明るい方から 1% の所の明るさ（L*。黒 0・白 100）。眩しさは平均に出ないので、1% の方を見る。
 //   - 点の明るさの真ん中より明るい、床の画素の割合。
+//   上限（MOST）を越えた組が在れば、印を付けて終了コード 1 で終わる。
 //   正解の絵（点の番号・光を当てない色・床の影の印）は、画面が WebGPU に渡す shader の終わりを、この道具がブラウザの中で差し替えて撮る
 //   （画面のコードには、測りのための物を入れない）。差し替える所の字が変わると、道具が止まって知らせる。
 // speed が測る物: 目を回す（--play なら再生する）間の、コマの間隔・描く命令を出してから GPU が終えるまで・画面の CPU の時間と、
@@ -362,11 +363,14 @@ const KINDS = [
     let t = floor_at(ray(i.pos.xy)); if (t < 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
     return vec4<f32>(0.0, step(0.1, floor_fade(eye.place.xyz + ray(i.pos.xy) * t, i.pos.xy)), 0.0, 1.0);`),
 ];
-/** 床の光と落とし線とにじみを消した絵（床の上の明るい物は、軸の字と矢だけになる）。 */
+/** 点・床の光・落とし線・にじみを消した絵（明るい物は、軸の字と矢だけになる）。 */
 const NO_FLOOR = [
-  NO_LINE, light('if (distance <= 0.0) { return vec4<f32>(0.0); }'),
+  NO_LINE, NO_GLASS, light('return vec4<f32>(0.0);'),
   { has: 'fn fs_show(', from: 'uv, 0.0).rgb * 0.6', to: 'uv, 0.0).rgb * 0.0' },
 ];
+
+/** 床の明るさの上限（docs/src/development.md の「空間の絵を測る」）: 明るい方から 1% の所の明るさと、点より明るい床の割合（%）。 */
+const MOST = { bright: 58, over: 0.15 };
 
 /** 明るさ（L*。黒 0・白 100）。 */
 function lightness(color) {
@@ -396,11 +400,15 @@ async function floor() {
       if (r === 255 && g === 0) ball.push(lightness(seen.at(i)));
       else if (r === 0 && g === 255 && !hidden[i]) ground.push(lightness(seen.at(i)));
     }
+    if (!ground.length || !ball.length) throw new Error(`床か点が写っていない（${view}・${counted}）`);
     const sorted = ground.sort((a, b) => a - b);
     const line = middle(ball);
+    const [bright, over] = [sorted[Math.floor(sorted.length * 0.99)], percent(sorted, (x) => x > line)];
+    const bad = bright > MOST.bright || over > MOST.over;
+    if (bad) process.exitCode = 1;
     console.log(
       `${view}（${counted}）・draw=${draw}: 床の平均 ${(sorted.reduce((a, b) => a + b, 0) / sorted.length).toFixed(1)}・` +
-        `明るい方から 1% ${sorted[Math.floor(sorted.length * 0.99)].toFixed(1)}・点の真ん中（${line.toFixed(1)}）より明るい床 ${percent(sorted, (x) => x > line).toFixed(3)}%`,
+        `明るい方から 1% ${bright.toFixed(1)}・点の真ん中（${line.toFixed(1)}）より明るい床 ${over.toFixed(3)}%${bad ? '（上限を越えた）' : ''}`,
     );
   }
 }

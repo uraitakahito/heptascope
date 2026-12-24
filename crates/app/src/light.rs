@@ -127,7 +127,7 @@ pub(crate) enum Draws {
 pub(crate) enum Onto {
     /// 0 で消してから書く（深さは、いちばん遠くで消してから、近い物を残す）。
     Cleared,
-    /// 前の段が書いた物に、光の量を足す（深さは比べるだけで、書かない）。
+    /// 前の段が書いた物に、光の量を足す（まだ誰も書いていない絵なら、0 に足す）。深さは比べるだけで、書かない。
     Added,
     /// 前の段が書いた物と比べて、色ごとに明るい方を残す（深さは [`Onto::Added`] と同じ）。いくつ重ねても、いちばん明るい 1 つより
     /// 明るくならず、描く順にもよらない。
@@ -138,8 +138,16 @@ pub(crate) enum Onto {
     Kept,
 }
 
+impl Plan {
+    /// 段 `k` より前の段が、絵 `image`（深さも）に書いたか。書いていなければ、段 `k` が消してから描く。
+    pub(crate) fn written(&self, k: usize, image: Image) -> bool {
+        let wrote = |pass: &Pass| pass.writes.contains(&image) || pass.depth == Some(image);
+        self.passes[..k].iter().any(wrote)
+    }
+}
+
 impl Onto {
-    /// 前の段が書いた絵と深さを、消さずに使うか。
+    /// 前の段が書いた絵に重ねるか。
     pub(crate) fn over(self) -> bool {
         matches!(self, Self::Added | Self::Brightest)
     }
@@ -203,7 +211,8 @@ const LINE: Pass = Pass {
     reads: &[],
     writes: &[Image::Lit],
     depth: Some(Image::Depth),
-    // 混んだ所で何十本と重なっても、床が光らないように。
+    // 混んだ所で何十本と重なっても光らないように、線どうしは明るい方だけを残す。床と点の光は、後の光の段がこの上に足す（だから、
+    // 光の段より前に描く。後に描くと、暗い線が床の光に負けて消える）。
     onto: Onto::Brightest,
 };
 
@@ -228,15 +237,16 @@ pub(crate) const LITE: Plan = Plan {
     passes: &[
         TOP,
         SHAPE,
+        LINE,
         Pass {
             name: "光（軽い）",
             shader: include_str!("light/lite.wgsl"),
             fragment: "fs_lite",
             reads: &[Image::Color, Image::Normal, Image::Distance, Image::Top],
             writes: &[Image::Lit],
+            onto: Onto::Added,
             ..FULL_SCREEN
         },
-        LINE,
         GLASS,
         Pass {
             name: "見せる",
@@ -259,6 +269,7 @@ pub(crate) const FULL: Plan = Plan {
     passes: &[
         TOP,
         SHAPE,
+        LINE,
         Pass {
             name: "影・陰",
             shader: concat!(
@@ -296,9 +307,9 @@ pub(crate) const FULL: Plan = Plan {
                 Image::Top,
             ],
             writes: &[Image::Lit],
+            onto: Onto::Added,
             ..FULL_SCREEN
         },
-        LINE,
         GLASS,
         Pass {
             name: "重ねる",
@@ -583,7 +594,8 @@ mod tests {
     /// どの段も、前の段が書いた絵だけを読み、自分の書く絵を読まない。終わりの段だけが egui の枠に描く。
     #[test]
     fn 段は_前の段の書いた絵だけを読む() {
-        for (plan, Plan { passes, still, .. }) in PLANS {
+        for (plan, all) in PLANS {
+            let Plan { passes, still, .. } = all;
             // 重ねる段が在る描き方だけが、止まっている間に続けて描く。
             let averaged = passes.iter().any(|pass| pass.onto == Onto::Averaged);
             assert_eq!(averaged, still > 1, "{plan}");
@@ -600,16 +612,18 @@ mod tests {
                 for image in pass.writes {
                     assert_ne!(image.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
-                // 重ねる段は、前の段が書いた絵と深さに重ねる。消す段は、まだ誰も書いていない絵に書く。
                 for image in pass.writes.iter().chain(&pass.depth) {
-                    assert_eq!(
-                        written.contains(image),
-                        pass.onto.over(),
-                        "{plan} の {}: {image:?}",
-                        pass.name
-                    );
+                    assert_eq!(all.written(k, *image), written.contains(image));
                 }
+                // 重ねない段は、まだ誰も書いていない絵に書く。重ねる段は、前の段が書いた深さに照らす。
+                let fresh = |image| !written.contains(image);
+                assert!(
+                    pass.onto.over() || pass.writes.iter().all(fresh),
+                    "{plan} の {}",
+                    pass.name
+                );
                 if let Some(depth) = pass.depth {
+                    assert_eq!(fresh(&depth), !pass.onto.over(), "{plan} の {}", pass.name);
                     assert_eq!(depth.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
                 assert_eq!(pass.writes.is_empty(), k + 1 == passes.len(), "{plan}");
@@ -618,6 +632,21 @@ mod tests {
         }
         for (k, image) in Image::ALL.into_iter().enumerate() {
             assert_eq!(image as usize, k);
+        }
+    }
+
+    /// 落とし線は、線どうしだけで明るい方を残す（床や点の光と比べると、日なたの床で暗い線が消える）。
+    #[test]
+    fn 落とし線は_床と点の光より先に描く() {
+        for (plan, Plan { passes, .. }) in PLANS {
+            let mut lit = passes.iter().filter(|p| p.writes == [Image::Lit]);
+            let onto = |p: Option<&Pass>| p.map(|p| (p.name, p.onto));
+            assert_eq!(
+                onto(lit.next()),
+                Some((LINE.name, Onto::Brightest)),
+                "{plan}"
+            );
+            assert_eq!(lit.next().map(|p| p.onto), Some(Onto::Added), "{plan}");
         }
     }
 

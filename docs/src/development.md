@@ -226,7 +226,7 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 ```sh
 # 遠隔操作の口を開けた Chrome を起こしておき、その URL を CDP に置く
 CDP=http://127.0.0.1:9222 node ci/measure-space.mjs look  http://127.0.0.1:18814 --draw full --ramp <数の列> --name <カテゴリの列>
-CDP=http://127.0.0.1:9222 node ci/measure-space.mjs floor http://127.0.0.1:18814 --draw full
+CDP=http://127.0.0.1:9222 node ci/measure-space.mjs floor http://127.0.0.1:18814 --draw full --source <使用量のデータソース>
 CDP=http://127.0.0.1:9222 node ci/measure-space.mjs floor http://127.0.0.1:18814 --draw full --source <点のいちばん多いデータソース> --views 初め31,低31
 CDP=http://127.0.0.1:9222 node ci/measure-space.mjs speed http://127.0.0.1:18814 --draw full --days 31
 CDP=http://127.0.0.1:9222 node ci/measure-space.mjs speed http://127.0.0.1:18814 --draw full --days 31 --fps   # 描く速さの板を開いて（有る無しで替わらないか）
