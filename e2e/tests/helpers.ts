@@ -217,6 +217,13 @@ export async function probeColors(page: Page, marker: string, reach: number): Pr
   return pngPixels(await page.screenshot({ clip })).pixels;
 }
 
+/** `data-probe-color`（`data-probe` の点の、凡例の色）。 */
+export async function probeLegend(page: Page): Promise<[number, number, number]> {
+  const color = await body(page).getAttribute('data-probe-color');
+  expect(color, 'data-probe-color が在る').toMatch(/^#[0-9a-f]{6}$/);
+  return [1, 3, 5].map((at) => parseInt(color!.slice(at, at + 2), 16)) as [number, number, number];
+}
+
 /** 2 つの色の、成分ごとの差のいちばん大きい物。 */
 export function colorGap(a: [number, number, number], b: [number, number, number]): number {
   return Math.max(...a.map((v, i) => Math.abs(v - b[i])));

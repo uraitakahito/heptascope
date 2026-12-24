@@ -2,11 +2,11 @@
 //!
 //! - 点を GPU に送るのは、点が替わった枚（[`Scene::fresh`]）だけ。毎枚は、目の行列などの小さな値だけを送る。時の窓が動いても、点は
 //!   送り直さない（点ごとの時刻と窓の両端から、vertex shader が内外を決める。秒は f32 なので、1 年の期間の終わりの近くで 2 秒ほどの
-//!   細かさ）。
-//! - 絵は、描く枠と同じ画素の数で持つ。大きさが替わった時だけ作り直し、空間を見せていない間は手放す（[`Renderer::release`]）。
+//!   細かさ）。落とし線の濃さに使う混み方（点ごとに数 1 つ）だけは、窓が動いた枚に数え直して送る。
+//! - 絵は、描く枠の画素の数に合わせて持つ。大きさが替わった時だけ作り直し、空間を見せていない間は手放す（[`Renderer::release`]）。
 use eframe::egui_wgpu::{self, wgpu};
 
-use super::{BALL, Draws, Eye, Format, Image, LITE, Pass, SHOW_LINEAR, code};
+use super::{BALL, Draws, Eye, Format, Image, LITE, Onto, Pass, Plan, SHOW_LINEAR, code};
 use crate::gpu::DEPTH_BITS;
 use crate::space::{Renderer, Scene};
 
@@ -45,6 +45,10 @@ pub(crate) struct Light {
     able: bool,
     /// 枠と同じ大きさの絵を GPU に持たせているか。
     holding: bool,
+    /// 送った点の、[`crate::space::Dots`] での番号（絞りに合わない点は送らない）。
+    sent: Vec<usize>,
+    /// 混み方（[`crate::space::Dots::crowds`]）を数えた時の窓。
+    window: Option<[f32; 2]>,
 }
 
 impl std::fmt::Debug for Light {
@@ -68,13 +72,15 @@ impl Light {
                 .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
         });
         if able {
-            let stage = Stage::new(&state.device, state.target_format, LITE);
+            let stage = Stage::new(&state.device, state.target_format, &LITE);
             state.renderer.write().callback_resources.insert(stage);
         }
         Self {
             state: state.clone(),
             able,
             holding: false,
+            sent: Vec::new(),
+            window: None,
         }
     }
 
@@ -96,9 +102,11 @@ impl Renderer for Light {
         let dots = scene.dots;
         if scene.fresh {
             // 絞りに合わない点は送らない（絞りが替わると、点を作り直して送り直す）。
-            let points: Vec<Point> = (0..dots.at.len())
-                .filter(|&i| dots.shown[i])
-                .map(|i| {
+            self.sent = (0..dots.at.len()).filter(|&i| dots.shown[i]).collect();
+            let points: Vec<Point> = self
+                .sent
+                .iter()
+                .map(|&i| {
                     let [r, g, b, _] = dots.fill[i].to_srgba_unmultiplied();
                     let form = dots.form.as_ref().map_or(BALL as u8, |form| form[i]);
                     Point {
@@ -112,16 +120,17 @@ impl Renderer for Light {
             let (device, queue) = (&self.state.device, &self.state.queue);
             self.stage(|stage| stage.send(device, queue, &points));
         }
+        if scene.fresh || self.window != scene.window {
+            self.window = scene.window;
+            let crowds = dots.crowds(scene.window);
+            let crowds: Vec<f32> = self.sent.iter().map(|&i| crowds[i]).collect();
+            self.stage(|stage| stage.send_crowds(&self.state.queue, &crowds));
+        }
         self.holding = true;
         painter.add(egui_wgpu::Callback::new_paint_callback(
             scene.rect,
             Frame {
-                eye: Eye::new(
-                    scene.matrix,
-                    scene.distance,
-                    scene.rect.height(),
-                    scene.window,
-                ),
+                eye: Eye::new(&scene),
                 rect: scene.rect,
             },
         ));
@@ -159,7 +168,9 @@ impl egui_wgpu::CallbackTrait for Frame {
             }
             .viewport_in_pixels();
             let size = [frame.width_px, frame.height_px].map(|x| u32::try_from(x).unwrap_or(0));
-            stage.prepare(device, queue, encoder, self.eye, size);
+            let mut eye = self.eye;
+            eye.size = [size[0] as f32, size[1] as f32, screen.pixels_per_point, 0.0];
+            stage.prepare(device, queue, encoder, eye, size);
         }
         Vec::new()
     }
@@ -183,32 +194,39 @@ struct Built {
     layout: wgpu::BindGroupLayout,
 }
 
-/// 描く枠と同じ大きさの絵と、段ごとの読む絵の束。
+/// 段が書く絵と、段ごとの読む絵の束。
 struct Canvas {
+    /// 描く枠の大きさ（画素）。
     size: [u32; 2],
-    /// [`Image`] の番号の順。
-    images: Vec<wgpu::TextureView>,
+    /// [`Image`] の番号の順（この描き方で使わない絵は無い）。
+    images: Vec<Option<wgpu::TextureView>>,
     /// 段の並びの順。
     reads: Vec<wgpu::BindGroup>,
 }
 
 /// GPU に置く物。
 struct Stage {
+    plan: &'static Plan,
     passes: Vec<Built>,
     eye: wgpu::Buffer,
     /// どの段も使う束（[`Eye`]）。
     shared: wgpu::BindGroup,
     points: wgpu::Buffer,
-    /// `points` に入る点の数と、在る点の数。
+    /// 点ごとの混み方（`points` と同じ並び）。
+    crowds: wgpu::Buffer,
+    /// `points` と `crowds` に入る点の数と、在る点の数。
     capacity: usize,
     count: u32,
     canvas: Option<Canvas>,
+    /// 替わった時だけ描く段（[`Onto::Kept`]）を描いた時の、点の大きさ・床・時の窓。点を送り直すか絵を作り直すと無くなる。
+    kept: Option<[f32; 5]>,
 }
 
-fn point_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+/// 点ごとに `T` を 1 つ持つ buffer。
+fn buffer<T>(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: LABEL,
-        size: (capacity * size_of::<Point>()) as u64,
+        size: (capacity * size_of::<T>()) as u64,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     })
@@ -227,14 +245,16 @@ impl Built {
             label,
             source: wgpu::ShaderSource::Wgsl(code(pass).into()),
         });
-        // どの絵も、画素を名指して読む（混ぜて読む sampler は使わない）。
         let entries: Vec<_> = (0u32..)
             .zip(pass.reads)
-            .map(|(binding, _)| wgpu::BindGroupLayoutEntry {
+            .map(|(binding, image)| wgpu::BindGroupLayoutEntry {
                 binding,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    // 32 bit の小数の絵は、画素の間を混ぜて読めない環境が在る（画素を名指して読む）。
+                    sample_type: wgpu::TextureSampleType::Float {
+                        filterable: image.format() != Format::R32F,
+                    },
                     view_dimension: wgpu::TextureViewDimension::D2,
                     multisampled: false,
                 },
@@ -252,11 +272,18 @@ impl Built {
         });
         let attributes =
             wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32, 2 => Unorm8x4, 3 => Float32];
-        let points = [Some(wgpu::VertexBufferLayout {
-            array_stride: size_of::<Point>() as u64,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &attributes,
-        })];
+        let crowd = wgpu::vertex_attr_array![4 => Float32];
+        let per_point = |stride: usize, attributes| {
+            Some(wgpu::VertexBufferLayout {
+                array_stride: stride as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes,
+            })
+        };
+        let points = [
+            per_point(size_of::<Point>(), &attributes),
+            per_point(size_of::<f32>(), &crowd),
+        ];
         let (vertex, buffers) = match pass.draws {
             Draws::Full => ("vs_full", &points[..0]),
             Draws::Points(name) => (name, &points[..]),
@@ -275,7 +302,21 @@ impl Built {
             };
             (fragment, vec![Some(color)])
         } else {
-            let color = |image: &Image| Some(format(image.format()).into());
+            let add = wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            };
+            let color = |image: &Image| {
+                Some(wgpu::ColorTargetState {
+                    format: format(image.format()),
+                    blend: (pass.onto == Onto::Added).then_some(wgpu::BlendState {
+                        color: add,
+                        alpha: add,
+                    }),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })
+            };
             (pass.fragment, pass.writes.iter().map(color).collect())
         };
         // eframe の枠は深さを持つので、重ねる段も同じ形を名乗る（比べず、書かない）。
@@ -283,8 +324,9 @@ impl Built {
             egui_wgpu::depth_format_from_bits(DEPTH_BITS, 0)
                 .map(|format| (format, false, wgpu::CompareFunction::Always))
         } else {
+            let write = pass.onto != Onto::Added;
             pass.depth
-                .map(|image| (format(image.format()), true, wgpu::CompareFunction::Less))
+                .map(|image| (format(image.format()), write, wgpu::CompareFunction::Less))
         };
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label,
@@ -325,12 +367,16 @@ impl Built {
 }
 
 impl Canvas {
-    fn new(device: &wgpu::Device, passes: &[Built], size: [u32; 2]) -> Self {
-        let [width, height] = size;
+    fn new(device: &wgpu::Device, plan: &Plan, passes: &[Built], size: [u32; 2]) -> Self {
         let images: Vec<_> = Image::ALL
             .into_iter()
             .map(|image| {
-                device
+                let used = |pass: &Pass| pass.writes.contains(&image) || pass.depth == Some(image);
+                if !plan.passes.iter().any(used) {
+                    return None;
+                }
+                let [width, height] = image.size(size, plan.top);
+                let view = device
                     .create_texture(&wgpu::TextureDescriptor {
                         label: LABEL,
                         size: wgpu::Extent3d {
@@ -346,7 +392,8 @@ impl Canvas {
                             | wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[],
                     })
-                    .create_view(&Default::default())
+                    .create_view(&Default::default());
+                Some(view)
             })
             .collect();
         let reads = passes
@@ -354,9 +401,13 @@ impl Canvas {
             .map(|built| {
                 let entries: Vec<_> = (0u32..)
                     .zip(built.pass.reads)
-                    .map(|(binding, image)| wgpu::BindGroupEntry {
-                        binding,
-                        resource: wgpu::BindingResource::TextureView(&images[*image as usize]),
+                    .filter_map(|(binding, image)| {
+                        images[*image as usize]
+                            .as_ref()
+                            .map(|view| wgpu::BindGroupEntry {
+                                binding,
+                                resource: wgpu::BindingResource::TextureView(view),
+                            })
                     })
                     .collect();
                 device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -375,19 +426,33 @@ impl Canvas {
 }
 
 impl Stage {
-    fn new(device: &wgpu::Device, target: wgpu::TextureFormat, passes: &[Pass]) -> Self {
+    fn new(device: &wgpu::Device, target: wgpu::TextureFormat, plan: &'static Plan) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: LABEL,
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: LABEL,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
         let eye = device.create_buffer(&wgpu::BufferDescriptor {
             label: LABEL,
@@ -398,22 +463,32 @@ impl Stage {
         let shared = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: LABEL,
             layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: eye.as_entire_binding(),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: eye.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
         });
         Self {
-            passes: passes
+            plan,
+            passes: plan
+                .passes
                 .iter()
                 .map(|pass| Built::new(device, &layout, target, pass))
                 .collect(),
             eye,
             shared,
-            points: point_buffer(device, FIRST_CAPACITY),
+            points: buffer::<Point>(device, FIRST_CAPACITY),
+            crowds: buffer::<f32>(device, FIRST_CAPACITY),
             capacity: FIRST_CAPACITY,
             count: 0,
             canvas: None,
+            kept: None,
         }
     }
 
@@ -421,15 +496,24 @@ impl Stage {
     fn send(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, points: &[Point]) {
         if points.len() > self.capacity {
             self.capacity = points.len().next_power_of_two();
-            self.points = point_buffer(device, self.capacity);
+            self.points = buffer::<Point>(device, self.capacity);
+            self.crowds = buffer::<f32>(device, self.capacity);
         }
         if !points.is_empty() {
             queue.write_buffer(&self.points, 0, bytemuck::cast_slice(points));
         }
         self.count = u32::try_from(points.len()).unwrap_or(u32::MAX);
+        self.kept = None;
     }
 
-    /// 枠と同じ大きさの絵を手放す（次に描く時に作り直す）。
+    /// 混み方を送る（送った点と同じ並び）。
+    fn send_crowds(&mut self, queue: &wgpu::Queue, crowds: &[f32]) {
+        if !crowds.is_empty() {
+            queue.write_buffer(&self.crowds, 0, bytemuck::cast_slice(crowds));
+        }
+    }
+
+    /// 絵を手放す（次に描く時に作り直す）。
     fn release(&mut self) {
         self.canvas = None;
     }
@@ -440,7 +524,7 @@ impl Stage {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        mut eye: Eye,
+        eye: Eye,
         size: [u32; 2],
     ) {
         // 枠がつぶれている間は描かない（大きさ 0 の絵は作れない）。
@@ -448,31 +532,38 @@ impl Stage {
             self.canvas = None;
             return;
         }
-        eye.size = [size[0] as f32, size[1] as f32, 0.0, 0.0];
         queue.write_buffer(&self.eye, 0, bytemuck::bytes_of(&eye));
         self.canvas.take_if(|canvas| canvas.size != size);
         if self.canvas.is_none() {
-            self.canvas = Some(Canvas::new(device, &self.passes, size));
+            self.canvas = Some(Canvas::new(device, self.plan, &self.passes, size));
+            self.kept = None;
         }
+        let kept = Some(eye.kept());
+        let same = self.kept == kept;
+        self.kept = kept;
         let Some(canvas) = &self.canvas else {
             return;
         };
         for (k, built) in self.passes.iter().enumerate() {
-            if built.pass.writes.is_empty() {
+            let onto = built.pass.onto;
+            if built.pass.writes.is_empty() || (onto == Onto::Kept && same) {
                 continue;
             }
-            let view = |image: Image| &canvas.images[image as usize];
+            let view = |image: Image| canvas.images[image as usize].as_ref();
             let colors: Vec<_> = built
                 .pass
                 .writes
                 .iter()
                 .map(|image| {
-                    Some(wgpu::RenderPassColorAttachment {
-                        view: view(*image),
+                    view(*image).map(|view| wgpu::RenderPassColorAttachment {
+                        view,
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            load: match onto {
+                                Onto::Added => wgpu::LoadOp::Load,
+                                _ => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            },
                             store: wgpu::StoreOp::Store,
                         },
                     })
@@ -481,12 +572,22 @@ impl Stage {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(built.pass.name),
                 color_attachments: &colors,
-                depth_stencil_attachment: built.pass.depth.map(|image| {
+                depth_stencil_attachment: built.pass.depth.and_then(view).map(|view| {
                     wgpu::RenderPassDepthStencilAttachment {
-                        view: view(image),
+                        view,
                         depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Discard,
+                            load: match onto {
+                                Onto::Added => wgpu::LoadOp::Load,
+                                _ => wgpu::LoadOp::Clear(1.0),
+                            },
+                            // 後の段が、同じ深さに照らす時だけ残す。
+                            store: match self.passes[k + 1..]
+                                .iter()
+                                .any(|later| later.pass.depth == built.pass.depth)
+                            {
+                                true => wgpu::StoreOp::Store,
+                                false => wgpu::StoreOp::Discard,
+                            },
                         }),
                         stencil_ops: None,
                     }
@@ -507,6 +608,7 @@ impl Stage {
             Draws::Full => pass.draw(0..4, 0..1),
             Draws::Points(_) => {
                 pass.set_vertex_buffer(0, self.points.slice(..));
+                pass.set_vertex_buffer(1, self.crowds.slice(..));
                 pass.draw(0..4, 0..self.count);
             }
         }

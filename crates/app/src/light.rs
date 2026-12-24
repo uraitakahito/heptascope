@@ -1,9 +1,9 @@
 //! 空間の点の、光を計算する描き方。1 枚を、いくつもの段に分けて GPU で描く（段 = 「どの絵を読み、どの shader で、どの絵に書くか」）。
 //!
-//! - ここに在るのは、段の並び（[`LITE`]）・絵の形（[`Image::spec`]）・shader の字（[`code`]）・毎枚送る値（[`Eye`]）だけで、どれも
+//! - ここに在るのは、段の並び（[`Plan`]）・絵の形（[`Image::spec`]）・shader の字（[`code`]）・毎枚送る値（[`Eye`]）だけで、どれも
 //!   ただの値。だから native の試験が、shader の書き誤りと、段と shader の食い違いを見つける（書き誤った shader は、ブラウザでは
 //!   誤りを出さずに空の絵になることがある）。GPU に渡して動かすのは [`run`]（wasm の時だけ）。
-//! - 足す所は 4 つに分けてある: 形（`light/point.wgsl` の `surface`）・材質と灯り（光の段の shader）・段の並び（この file の表）。
+//! - 足す所は 4 つに分けてある: 形（`light/point.wgsl` の `surface`）・材質と灯り（`light/lamp.wgsl`）・段の並び（この file の表）。
 //! - 初めの段（形）は、点 1 つを四角 1 枚で描き、画素ごとに玉か立体の面を計算して、色・向き・深さを別々の絵に書く。だから、後の段は
 //!   見えている画素の分だけを計算し、点が増えても重くなりにくい。
 //! - 点の位置と大きさは、CPU の写し（[`heptascope_core::project`]・[`heptascope_core::Eye::apparent`]）と同じ決まり。指の当たり・選んだ点の
@@ -11,7 +11,7 @@
 //! - 小数の絵（[`Format::Rgba16F`]・[`Format::R32F`]）に描けない環境（WebGL2 で `EXT_color_buffer_float` の無い物）では動かない。
 //!   その時は、空間の画面が知らせを出す（[`crate::Renderer::able`]）。
 //!
-//! 作りかけ（t-cke5）: いまは URL の `#draw=lite` で開いた時だけ使い、光を当てずに点の色のまま描く。時の窓の外の点は、まだ描かない。
+//! 作りかけ（t-cke5）: いまは URL の `#draw=lite` で開いた時だけ使う。
 #[cfg(target_arch = "wasm32")]
 mod run;
 
@@ -22,6 +22,7 @@ use heptascope_core::Matrix;
 use heptascope_core::space::NEAR;
 
 use crate::form::{self, FORMS, RING, RING_INNER};
+use crate::space::Scene;
 
 /// 形を選んでいない時の点（丸い玉）の、形の番号。
 pub(crate) const BALL: usize = FORMS;
@@ -39,9 +40,13 @@ pub(crate) enum Format {
     Depth,
 }
 
-/// 段が書き、後の段が読む絵。どれも、描く枠と同じ大きさ。
+/// 段が書き、後の段が読む絵。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Image {
+    /// 真上から見た、点の床からの高さ（点が無ければ 0）。
+    Top,
+    /// 真上から見た絵の重なり。
+    TopDepth,
     /// 見えている点の色（gamma の値）。点の在る画素で a が 1。
     Color,
     /// 見えている面の向きと、丸い玉か。
@@ -50,19 +55,37 @@ pub(crate) enum Image {
     Distance,
     /// 形の段の重なり。
     Depth,
+    /// 光の量（linear。1 を越えうる）。点の在る画素で a が 1。
+    Lit,
 }
 
 impl Image {
     /// みな（[`Image`] の番号の順）。
-    pub(crate) const ALL: [Self; 4] = [Self::Color, Self::Normal, Self::Distance, Self::Depth];
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Top,
+        Self::TopDepth,
+        Self::Color,
+        Self::Normal,
+        Self::Distance,
+        Self::Depth,
+        Self::Lit,
+    ];
 
     /// 画素の形。
     pub(crate) fn format(self) -> Format {
         match self {
             Self::Color => Format::Rgba8,
-            Self::Normal => Format::Rgba16F,
-            Self::Distance => Format::R32F,
-            Self::Depth => Format::Depth,
+            Self::Normal | Self::Lit => Format::Rgba16F,
+            Self::Top | Self::Distance => Format::R32F,
+            Self::TopDepth | Self::Depth => Format::Depth,
+        }
+    }
+
+    /// 大きさ（画素）。`frame` は描く枠、`top` は真上から見た絵の 1 辺（[`Plan::top`]）。
+    pub(crate) fn size(self, frame: [u32; 2], top: u32) -> [u32; 2] {
+        match self {
+            Self::Top | Self::TopDepth => [top; 2],
+            _ => frame,
         }
     }
 }
@@ -76,7 +99,18 @@ pub(crate) enum Draws {
     Points(&'static str),
 }
 
-/// 段 1 つ。書く絵は、段の初めに 0 で消す。
+/// 段が、書く絵をどう扱うか。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Onto {
+    /// 0 で消してから書く（深さは、いちばん遠くで消してから、近い物を残す）。
+    Cleared,
+    /// 前の段が書いた物に、光の量を足す（深さは比べるだけで、書かない）。
+    Added,
+    /// [`Onto::Cleared`] と同じ書き方で、点・時の窓・床の側・点の大きさが替わった枚だけ描く（目を動かしても替わらない絵）。
+    Kept,
+}
+
+/// 段 1 つ。
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Pass {
     pub(crate) name: &'static str,
@@ -91,7 +125,27 @@ pub(crate) struct Pass {
     pub(crate) writes: &'static [Image],
     /// 重なりを決める深さの絵。
     pub(crate) depth: Option<Image>,
+    pub(crate) onto: Onto,
 }
+
+/// 描き方 1 つ。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Plan {
+    pub(crate) passes: &'static [Pass],
+    /// 真上から見た絵の 1 辺（画素）。
+    pub(crate) top: u32,
+}
+
+const TOP: Pass = Pass {
+    name: "真上からの高さ",
+    shader: include_str!("light/top.wgsl"),
+    draws: Draws::Points("vs_top"),
+    fragment: "fs_top",
+    reads: &[],
+    writes: &[Image::Top],
+    depth: Some(Image::TopDepth),
+    onto: Onto::Kept,
+};
 
 const SHAPE: Pass = Pass {
     name: "形",
@@ -101,33 +155,73 @@ const SHAPE: Pass = Pass {
     reads: &[],
     writes: &[Image::Color, Image::Normal, Image::Distance],
     depth: Some(Image::Depth),
+    onto: Onto::Cleared,
+};
+
+const LINE: Pass = Pass {
+    name: "落とし線",
+    shader: include_str!("light/line.wgsl"),
+    draws: Draws::Points("vs_line"),
+    fragment: "fs_line",
+    reads: &[],
+    writes: &[Image::Lit],
+    depth: Some(Image::Depth),
+    onto: Onto::Added,
+};
+
+const GLASS: Pass = Pass {
+    name: "ガラス",
+    shader: include_str!("light/glass.wgsl"),
+    draws: Draws::Points("vs_glass"),
+    fragment: "fs_glass",
+    reads: &[],
+    writes: &[Image::Lit],
+    depth: Some(Image::Depth),
+    onto: Onto::Added,
 };
 
 /// 描く先が sRGB の形の時の、見せる段の入口（ほかの時は [`Pass::fragment`]）。
 pub(crate) const SHOW_LINEAR: &str = "fs_show_linear";
 
-/// 軽い描き方の、段の並び。
-pub(crate) const LITE: &[Pass] = &[
-    SHAPE,
-    Pass {
-        name: "見せる",
-        shader: include_str!("light/show.wgsl"),
-        draws: Draws::Full,
-        fragment: "fs_show",
-        reads: &[Image::Color],
-        writes: &[],
-        depth: None,
-    },
-];
+/// 軽い描き方: 影は 1 か所だけを引き、陰・映り込みは計算しない。
+pub(crate) const LITE: Plan = Plan {
+    top: 1024,
+    passes: &[
+        TOP,
+        SHAPE,
+        Pass {
+            name: "光（軽い）",
+            shader: include_str!("light/lite.wgsl"),
+            draws: Draws::Full,
+            fragment: "fs_lite",
+            reads: &[Image::Color, Image::Normal, Image::Distance, Image::Top],
+            writes: &[Image::Lit],
+            depth: None,
+            onto: Onto::Cleared,
+        },
+        LINE,
+        GLASS,
+        Pass {
+            name: "見せる",
+            shader: include_str!("light/show.wgsl"),
+            draws: Draws::Full,
+            fragment: "fs_show",
+            reads: &[Image::Lit],
+            writes: &[],
+            depth: None,
+            onto: Onto::Added,
+        },
+    ],
+};
 
-/// 段 `pass` の shader の字: どの段も使う物に、点を描く段なら形の計算を足し、その段の物を続ける。
+/// 段 `pass` の shader の字: どの段も使う物に、点を描く段なら形の計算を足し、灯りと材質と、その段の物を続ける。
 pub(crate) fn code(pass: &Pass) -> String {
     let mut code = include_str!("light/eye.wgsl").to_owned();
     if matches!(pass.draws, Draws::Points(_)) {
         code += &forms();
         code += include_str!("light/point.wgsl");
     }
-    code + pass.shader
+    code + include_str!("light/lamp.wgsl") + pass.shader
 }
 
 /// 形（[`crate::form`]）を、WGSL の定数にする: 立体の面の平面 `PLANES` を形の番号の順に並べ、形 `k` の面は `FIRST[k]` から
@@ -176,39 +270,47 @@ pub(crate) struct Eye {
     back: [f32; 4],
     /// 目の位置と、写す深さの手前の限り（芯の [`NEAR`]）。
     place: [f32; 4],
-    /// 描く枠の幅と高さ（画素）・使わない・使わない。
+    /// 箱の半分の幅（3 つの軸）と、床が箱の下の面なら 1、上の面なら -1。
+    room: [f32; 4],
+    /// 描く枠の幅と高さ（画素）・画面の 1 点の画素の数・使わない。
     pub(crate) size: [f32; 4],
     /// 時の窓の始めと終わり（期間の初めからの秒）・窓が在れば 1（無ければ 0）・使わない。
     window: [f32; 4],
 }
 
 impl Eye {
-    /// 芯の目の行列と距離・描く枠の高さ（画面の点の単位）・時の窓から作る。枠の画素の数（`size`）は、描く時に入れる。
-    pub(crate) fn new(
-        matrix: Matrix,
-        distance: f32,
-        height: f32,
-        window: Option<[f32; 2]>,
-    ) -> Self {
+    /// 1 枚の空間から作る。枠の画素の数（`size`）は、描く時に入れる。
+    pub(crate) fn new(scene: &Scene<'_>) -> Self {
+        let (matrix, distance) = (scene.matrix, scene.distance);
         // 芯の行列の行は、初めの 3 つの値で見ると、右・上（どちらも写しの倍が掛かる）・深さ・目の向き。
         let length = |v: [f32; 4]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
         let unit = |v: [f32; 4], w: f32| {
             let n = length(v);
             [v[0] / n, v[1] / n, v[2] / n, w]
         };
-        let point = distance * 2.0 / (length(matrix[1]) * height.max(1.0));
+        let point = distance * 2.0 / (length(matrix[1]) * scene.rect.height().max(1.0));
         let back = unit(matrix[3].map(|x| -x), 0.0);
         // 目は、いつも箱の真ん中を見る。
         let [x, y, z, _] = back.map(|x| x * distance);
+        let [a, b, c] = scene.dots.edges();
         Self {
             matrix,
             right: unit(matrix[0], point),
             up: unit(matrix[1], 0.0),
             back,
             place: [x, y, z, NEAR],
+            room: [a, b, c, if scene.floor > 0.0 { -1.0 } else { 1.0 }],
             size: [0.0; 4],
-            window: window.map_or([0.0; 4], |[from, to]| [from, to, 1.0, 0.0]),
+            window: scene
+                .window
+                .map_or([0.0; 4], |[from, to]| [from, to, 1.0, 0.0]),
         }
+    }
+    /// [`Onto::Kept`] の段の絵を決める値（点のほか）: 点の大きさ・床・時の窓。
+    #[cfg(target_arch = "wasm32")]
+    fn kept(&self) -> [f32; 5] {
+        let [from, to, on, _] = self.window;
+        [self.right[3], self.room[2] * self.room[3], from, to, on]
     }
 }
 
@@ -222,7 +324,7 @@ mod tests {
     use super::*;
 
     /// 段の並びを、名を付けて、みな。
-    const PLANS: [(&str, &[Pass]); 1] = [("軽い", LITE)];
+    const PLANS: [(&str, Plan); 1] = [("軽い", LITE)];
 
     /// wgpu が使う naga で、WGSL を読んで確かめる。
     fn read(pass: &Pass) -> (naga::Module, naga::valid::ModuleInfo) {
@@ -254,7 +356,7 @@ mod tests {
     fn shader_は_webgpu_として正しく_webgl2_にも変えられる() {
         for (plan, pass) in PLANS
             .iter()
-            .flat_map(|(n, p)| p.iter().map(move |p| (n, p)))
+            .flat_map(|(n, plan)| plan.passes.iter().map(move |p| (n, p)))
         {
             let (module, info) = read(pass);
             for (stage, name) in entries(pass) {
@@ -289,7 +391,7 @@ mod tests {
     /// 段が読む絵・書く絵の数と、shader の受ける絵・出す値の数が同じ（違えば、GPU の側で pipeline を作れない）。
     #[test]
     fn 段の表と_shader_の読み書きがそろっている() {
-        for pass in PLANS.iter().flat_map(|(_, passes)| *passes) {
+        for pass in PLANS.iter().flat_map(|(_, plan)| plan.passes) {
             let (module, info) = read(pass);
             for (k, entry) in module.entry_points.iter().enumerate() {
                 let at = info.get_entry_point(k);
@@ -323,7 +425,7 @@ mod tests {
     /// どの段も、前の段が書いた絵だけを読み、自分の書く絵を読まない。終わりの段だけが egui の枠に描く。
     #[test]
     fn 段は_前の段の書いた絵だけを読む() {
-        for (plan, passes) in PLANS {
+        for (plan, Plan { passes, .. }) in PLANS {
             let mut written: Vec<Image> = Vec::new();
             for (k, pass) in passes.iter().enumerate() {
                 for image in pass.reads {
@@ -337,11 +439,21 @@ mod tests {
                 for image in pass.writes {
                     assert_ne!(image.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
+                // 足す段は、前の段が書いた絵と深さに足す。消す段は、まだ誰も書いていない絵に書く。
+                for image in pass.writes.iter().chain(&pass.depth) {
+                    let added = pass.onto == Onto::Added;
+                    assert_eq!(
+                        written.contains(image),
+                        added,
+                        "{plan} の {}: {image:?}",
+                        pass.name
+                    );
+                }
                 if let Some(depth) = pass.depth {
                     assert_eq!(depth.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
                 assert_eq!(pass.writes.is_empty(), k + 1 == passes.len(), "{plan}");
-                written.extend(pass.writes);
+                written.extend(pass.writes.iter().chain(&pass.depth));
             }
         }
         for (k, image) in Image::ALL.into_iter().enumerate() {
@@ -349,9 +461,34 @@ mod tests {
         }
     }
 
+    /// GPU に持つ絵の量（MB）。4K の画面いっぱいに空間を出した時で見る。段や絵を足す時に、増えた量に気づくための物。
+    #[test]
+    fn 絵の量は_4k_の画面でも_決めた量に収まる() {
+        for ((name, plan), most) in PLANS.into_iter().zip([245]) {
+            let bytes: usize = Image::ALL
+                .into_iter()
+                .filter(|image| {
+                    let used =
+                        |p: &Pass| p.writes.contains(image) || p.depth.as_ref() == Some(image);
+                    plan.passes.iter().any(used)
+                })
+                .map(|image| {
+                    let [w, h] = image.size([3840, 2160], plan.top).map(|x| x as usize);
+                    let pixel = match image.format() {
+                        Format::Rgba16F => 8,
+                        Format::Rgba8 | Format::R32F | Format::Depth => 4,
+                    };
+                    w * h * pixel
+                })
+                .sum();
+            let mb = bytes / 1_000_000;
+            assert!(mb <= most, "{name}: {mb} MB");
+        }
+    }
+
     #[test]
     fn 毎枚送る値の大きさは_shader_と同じ() {
-        let (module, _) = read(&LITE[0]);
+        let (module, _) = read(&LITE.passes[0]);
         let mut layouter = Layouter::default();
         layouter.update(module.to_ctx()).unwrap();
         let (eye, _) = module
@@ -366,9 +503,24 @@ mod tests {
     #[test]
     fn 目の右と上は_画面の右と上で_長さは画面の_1_点() {
         let core = heptascope_core::Eye::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 500.0));
         let area = heptascope_core::Rect::new([0.0, 0.0], [800.0, 500.0]);
         let matrix = core.matrix(area.aspect());
-        let eye = Eye::new(matrix, core.distance(), 500.0, None);
+        let dots = crate::space::Dots::default();
+        let eye = |floor: f32| {
+            Eye::new(&Scene {
+                rect,
+                matrix,
+                distance: core.distance(),
+                dots: &dots,
+                fresh: true,
+                window: None,
+                floor,
+                haze: [0.0, 1.0],
+            })
+        };
+        assert_eq!([eye(-0.7).room[3], eye(0.7).room[3]], [1.0, -1.0]);
+        let eye = eye(-0.7);
         let seen = |p: [f32; 3]| {
             let s = heptascope_core::project(&matrix, p, area).unwrap();
             [s.x, s.y, s.depth]
