@@ -1111,6 +1111,7 @@ dependencies = [
  "fluent-syntax",
  "heptascope-core",
  "log",
+ "naga",
  "serde_json",
  "time",
  "unic-langid",

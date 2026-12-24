@@ -523,6 +523,27 @@ pub struct Start {
     pub pick: Option<Key>,
     /// 空間の目（`eye=<横の回り>,<縦の傾き>,<遠さ>`）。小数 2 桁に丸め、100 倍した整数で持つ。無ければ初めの目。
     pub eye: Option<[i32; 3]>,
+    /// 空間の点の描き方（`draw=lite`）。無ければ、今までの描き方。
+    pub style: Option<Style>,
+}
+
+/// 空間の点の描き方のうち、光を計算する物（`crate::light`）。作りかけ（t-cke5）で、URL で名指した時だけ使う。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// 軽い描き方。
+    Lite,
+}
+
+impl Style {
+    /// みな。
+    pub const ALL: [Self; 1] = [Self::Lite];
+
+    /// URL の `draw=` の値。
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Lite => "lite",
+        }
+    }
 }
 
 impl Start {
@@ -651,6 +672,10 @@ impl Start {
                     if let Some(eye) = read_eye(value) {
                         start.eye = Some(eye);
                     }
+                }
+                "draw" => {
+                    let style = Style::ALL.into_iter().find(|style| style.id() == value);
+                    start.style = style.or(start.style);
                 }
                 _ => {}
             }
@@ -823,6 +848,9 @@ impl Start {
         if let Some(eye) = self.eye {
             let [yaw, pitch, distance] = eye.map(|v| format!("{:.2}", f64::from(v) / 100.0));
             pairs.push(format!("eye={yaw},{pitch},{distance}"));
+        }
+        if let Some(style) = self.style {
+            pairs.push(format!("draw={}", style.id()));
         }
         if let Some(lang) = lang {
             pairs.push(format!("lang={lang}"));
@@ -1504,6 +1532,8 @@ pub struct Status {
     pub links: String,
     /// 空間の点を描いた道（`painter`）。散布図の時は空。
     pub renderer: &'static str,
+    /// 空間の点の描き方（`data-draw`。[`Style::id`]。今までの描き方なら `old`、点を描けない環境なら `none`）。散布図の時は空。
+    pub style: &'static str,
     /// 空間で描いた点の数（目の前に写った点。時の窓の外の灰の点も数える）。散布図の時は 0。
     pub drawn: usize,
     /// 空間で、時の窓の内に描いた点のうち、いちばん手前の点の中心（画面の点の単位の `x,y`。e2e が、その画素に点が
@@ -3015,7 +3045,8 @@ mod tests {
             "#pick=5/a%2Fb/%E7%84%A1%E3%81%97",
             "#pick=-3/n1024/t1700000000000",
             "#eye=-1.10,0.60,5.20",
-            "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&lang=en",
+            "#draw=lite",
+            "#days=7&view=space&x=model&sheet=open&sort=-cost&pick=7/a&eye=0.00,1.45,16.00&draw=lite&lang=en",
         ] {
             let start = parse(hash, usage());
             let lang = hash.ends_with("lang=en").then_some("en");
@@ -3037,6 +3068,8 @@ mod tests {
             "#eye=a,b,c",
             "#eye=1,2,3,4",
             "#eye=NaN,0,1",
+            "#draw=old",
+            "#draw=",
         ] {
             assert_eq!(parse(hash, usage()), first_start(), "{hash}");
         }

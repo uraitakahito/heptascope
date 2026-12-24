@@ -237,6 +237,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             terms: String::new(),
             links: String::new(),
             renderer: "",
+            style: "",
             drawn: 0,
             probe: String::new(),
             probe_outside: String::new(),
@@ -415,6 +416,7 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             terms: String::new(),
             links: String::new(),
             renderer: "",
+            style: "",
             drawn: 0,
             probe: String::new(),
             probe_outside: String::new(),
@@ -1093,6 +1095,7 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             terms: String::new(),
             links: String::new(),
             renderer: "painter",
+            style: "old",
             drawn: 4,
             probe: opened.state().status().probe.clone(),
             probe_outside: String::new(),
@@ -1638,6 +1641,45 @@ fn 描き手を渡すと_空間の点はそれが描き_印は_gpu() {
     assert_eq!(harness.state().status().renderer, "gpu");
     // 描き手を渡さない画面は Painter で描く（印は painter）。
     assert_eq!(space(answer(sample())).state().status().renderer, "painter");
+}
+
+/// 今の環境で描けない描き手。
+#[derive(Debug)]
+struct Unable;
+
+impl Renderer for Unable {
+    fn able(&self) -> bool {
+        false
+    }
+
+    fn draw(&mut self, _painter: &egui::Painter, _scene: Scene<'_>) {
+        panic!("描けない描き手は呼ばない");
+    }
+
+    fn release(&mut self) {}
+}
+
+#[test]
+fn 点を描けない環境では_空間にその旨だけを出し_散布図は使える() {
+    const UNABLE: &str = "このブラウザでは 3D を描けません（WebGL2 の EXT_color_buffer_float が要ります）。散布図と表は使えます。";
+    let mut app = App::starting("#view=space&draw=lite").with_renderer(Box::new(Unable));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert!(shown(&harness, UNABLE));
+    for label in SPACE_AXES {
+        assert!(!shown(&harness, label), "{label}");
+    }
+    let status = harness.state().status();
+    assert_eq!((status.style, status.drawn), ("none", 0));
+    assert_eq!((status.probe, status.origin), Default::default());
+    // 押しても、点は選ばれない。
+    click_at(&mut harness, MIDDLE);
+    assert_eq!(harness.state().status().selected, "");
+    press(&mut harness, "散布図");
+    assert!(!shown(&harness, UNABLE));
+    assert_eq!(harness.state().status().points, 4);
+    assert_eq!(harness.state().status().style, "");
 }
 
 #[test]
