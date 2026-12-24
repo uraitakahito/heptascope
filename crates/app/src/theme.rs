@@ -33,22 +33,8 @@ pub const DIVIDER_WIDTH: f32 = 1.5;
 /// 時の窓の外の点の色（散布図と空間）。どのカテゴリの色（芯の `PALETTE`）・連なる色（芯の `ramp`）とも、地とも
 /// 見分けられる灰（成分の差のいちばん大きい物が 40 より大きい。地の上に [`OUTSIDE_FADE`] で描いた後も）。
 pub const OUTSIDE: Color32 = Color32::from_rgb(110, 116, 128);
-/// 時の窓の外の点の濃さ（[`OUTSIDE`] と、空間の点の縁に掛ける）。
+/// 時の窓の外の点の濃さ（[`OUTSIDE`] に掛ける）。
 pub const OUTSIDE_FADE: f32 = 0.5;
-
-/// 空間の点の足跡（点の真下の床に置く、影の代わりの丸）の色。色相の薄い明るい灰で、点の色（値を表す）と混ざらず、
-/// 暗い地の床でも見える。
-pub const FOOT: Color32 = Color32::from_rgb(158, 168, 189);
-/// 足跡の濃さ（いちばん濃い真ん中）。
-pub const FOOT_FADE: f32 = 0.44;
-/// 空間の点から床へ下ろす線（落とし線）の濃さ（点の色に掛ける）。
-pub const DROP_FADE: f32 = 0.42;
-
-/// 空間の霞: いちばん奥の点の塗りを、地の色へ寄せる割合。塗りの色は値を表すので、控えめに留める: いちばん奥でも、時の窓の外の灰と地から
-/// 見分けられ、カテゴリの色の凡例でいちばん近い色が、自分の色のままの限り（下の試験。0.2 では、奥の水色が凡例の緑に寄る）。
-pub const HAZE: f32 = 0.15;
-/// 空間の霞: 値を表さない物（点の縁・足跡・落とし線）の、いちばん奥で地の色へ寄せる割合。
-pub const HAZE_PLAIN: f32 = 0.6;
 
 /// 芯の色（赤・緑・青）を、egui の色にする。
 pub fn color(rgb: heptascope_core::Rgb) -> Color32 {
@@ -107,7 +93,7 @@ mod tests {
             "地に描いた灰と地: {}",
             gap(drawn, bg)
         );
-        // 点の色: カテゴリの 7 色と、連なる色（両端を含め 21 か所）。点の塗りの濃さは、空間の点の物（88%）。
+        // 点の色: カテゴリの 7 色と、連なる色（両端を含め 21 か所）。点の塗りの濃さは 88%。
         let colors = PALETTE
             .into_iter()
             .chain((0..=20).map(|k| ramp(k as f32 / 20.0)))
@@ -118,35 +104,13 @@ mod tests {
                 "灰と {color:?}: {}",
                 gap(gray, color)
             );
-            // いちばん手前（霞なし）と、いちばん奥（地の色へ [`HAZE`] だけ寄せる = 塗りの濃さを、その分だけ下げるのと同じ）。
-            for haze in [0.0, HAZE] {
-                let seen = over_bg(color, crate::FILL * (1.0 - haze));
-                assert!(
-                    gap(drawn, seen) > 40.0,
-                    "地に描いた灰と、霞 {haze} で地に描いた {color:?}: {}",
-                    gap(drawn, seen)
-                );
-                assert!(gap(seen, bg) > 40.0, "霞 {haze} の {color:?} と地");
-            }
-        }
-    }
-
-    #[test]
-    fn 霞んだカテゴリの色に_凡例でいちばん近い色は_自分の色() {
-        let seen =
-            |k: usize, haze: f32| over_bg(PALETTE[k].map(f32::from), crate::FILL * (1.0 - haze));
-        for k in 0..PALETTE.len() {
-            for step in 0..=10 {
-                let haze = HAZE * step as f32 / 10.0;
-                let own = gap(seen(k, haze), seen(k, 0.0));
-                for other in (0..PALETTE.len()).filter(|&other| other != k) {
-                    let off = gap(seen(k, haze), seen(other, 0.0));
-                    assert!(
-                        own < off,
-                        "霞 {haze} の {k} 番: 自分と {own}・{other} 番と {off}"
-                    );
-                }
-            }
+            let seen = over_bg(color, crate::FILL);
+            assert!(
+                gap(drawn, seen) > 40.0,
+                "地に描いた灰と、地に描いた {color:?}: {}",
+                gap(drawn, seen)
+            );
+            assert!(gap(seen, bg) > 40.0, "{color:?} と地");
         }
     }
 }
