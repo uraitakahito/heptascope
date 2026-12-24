@@ -701,7 +701,6 @@ mod tests {
                 fresh: true,
                 window: None,
                 floor,
-                haze: [0.0, 1.0],
                 look: Default::default(),
             })
         };

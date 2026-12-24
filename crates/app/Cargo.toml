@@ -36,7 +36,7 @@ unic-langid = "0.9"
 # ブラウザに出す時だけ要る物。native の依存に、窓の crate（winit。Linux では x11 か wayland の feature が要る）と
 # TLS の crate（ehttp が native で引く）を引き込まない。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-# 空間の点を GPU に送る時の、型から byte の並びへの変換（src/gpu.rs の instance と uniform）。
+# 空間の点を GPU に送る時の、型から byte の並びへの変換（src/light/run.rs の Point と src/light.rs の Eye）。
 bytemuck = { version = "1", features = ["derive"] }
 # egui を canvas に描く枠。描くのは wgpu（WebGPU。無ければ WebGL）。accesskit は入れない（画面は canvas 1 枚）。
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts"] }

@@ -8,9 +8,8 @@
 //! - `space`: 空間の画面（3D。軸の箱を egui の Painter で描き、目を回す・寄る・点を選ぶ）。点を描くのは、渡された描き手
 //!   （[`Renderer`]）。渡されていなければ、点も Painter で描く。
 //! - `form`: 点の形（段ごとの立体 4 つと、値の無い点の輪）の頂点・面・凡例の絵。
-//! - `gpu`（wasm の時だけ）: 空間の点を GPU で描く描き手（eframe の wgpu の callback）。
-//! - `solid`（wasm の時だけ）: `gpu` の、形を選んだ時の描き（立体を、深さを持つ自前の絵に描いて重ねる）。
-//! - `light`: 空間の点の、光を計算する描き方（作りかけ。段の並びと WGSL の shader。GPU で動かすのは wasm の時だけ）。
+//! - `light`: 空間の点を、光を計算して描く描き手（段の並びと WGSL の shader。GPU で動かすのは wasm の時だけ）。
+//! - `pace`: 描く速さを見て、軽い描き方に替える決め。
 //! - `strip`: 中央の下のタイムライン（期間を分けた棒の主の量・時の窓を引いて作る・動かす・端を動かす・再生）。
 //! - `table`: 表の枚（点の一覧・並べ替え・行を押して選ぶ・絞りの字の欄。egui_table）。
 //! - [`theme`]: 色と、egui の見た目の決まり。
@@ -19,18 +18,11 @@
 //!   今の状態を `document.body` の `data-` の欄に書く。
 pub mod app;
 mod form;
-// 前の描き方（`gpu`・`solid`）は、もう使わない（t-cke5 の 5 本目の PR で消す）。
-#[cfg(target_arch = "wasm32")]
-#[allow(dead_code)]
-mod gpu;
 pub mod i18n;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod light;
 mod pace;
 mod panes;
-#[cfg(target_arch = "wasm32")]
-#[allow(dead_code)]
-mod solid;
 mod space;
 pub mod state;
 mod strip;

@@ -8,7 +8,7 @@
 //!
 //! 最後に触った図（[`App::screen`]。`data-view`）: 図の枚の中を押す（引く・押して選ぶも）か、その tab を開くと、その図に
 //! なる。上の帯の「散布図」「空間」も、その図にして、その tab を開く。左の盤が替えるのは、この図の割り当て。
-//! 時の窓の外の点は、どちらの図でも灰で薄く描き、指で選ばない。
+//! 時の窓の外の点は、散布図では灰で薄く、空間では色の無いガラスで描き、指で選ばない。
 //!
 //! HTTP を持たない。読めた frame（[`App::loaded`]）と読めなかった訳（[`App::failed`]）と今の時刻（[`App::poll`]）は、
 //! 外（wasm の入口か、試験）から渡す。
@@ -3426,7 +3426,7 @@ fn scatter(
     // 指にいちばん近い点と、押した所にいちばん近い点（番号・距離・画面の上の位置）。
     let mut nearest: Option<(usize, f32, Pos2)> = None;
     let mut hit: Option<(usize, f32, Pos2)> = None;
-    // 選んだ点の、画面の上の位置と半径（窓の外の灰の点でも描く。絞りで隠した点には描かない）。
+    // 選んだ点の、画面の上の位置と半径（窓の外の点でも描く。絞りで隠した点には描かない）。
     let mut ring: Option<(Pos2, f32)> = None;
     let chosen_i = chosen.as_ref().map(|(_, i)| *i);
     let mut shapes = Vec::with_capacity(dots.order.len());

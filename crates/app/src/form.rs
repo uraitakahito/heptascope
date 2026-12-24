@@ -1,4 +1,4 @@
-//! 点の形: 段（芯の [`heptascope_core::shape`]）ごとの立体 4 つと、値の無い点の輪。頂点と面・大きさ・GPU に送る網目・凡例の絵。
+//! 点の形: 段（芯の [`heptascope_core::shape`]）ごとの立体 4 つと、値の無い点の輪。頂点と面・大きさ・GPU に送る面の平面・凡例の絵。
 //!
 //! どの形も、点の半径を 1 とした大きさで持つ。座標は、目から見て右・上・手前（形はいつも同じ向きを目に見せるので、どこへ回しても
 //! 同じ絵になる）。立体の大きさは、点の丸（半径 1）と同じくらいの面積に見えるようにそろえてあり、角は丸の外へ出る（[`reach`]）。
@@ -15,11 +15,11 @@ pub(crate) const FORMS: usize = LEVELS + 1;
 /// 輪の内の半径（外の半径は 1）。
 pub(crate) const RING_INNER: f32 = 0.62;
 
-/// 光の来る向き（右・上・手前。長さ 1）。
-pub(crate) const LIGHT: [f32; 3] = [-0.496_5, 0.744_7, 0.446_8];
+/// 凡例の絵の、光の来る向き（右・上・手前。長さ 1）。
+const LIGHT: [f32; 3] = [-0.496_5, 0.744_7, 0.446_8];
 
-/// 面の明るさ（塗りの色に掛ける）の、いちばん暗い所と明るい所。
-pub(crate) const SHADE: [f32; 2] = [0.5, 1.25];
+/// 凡例の絵の、面の明るさ（塗りの色に掛ける）の、いちばん暗い所と明るい所。
+const SHADE: [f32; 2] = [0.5, 1.25];
 
 /// 立体 1 つ。
 struct Solid {
@@ -191,7 +191,8 @@ impl Solid {
     }
 }
 
-/// 凡例の絵: 形 `form` を、`center` に、点の半径 `radius`・塗り `color` で描く（GPU が描く点と同じ向き・同じ明暗・同じ面の境の線）。
+/// 凡例の絵: 形 `form` を、`center` に、点の半径 `radius`・塗り `color` で描く（GPU が描く点と同じ向き。小さくても面が見分けられるように、明暗は
+/// 決まった向きの光で付け、面の境に線を引く）。
 pub(crate) fn paint(painter: &Painter, form: usize, center: Pos2, radius: f32, color: Color32) {
     let Some(solid) = SOLIDS.get(form) else {
         let middle = (1.0 + RING_INNER) / 2.0 * radius;
@@ -228,68 +229,6 @@ pub(crate) fn paint(painter: &Painter, form: usize, center: Pos2, radius: f32, c
     for edge in edges {
         painter.line_segment(edge, Stroke::new(1.0, crate::space::EDGE));
     }
-}
-
-/// GPU に送る網目の頂点 1 つ。
-#[cfg(any(test, target_arch = "wasm32"))]
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(target_arch = "wasm32", derive(bytemuck::Pod, bytemuck::Zeroable))]
-pub(crate) struct Vertex {
-    pub(crate) at: [f32; 3],
-    /// 面の法線（長さ 1）。
-    pub(crate) normal: [f32; 3],
-    /// 面の縁までの長さ（縁の線を引く所を、fragment shader が知る）。縁の線の無い輪は、いつも大きい。
-    pub(crate) inset: f32,
-}
-
-/// 輪の、縁の線を引かない印（[`Vertex::inset`]）。
-#[cfg(any(test, target_arch = "wasm32"))]
-const NO_LINE: f32 = 9.0;
-
-/// 輪を割る数。
-#[cfg(any(test, target_arch = "wasm32"))]
-const RING_PARTS: usize = 32;
-
-/// 形 `form` の網目（三角 3 頂点ずつ。外から見て反時計回り）。
-///
-/// 面は、真ん中から辺ごとの三角に分ける。真ん中の `inset` はその辺までの長さ、辺の上は 0 なので、間の所では、その所から辺までの
-/// 長さになる。
-#[cfg(any(test, target_arch = "wasm32"))]
-pub(crate) fn mesh(form: usize) -> Vec<Vertex> {
-    let Some(solid) = SOLIDS.get(form) else {
-        let at = |k: usize, r: f32| {
-            let (sin, cos) = (std::f32::consts::TAU * k as f32 / RING_PARTS as f32).sin_cos();
-            Vertex {
-                at: [cos * r, sin * r, 0.0],
-                normal: [0.0, 0.0, 1.0],
-                inset: NO_LINE,
-            }
-        };
-        return (0..RING_PARTS)
-            .flat_map(|k| {
-                let (a, b) = (at(k, RING_INNER), at(k, 1.0));
-                let (c, d) = (at(k + 1, 1.0), at(k + 1, RING_INNER));
-                [a, b, c, a, c, d]
-            })
-            .collect();
-    };
-    solid
-        .sides()
-        .flat_map(|(at, normal)| {
-            let n = at.len();
-            let center: [f32; 3] =
-                std::array::from_fn(|k| at.iter().map(|p| p[k]).sum::<f32>() / n as f32);
-            (0..n).flat_map(move |i| {
-                let (a, b) = (at[i], at[(i + 1) % n]);
-                let edge = minus(b, a);
-                let area = cross(edge, minus(center, a));
-                let inset = (dot(area, area) / dot(edge, edge)).sqrt();
-                let vertex = |at, inset| Vertex { at, normal, inset };
-                [vertex(center, inset), vertex(a, 0.0), vertex(b, 0.0)]
-            })
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -361,24 +300,6 @@ mod tests {
         }
     }
 
-    /// 網目の三角は、みな外を向き（裏を描かない時に消えない）、閉じている（外を向く面積の和が 0）。
-    #[test]
-    fn 網目の三角は外を向いて閉じている() {
-        for form in 0..LEVELS {
-            let mesh = mesh(form);
-            assert_eq!(mesh.len() % 3, 0);
-            let mut sum = [0.0; 3];
-            for t in mesh.chunks(3) {
-                let out = cross(minus(t[1].at, t[0].at), minus(t[2].at, t[0].at));
-                assert!(dot(out, t[0].normal) > 0.0, "{form}: 裏返し");
-                assert!(dot(t[0].at, t[0].normal) > 0.0, "{form}: 中を向く");
-                assert!(t[0].inset > 0.0 && t[1].inset == 0.0 && t[2].inset == 0.0);
-                sum = std::array::from_fn(|k| sum[k] + out[k]);
-            }
-            assert!(sum.iter().all(|x| x.abs() < 1e-2), "{form}: {sum:?}");
-        }
-    }
-
     /// GPU が面の計算に使う平面: 自分の角は面の上、ほかの角は面の内の側に在り、面は中心を囲む。
     #[test]
     fn 面の平面は_立体をちょうど囲む() {
@@ -420,19 +341,6 @@ mod tests {
             }
             let limit = 8.0 * reach(form) + 2.5;
             assert!((6.0..limit).contains(&far), "{form}: {far}（{limit} まで）");
-        }
-    }
-
-    #[test]
-    fn 輪は真ん中が抜けていて_目の側を向く() {
-        let mesh = mesh(RING);
-        assert_eq!(mesh.len(), RING_PARTS * 6);
-        for t in mesh.chunks(3) {
-            assert!(cross(minus(t[1].at, t[0].at), minus(t[2].at, t[0].at))[2] > 0.0);
-            for v in t {
-                let r = v.at[0].hypot(v.at[1]);
-                assert!((RING_INNER - 1e-4..=1.0 + 1e-4).contains(&r));
-            }
         }
     }
 }

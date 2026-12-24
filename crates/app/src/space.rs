@@ -91,7 +91,7 @@ fn axis_color(k: usize) -> Color32 {
     }
 }
 
-/// 点の塗りの濃さ（欄の色に掛ける。Painter でも GPU でも同じ）。
+/// 点の塗りの濃さ（欄の色に掛ける）。描き手が無い時（Painter）に効く。GPU の描き手は、濃さを外して、凡例の色のまま描く。
 pub const FILL: f32 = 0.88;
 
 /// 点の縁の色（白の 3 割。`Color32::WHITE.gamma_multiply(0.3)` と同じ値）。縁は、塗りの円の外側に、太さ 1（画面の点の単位）で描く。
@@ -105,7 +105,7 @@ pub(crate) fn least(solid: bool) -> f32 {
     if solid { SOLID_MIN } else { RADIUS_MIN }
 }
 
-/// 時の窓の見方。窓の外の点は灰で描き（[`OUTSIDE`]）、指で選ばない。
+/// 時の窓の見方。窓の外の点は、色を付けずに描き（GPU はガラス、Painter は灰の [`OUTSIDE`]）、指で選ばない。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Lens {
     /// 期間の初め（UNIX の時刻。ミリ秒）。点の時刻と窓は、ここからの秒で GPU に送る。
@@ -261,21 +261,12 @@ pub struct Scene<'a> {
     pub dots: &'a Dots,
     /// 点の値が、前の枚から替わったか（答えか割り当てか絞りが替わった後の初めの枚）。替わっていなければ、描き手は前に送った点を描く。
     pub fresh: bool,
-    /// 時の窓の始めと終わり（期間の初めからの秒。[`Dots::t`] と同じ物差し）。窓が無ければ無い。窓の外の点は灰で描く。
+    /// 時の窓の始めと終わり（期間の初めからの秒。[`Dots::t`] と同じ物差し）。窓が無ければ無い。窓の外の点はガラスで描く。
     pub window: Option<[f32; 2]>,
-    /// 床の高さ（箱の中の z。格子を描く、目から見て奥の側の面）。点の足跡と落とし線を、ここに置く。
+    /// 床の高さ（箱の中の z。格子を描く、目から見て奥の側の面）。点の影と落とし線を、ここに落とす。
     pub floor: f32,
-    /// 霞の始まりと終わりの、目からの深さ（[`haze`]）。
-    pub haze: [f32; 2],
     /// 描き方。
     pub look: Look,
-}
-
-/// 霞の始まり（薄めない）と終わり（いちばん薄める）の、目からの深さ。箱がすっぽり入る球の、いちばん手前と奥。箱を回しても替わらず、
-/// 箱の真ん中はいつも半ばになる。
-fn haze(distance: f32, edges: [f32; 3]) -> [f32; 2] {
-    let r = edges.iter().map(|e| e * e).sum::<f32>().sqrt();
-    [distance - r, distance + r]
 }
 
 /// 混み方を数える升の数（床の 1 辺ごと）。
@@ -406,7 +397,7 @@ pub(crate) struct Room {
     last: Option<(Rect, Matrix)>,
     /// 描いた点の数を数えた時の目と枠と時の窓（描き手の道で、同じなら数え直さない）。
     counted: Option<(Eye, Rect, Option<Window>)>,
-    /// 最後に描いた点の数（目の前に写った点。窓の外の灰の点も数える）。
+    /// 最後に描いた点の数（目の前に写った点。窓の外の点も数える）。
     pub(crate) drawn: usize,
     /// 最後に描いた、時の窓の内の点のうち、いちばん手前の点の中心（描いた点が無ければ無い）。
     pub(crate) probe: Option<Pos2>,
@@ -682,7 +673,7 @@ impl Room {
             });
     }
 
-    /// 中央: 空間。上に軸の名と操作の字、下に箱と点。時の窓の外の点（`lens`）は灰で描き、指で選ばない。絞りに合わない点
+    /// 中央: 空間。上に軸の名と操作の字、下に箱と点。時の窓の外の点（`lens`）は色を付けずに描き、指で選ばない。絞りに合わない点
     /// （`matched` が偽）は描かず、指で選ばない。
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, view: &View, lens: Lens, matched: &[bool]) {
         if !self.able() {
@@ -832,7 +823,6 @@ impl Room {
                         fresh,
                         window: lens.bounds(),
                         floor: far_side(&m, edges, 2),
-                        haze: haze(eye.distance(), edges),
                         look,
                     },
                 );
@@ -1515,25 +1505,6 @@ mod tests {
         let view = View::from_frame(&heptascope_core::usage_frame(&answer()));
         let dots = Dots::new(&view, &fitted(&view), None, lens, &[], edges);
         assert_eq!(dots.t[0], lens.seconds(1_793_491_200_000));
-    }
-
-    #[test]
-    fn 霞は_箱がすっぽり入る球の手前から奥までで_箱の角はみなその内() {
-        for edges in [heptascope_core::space::EXTENT, [0.5, 1.0, 0.02]] {
-            for (x, y) in [(0.0, 0.0), (200.0, 0.0), (-90.0, 150.0)] {
-                let mut eye = Eye::default();
-                eye.drag(x, y);
-                let [near, far] = haze(eye.distance(), edges);
-                assert!(((near + far) / 2.0 - eye.distance()).abs() < 1e-4, "半ば");
-                let m = eye.matrix(1.0);
-                for corner in 0..8 {
-                    let p =
-                        [0, 1, 2].map(|k| edges[k] * if corner >> k & 1 == 0 { 1.0 } else { -1.0 });
-                    let depth = (0..3).map(|k| m[3][k] * p[k]).sum::<f32>() + m[3][3];
-                    assert!((near - 1e-4..=far + 1e-4).contains(&depth), "{depth}");
-                }
-            }
-        }
     }
 
     #[test]
