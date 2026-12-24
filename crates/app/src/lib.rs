@@ -10,6 +10,7 @@
 //! - `form`: 点の形（段ごとの立体 4 つと、値の無い点の輪）の頂点・面・凡例の絵。
 //! - `gpu`（wasm の時だけ）: 空間の点を GPU で描く描き手（eframe の wgpu の callback）。
 //! - `solid`（wasm の時だけ）: `gpu` の、形を選んだ時の描き（立体を、深さを持つ自前の絵に描いて重ねる）。
+//! - `light`: 空間の点の、光を計算する描き方（作りかけ。段の並びと WGSL の shader。GPU で動かすのは wasm の時だけ）。
 //! - `strip`: 中央の下のタイムライン（期間を分けた棒の主の量・時の窓を引いて作る・動かす・端を動かす・再生）。
 //! - `table`: 表の枚（点の一覧・並べ替え・行を押して選ぶ・絞りの字の欄。egui_table）。
 //! - [`theme`]: 色と、egui の見た目の決まり。
@@ -21,6 +22,8 @@ mod form;
 #[cfg(target_arch = "wasm32")]
 mod gpu;
 pub mod i18n;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod light;
 mod panes;
 #[cfg(target_arch = "wasm32")]
 mod solid;
@@ -37,8 +40,8 @@ pub use i18n::Lang;
 pub use space::{Dots, EDGE, FILL, Renderer, Scene};
 pub use state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request,
-    Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start, Status, Step, blank, letters,
-    read, read_sources, scale_id,
+    Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start, Status, Step, Style, blank,
+    letters, read, read_sources, scale_id,
 };
 
 // 試験（tests/）が使う。

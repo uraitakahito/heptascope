@@ -30,7 +30,7 @@ use crate::panes::{Layout, Pane};
 use crate::space::{Lens, Raw, Renderer, Room, least};
 use crate::state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request, Screen,
-    Slots, SpaceSlots, Spacings, Start, Status, blank, eye_marks, eye_of, letters, scale_id,
+    Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks, eye_of, letters, scale_id,
 };
 use crate::strip::{self, Strip};
 use crate::table::{self, Sheet};
@@ -438,7 +438,7 @@ impl App {
             },
             slots: start.slots,
             pinned: start.pinned,
-            room: Room::new(start.space),
+            room: Room::new(start.space).styled(start.style),
             strip: Strip::starting(start.window, start.play),
             filter: start.filter,
             source: start.source,
@@ -456,6 +456,11 @@ impl App {
     /// 今の画面の言語。
     pub fn lang(&self) -> Lang {
         self.lang
+    }
+
+    /// 入口の URL が名指した、空間の点の描き方（無ければ、今までの描き方）。入口が、これに合う描き手を渡す。
+    pub fn style(&self) -> Option<Style> {
+        self.room.style
     }
 
     /// 空間の点の描き手を渡す（wasm の入口が GPU の描き手を渡す）。渡さなければ、点も egui の Painter で描く（native の試験）。
@@ -758,6 +763,7 @@ impl App {
             sort: self.sorted().filter(|_| !self.sorted_first()),
             pick: self.room.chosen.as_ref().map(|(c, _)| c.key().clone()),
             eye: Some(eye_marks(&self.room.eye)).filter(|e| *e != eye_marks(&Eye::default())),
+            style: self.room.style,
         }
     }
 
@@ -1469,6 +1475,7 @@ impl App {
             terms,
             links: chosen_links(view, self.room.chosen.as_ref().map(|(_, i)| *i)),
             renderer: if seen { self.room.renderer() } else { "" },
+            style: if seen { self.room.style() } else { "" },
             drawn: if seen { self.room.drawn } else { 0 },
             probe: match (seen, self.room.probe) {
                 (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),

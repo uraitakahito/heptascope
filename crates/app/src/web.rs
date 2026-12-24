@@ -17,8 +17,9 @@ use wasm_bindgen::prelude::*;
 
 use crate::gpu::{DEPTH_BITS, Gpu};
 use crate::i18n::Lang;
-use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, read, read_sources};
-use crate::{App, theme};
+use crate::light::Light;
+use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, Style, read, read_sources};
+use crate::{App, Renderer, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
 const TICK: Duration = Duration::from_secs(5);
@@ -67,10 +68,13 @@ impl WebHandle {
                         .wgpu_render_state
                         .as_ref()
                         .ok_or("eframe did not provide a wgpu render state")?;
+                    let app = App::starting(&hash()).with_lang(lang());
+                    let renderer: Box<dyn Renderer> = match app.style() {
+                        Some(Style::Lite) => Box::new(Light::new(state)),
+                        None => Box::new(Gpu::new(state)),
+                    };
                     Ok(Box::new(Shell {
-                        app: App::starting(&hash())
-                            .with_lang(lang())
-                            .with_renderer(Box::new(Gpu::new(state))),
+                        app: app.with_renderer(renderer),
                         ..Shell::default()
                     }))
                 }),
@@ -245,7 +249,7 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 }
 
 /// 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-rows`・`data-points`・`data-view`・`data-x`・
-/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-drawn`・`data-probe`・
+/// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-drawn`・`data-probe`・
 /// `data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`）。
@@ -284,6 +288,7 @@ fn write(status: &Status) {
         ("terms", status.terms.clone()),
         ("links", status.links.clone()),
         ("renderer", status.renderer.to_owned()),
+        ("draw", status.style.to_owned()),
         ("drawn", status.drawn.to_string()),
         ("probe", status.probe.clone()),
         // `probeOutside` は、属性の名では `data-probe-outside`。

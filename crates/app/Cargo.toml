@@ -58,6 +58,8 @@ heptascope-core = { path = "../core", features = ["sample"] }
 fluent-syntax = "0.12"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# 光の shader（src/light/*.wgsl）の検査と、WebGL2 の字への変換（wgpu が中で使う物と同じ版）。
+naga = { version = "30", default-features = false, features = ["wgsl-in", "glsl-out"] }
 # 画面の部品を、名で引いて見る（絵の比べはしないので、snapshot・wgpu は入れない）。
 egui_kittest = { version = "0.37", default-features = false }
 

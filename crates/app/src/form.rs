@@ -9,11 +9,11 @@ use heptascope_core::LEVELS;
 pub(crate) const RING: usize = LEVELS;
 
 /// 形の数（立体と輪）。
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(test, target_arch = "wasm32"))]
 pub(crate) const FORMS: usize = LEVELS + 1;
 
 /// 輪の内の半径（外の半径は 1）。
-const RING_INNER: f32 = 0.62;
+pub(crate) const RING_INNER: f32 = 0.62;
 
 /// 光の来る向き（右・上・手前。長さ 1）。
 pub(crate) const LIGHT: [f32; 3] = [-0.496_5, 0.744_7, 0.446_8];
@@ -125,6 +125,18 @@ const SOLIDS: [Solid; LEVELS] = [
         reach: 1.04,
     },
 ];
+
+/// 形 `form` の立体の面ごとの、外を向く法線（長さ 1）と、中心から面までの長さ（輪は空）。GPU が、画素ごとに面を計算する
+/// （[`crate::light`]）。
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn planes(form: usize) -> Vec<[f32; 4]> {
+    SOLIDS.get(form).map_or_else(Vec::new, |solid| {
+        solid
+            .sides()
+            .map(|(at, normal)| [normal[0], normal[1], normal[2], dot(normal, at[0])])
+            .collect()
+    })
+}
 
 /// 点 1 つの形の番号（段が在ればその段の立体、値の無い点は [`RING`]）。
 pub(crate) fn of(step: Option<u8>) -> usize {
@@ -365,6 +377,27 @@ mod tests {
             }
             assert!(sum.iter().all(|x| x.abs() < 1e-2), "{form}: {sum:?}");
         }
+    }
+
+    /// GPU が面の計算に使う平面: 自分の角は面の上、ほかの角は面の内の側に在り、面は中心を囲む。
+    #[test]
+    fn 面の平面は_立体をちょうど囲む() {
+        for (form, solid) in SOLIDS.iter().enumerate() {
+            let planes = planes(form);
+            assert_eq!(planes.len(), solid.faces.len());
+            for ([x, y, z, off], face) in planes.into_iter().zip(solid.faces) {
+                assert!(off > 0.0, "{form}: 中心を囲む");
+                for (k, at) in solid.at.iter().enumerate() {
+                    let rest = off - dot([x, y, z], *at);
+                    if face.contains(&k) {
+                        assert!(rest.abs() < 1e-3, "{form}: 面の上（{rest}）");
+                    } else {
+                        assert!(rest > 1e-3, "{form}: 面の内の側（{rest}）");
+                    }
+                }
+            }
+        }
+        assert!(planes(RING).is_empty());
     }
 
     /// 凡例の絵は、線の太さまで入れて、届く円の中に収まる（尖った角で線が伸びない）。

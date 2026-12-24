@@ -167,6 +167,7 @@ space-axis-cell = { $axis }: { $dim } ({ $unit }/cell)
 space-axis-spread = { $axis }: { $dim } (jittered)
 space-hint = Drag: rotate · Wheel: zoom · Double-click: reset · Click: select
 space-canvas = Space plot
+space-unable = This browser cannot draw 3D (it lacks WebGL2 EXT_color_buffer_float). The scatter plot and the table still work.
 space-arrow = { $axis } { $dim }
 space-chosen = Selected point
 space-chosen-hint = Click a point to show it here

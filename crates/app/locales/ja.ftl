@@ -156,6 +156,7 @@ space-axis-cell = { $axis }: { $dim }（1 マス { $unit }）
 space-axis-spread = { $axis }: { $dim }（ずらして表示）
 space-hint = 引いて回す ・ 輪で寄る ・ 2 度押すと戻す ・ 押すと選ぶ
 space-canvas = 空間の図
+space-unable = このブラウザでは 3D を描けません（WebGL2 の EXT_color_buffer_float が要ります）。散布図と表は使えます。
 space-arrow = { $axis } { $dim }
 space-chosen = 選んだ点
 space-chosen-hint = 点を押すと、ここに中身を出す

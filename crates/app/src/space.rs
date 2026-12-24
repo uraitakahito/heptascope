@@ -18,7 +18,7 @@ use heptascope_core::{
 use crate::app::{fits_within, mute, text_width, tooltip, unit};
 use crate::form;
 use crate::i18n::{self, t, t_args};
-use crate::state::{Chosen, SpaceSlots};
+use crate::state::{Chosen, SpaceSlots, Style};
 use crate::theme::{
     self, ACCENT, BAND, DIVIDER, DIVIDER_WIDTH, FG, LINE, MUTE, OUTSIDE, OUTSIDE_FADE,
 };
@@ -275,6 +275,11 @@ const CELLS: usize = 32;
 
 /// 空間の点の描き手（wasm では GPU）。軸・格子・字・選んだ点と指を乗せた点の枠は、描き手に依らず Painter で描く。
 pub trait Renderer: std::fmt::Debug {
+    /// 今の環境で点を描けるか。描けなければ、空間の画面は、箱も点も描かずに、その旨の字を出す。
+    fn able(&self) -> bool {
+        true
+    }
+
     /// 1 枚の点を描く（`painter` に描く物を足す）。空間を描く枚ごとに 1 度呼ぶ。
     fn draw(&mut self, painter: &egui::Painter, scene: Scene<'_>);
 
@@ -397,6 +402,8 @@ pub(crate) struct Room {
     aimed: Option<(Aim, Option<usize>)>,
     /// 点の描き手。無ければ、点も Painter で描く。
     pub(crate) renderer: Option<Box<dyn Renderer>>,
+    /// 入口の URL が名指した、点の描き方。
+    pub(crate) style: Option<Style>,
     /// 見せる点（絞り）を替えたので、次の枚で描き手に点を送り直す。
     resend: bool,
     /// 最後に描いた箱の半分の幅（そろえた軸は 1 単位が同じ長さ）。まだ描いていなければ無い。
@@ -414,12 +421,19 @@ impl Room {
         }
     }
 
+    /// 点の描き方を決める。
+    pub(crate) fn styled(mut self, style: Option<Style>) -> Self {
+        self.style = style;
+        self
+    }
+
     /// データソースを替えた: 割り当て `slots` で初めから（目は既定・選んだ点も描いた印も無い）。点の描き手は保つ（次に描く枚で、
-    /// 新しい点を送る）。
+    /// 新しい点を送る）。点の描き方も保つ。
     pub(crate) fn restart(&mut self, slots: SpaceSlots) {
         let renderer = self.renderer.take();
         *self = Self {
             renderer,
+            style: self.style,
             ..Self::new(slots)
         };
     }
@@ -503,6 +517,20 @@ impl Room {
             "gpu"
         } else {
             "painter"
+        }
+    }
+
+    /// 今の環境で点を描けるか（描き手が無ければ Painter で描くので、描ける）。
+    fn able(&self) -> bool {
+        self.renderer.as_ref().is_none_or(|r| r.able())
+    }
+
+    /// 点の描き方の字（`data-draw`）。
+    pub(crate) fn style(&self) -> &'static str {
+        match self.style {
+            _ if !self.able() => "none",
+            Some(style) => style.id(),
+            None => "old",
         }
     }
 
@@ -599,6 +627,15 @@ impl Room {
     /// 中央: 空間。上に軸の名と操作の字、下に箱と点。時の窓の外の点（`lens`）は灰で描き、指で選ばない。絞りに合わない点
     /// （`matched` が偽）は描かず、指で選ばない。
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, view: &View, lens: Lens, matched: &[bool]) {
+        if !self.able() {
+            // 前に描いた枚の印（点の数・点と原点の中心）は、もう当たらない。
+            (self.drawn, self.probe, self.probe_outside) = (0, None, None);
+            (self.origin, self.hovered, self.last) = (None, None, None);
+            ui.centered_and_justified(|ui| {
+                ui.label(mute(&t("space-unable")));
+            });
+            return;
+        }
         let axes = self.slots.axes(view);
         // 箱の辺（そろえた軸は 1 単位が同じ長さ。そろえない軸は今の辺）と、等間隔の軸の目盛りの刻み。
         let on = self.slots.align.resolve(view, &axes.axes()).on;
