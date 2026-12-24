@@ -846,13 +846,14 @@ impl Stage {
                 .writes
                 .iter()
                 .map(|image| {
+                    let over = self.plan.written(k, *image);
                     view(*image).map(|view| wgpu::RenderPassColorAttachment {
                         view,
                         depth_slice: None,
                         resolve_target: None,
                         ops: wgpu::Operations {
                             load: match onto {
-                                _ if onto.over() => wgpu::LoadOp::Load,
+                                _ if over => wgpu::LoadOp::Load,
                                 Onto::Averaged if n > 0 => wgpu::LoadOp::Load,
                                 _ => wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
                             },
@@ -864,11 +865,12 @@ impl Stage {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(built.pass.name),
                 color_attachments: &colors,
-                depth_stencil_attachment: built.pass.depth.and_then(view).map(|view| {
-                    wgpu::RenderPassDepthStencilAttachment {
+                depth_stencil_attachment: built.pass.depth.and_then(|image| {
+                    let over = self.plan.written(k, image);
+                    view(image).map(|view| wgpu::RenderPassDepthStencilAttachment {
                         view,
                         depth_ops: Some(wgpu::Operations {
-                            load: match onto.over() {
+                            load: match over {
                                 true => wgpu::LoadOp::Load,
                                 false => wgpu::LoadOp::Clear(1.0),
                             },
@@ -882,7 +884,7 @@ impl Stage {
                             },
                         }),
                         stencil_ops: None,
-                    }
+                    })
                 }),
                 timestamp_writes: clock
                     .and_then(|(clock, _, first, last)| clock.writes(k, first, last)),

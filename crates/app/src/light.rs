@@ -55,16 +55,9 @@ pub(crate) enum Image {
     Depth,
     /// 光の量（linear。1 を越えうる）。点の在る画素で a が 1。
     Lit,
-    /// 床に映る側の、光の量と、目からの深さ（点が無ければ 0）。
-    Mirror,
-    /// 床に映る側の重なり。
-    MirrorDepth,
     /// 真上の灯りが当たる割合と、まわりの開け具合（ぼかす前と後）。
     RawSoft,
     Soft,
-    /// 床に映る光の量と、映る割合（ぼかす前と後）。
-    RawReflected,
-    Reflected,
     /// 止まっている間の枚を重ねた、光の量。
     Sum,
     /// にじみ（枠の半分から、半分ずつ小さく）。
@@ -77,7 +70,7 @@ pub(crate) enum Image {
 
 impl Image {
     /// みな（[`Image`] の番号の順）。
-    pub(crate) const ALL: [Self; 19] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Top,
         Self::TopDepth,
         Self::Color,
@@ -85,12 +78,8 @@ impl Image {
         Self::Distance,
         Self::Depth,
         Self::Lit,
-        Self::Mirror,
-        Self::MirrorDepth,
         Self::RawSoft,
         Self::Soft,
-        Self::RawReflected,
-        Self::Reflected,
         Self::Sum,
         Self::Glow1,
         Self::Glow2,
@@ -104,7 +93,7 @@ impl Image {
         match self {
             Self::Color | Self::RawSoft | Self::Soft => Format::Rgba8,
             Self::Top | Self::Distance => Format::R32F,
-            Self::TopDepth | Self::Depth | Self::MirrorDepth => Format::Depth,
+            Self::TopDepth | Self::Depth => Format::Depth,
             _ => Format::Rgba16F,
         }
     }
@@ -114,13 +103,7 @@ impl Image {
         let shrunk = |times: u32| frame.map(|x| x.div_ceil(1 << times));
         match self {
             Self::Top | Self::TopDepth => [top; 2],
-            Self::Mirror
-            | Self::MirrorDepth
-            | Self::RawSoft
-            | Self::Soft
-            | Self::RawReflected
-            | Self::Reflected
-            | Self::Glow1 => shrunk(1),
+            Self::RawSoft | Self::Soft | Self::Glow1 => shrunk(1),
             Self::Glow2 => shrunk(2),
             Self::Glow3 => shrunk(3),
             Self::Glow4 => shrunk(4),
@@ -144,7 +127,7 @@ pub(crate) enum Draws {
 pub(crate) enum Onto {
     /// 0 で消してから書く（深さは、いちばん遠くで消してから、近い物を残す）。
     Cleared,
-    /// 前の段が書いた物に、光の量を足す（深さは比べるだけで、書かない）。
+    /// 前の段が書いた物に、光の量を足す（まだ誰も書いていない絵なら、0 に足す）。深さは比べるだけで、書かない。
     Added,
     /// 前の段が書いた物と比べて、色ごとに明るい方を残す（深さは [`Onto::Added`] と同じ）。いくつ重ねても、いちばん明るい 1 つより
     /// 明るくならず、描く順にもよらない。
@@ -155,8 +138,16 @@ pub(crate) enum Onto {
     Kept,
 }
 
+impl Plan {
+    /// 段 `k` より前の段が、絵 `image`（深さも）に書いたか。書いていなければ、段 `k` が消してから描く。
+    pub(crate) fn written(&self, k: usize, image: Image) -> bool {
+        let wrote = |pass: &Pass| pass.writes.contains(&image) || pass.depth == Some(image);
+        self.passes[..k].iter().any(wrote)
+    }
+}
+
 impl Onto {
-    /// 前の段が書いた絵と深さを、消さずに使うか。
+    /// 前の段が書いた絵に重ねるか。
     pub(crate) fn over(self) -> bool {
         matches!(self, Self::Added | Self::Brightest)
     }
@@ -220,7 +211,9 @@ const LINE: Pass = Pass {
     reads: &[],
     writes: &[Image::Lit],
     depth: Some(Image::Depth),
-    onto: Onto::Added,
+    // 混んだ所で何十本と重なっても光らないように、線どうしは明るい方だけを残す。床と点の光は、後の光の段がこの上に足す（だから、
+    // 光の段より前に描く。後に描くと、暗い線が床の光に負けて消える）。
+    onto: Onto::Brightest,
 };
 
 const GLASS: Pass = Pass {
@@ -237,22 +230,23 @@ const GLASS: Pass = Pass {
 /// 描く先が sRGB の形の時の、見せる段の入口（ほかの時は [`Pass::fragment`]）。
 pub(crate) const SHOW_LINEAR: &str = "fs_show_linear";
 
-/// 軽い描き方: 影は 1 か所だけを引き、陰・映り込みは計算しない。
+/// 軽い描き方: 影は 1 か所だけを引き、陰は計算しない。
 pub(crate) const LITE: Plan = Plan {
     top: 1024,
     still: 1,
     passes: &[
         TOP,
         SHAPE,
+        LINE,
         Pass {
             name: "光（軽い）",
             shader: include_str!("light/lite.wgsl"),
             fragment: "fs_lite",
             reads: &[Image::Color, Image::Normal, Image::Distance, Image::Top],
             writes: &[Image::Lit],
+            onto: Onto::Added,
             ..FULL_SCREEN
         },
-        LINE,
         GLASS,
         Pass {
             name: "見せる",
@@ -268,32 +262,23 @@ pub(crate) const LITE: Plan = Plan {
     ],
 };
 
-/// きれいな描き方: 柔らかい影・陰・床の映り込みを足し、止まっている間に重ねて、明るい所をにじませる。
+/// きれいな描き方: 柔らかい影と陰を足し、止まっている間に重ねて、明るい所をにじませる。
 pub(crate) const FULL: Plan = Plan {
     top: 2048,
     still: 64,
     passes: &[
         TOP,
         SHAPE,
+        LINE,
         Pass {
-            name: "床に映る側",
-            shader: include_str!("light/mirror.wgsl"),
-            draws: Draws::Points("vs_mirror"),
-            fragment: "fs_mirror",
-            reads: &[],
-            writes: &[Image::Mirror],
-            depth: Some(Image::MirrorDepth),
-            onto: Onto::Cleared,
-        },
-        Pass {
-            name: "影・陰・映り込み",
+            name: "影・陰",
             shader: concat!(
                 include_str!("light/half.wgsl"),
                 include_str!("light/shade.wgsl")
             ),
             fragment: "fs_shade",
-            reads: &[Image::Normal, Image::Distance, Image::Mirror, Image::Top],
-            writes: &[Image::RawSoft, Image::RawReflected],
+            reads: &[Image::Normal, Image::Distance, Image::Top],
+            writes: &[Image::RawSoft],
             ..FULL_SCREEN
         },
         Pass {
@@ -303,13 +288,8 @@ pub(crate) const FULL: Plan = Plan {
                 include_str!("light/blur.wgsl")
             ),
             fragment: "fs_blur",
-            reads: &[
-                Image::Normal,
-                Image::Distance,
-                Image::RawSoft,
-                Image::RawReflected,
-            ],
-            writes: &[Image::Soft, Image::Reflected],
+            reads: &[Image::Normal, Image::Distance, Image::RawSoft],
+            writes: &[Image::Soft],
             ..FULL_SCREEN
         },
         Pass {
@@ -324,13 +304,12 @@ pub(crate) const FULL: Plan = Plan {
                 Image::Normal,
                 Image::Distance,
                 Image::Soft,
-                Image::Reflected,
                 Image::Top,
             ],
             writes: &[Image::Lit],
+            onto: Onto::Added,
             ..FULL_SCREEN
         },
-        LINE,
         GLASS,
         Pass {
             name: "重ねる",
@@ -615,7 +594,8 @@ mod tests {
     /// どの段も、前の段が書いた絵だけを読み、自分の書く絵を読まない。終わりの段だけが egui の枠に描く。
     #[test]
     fn 段は_前の段の書いた絵だけを読む() {
-        for (plan, Plan { passes, still, .. }) in PLANS {
+        for (plan, all) in PLANS {
+            let Plan { passes, still, .. } = all;
             // 重ねる段が在る描き方だけが、止まっている間に続けて描く。
             let averaged = passes.iter().any(|pass| pass.onto == Onto::Averaged);
             assert_eq!(averaged, still > 1, "{plan}");
@@ -632,16 +612,18 @@ mod tests {
                 for image in pass.writes {
                     assert_ne!(image.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
-                // 重ねる段は、前の段が書いた絵と深さに重ねる。消す段は、まだ誰も書いていない絵に書く。
                 for image in pass.writes.iter().chain(&pass.depth) {
-                    assert_eq!(
-                        written.contains(image),
-                        pass.onto.over(),
-                        "{plan} の {}: {image:?}",
-                        pass.name
-                    );
+                    assert_eq!(all.written(k, *image), written.contains(image));
                 }
+                // 重ねない段は、まだ誰も書いていない絵に書く。重ねる段は、前の段が書いた深さに照らす。
+                let fresh = |image| !written.contains(image);
+                assert!(
+                    pass.onto.over() || pass.writes.iter().all(fresh),
+                    "{plan} の {}",
+                    pass.name
+                );
                 if let Some(depth) = pass.depth {
+                    assert_eq!(fresh(&depth), !pass.onto.over(), "{plan} の {}", pass.name);
                     assert_eq!(depth.format(), Format::Depth, "{plan} の {}", pass.name);
                 }
                 assert_eq!(pass.writes.is_empty(), k + 1 == passes.len(), "{plan}");
@@ -653,10 +635,25 @@ mod tests {
         }
     }
 
+    /// 落とし線は、線どうしだけで明るい方を残す（床や点の光と比べると、日なたの床で暗い線が消える）。
+    #[test]
+    fn 落とし線は_床と点の光より先に描く() {
+        for (plan, Plan { passes, .. }) in PLANS {
+            let mut lit = passes.iter().filter(|p| p.writes == [Image::Lit]);
+            let onto = |p: Option<&Pass>| p.map(|p| (p.name, p.onto));
+            assert_eq!(
+                onto(lit.next()),
+                Some((LINE.name, Onto::Brightest)),
+                "{plan}"
+            );
+            assert_eq!(lit.next().map(|p| p.onto), Some(Onto::Added), "{plan}");
+        }
+    }
+
     /// GPU に持つ絵の量（MB）。4K の画面いっぱいに空間を出した時で見る。段や絵を足す時に、増えた量に気づくための物。
     #[test]
     fn 絵の量は_4k_の画面でも_決めた量に収まる() {
-        for ((name, plan), most) in PLANS.into_iter().zip([242, 430]) {
+        for ((name, plan), most) in PLANS.into_iter().zip([242, 372]) {
             let bytes: usize = Image::ALL
                 .into_iter()
                 .filter(|image| {

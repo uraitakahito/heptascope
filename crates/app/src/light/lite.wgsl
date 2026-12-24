@@ -1,4 +1,4 @@
-// 光の段（軽い描き方）: 影は 1 か所だけを引き、陰と映り込みは計算しない。
+// 光の段（軽い描き方）: 影は 1 か所だけを引き、陰は計算しない。
 
 @group(1) @binding(0) var colors: texture_2d<f32>;
 @group(1) @binding(1) var normals: texture_2d<f32>;

@@ -2,16 +2,22 @@
 // 空間の絵が「読めるか」と「速いか」を、本物の画面で測る。CI では流さない（GPU の在る環境で、手で流す）。
 //
 //   node ci/measure-space.mjs look  <heptascope の URL> [--draw full] [--days 1,31] [--ramp <数の列>] [--name <カテゴリの列>]
+//   node ci/measure-space.mjs floor <heptascope の URL> [--draw full] [--source <名>] [--views 低1,低31]
 //   node ci/measure-space.mjs speed <heptascope の URL> [--draw full] [--days 1,31] [--webgl2] [--play] [--fps]
 //
 // 要る物: 環境変数 CDP に、遠隔操作の口を開けた Chrome の URL（例 http://127.0.0.1:9222）。WebGPU を使うので、headless なら
-// --enable-unsafe-webgpu --hide-scrollbars --window-size=1440,900 も付けて起こす。
+// --enable-unsafe-webgpu --hide-scrollbars --window-size=1440,900 --force-device-scale-factor=2 も付けて起こす（終わりの旗が無いと、
+// 絵が半分の細かさになり、値が替わる）。
 //
 // look が測る物（目は 1 つに決めてある。割合は、どれも小さいほどよい）:
 //   - 色: 20 画素以上見える点ごとに、画素の色の真ん中が凡例のどこに読めるか。連なる色は、正しい所から 1 割を越えてずれる点の割合。
 //     カテゴリの色は、違う名に読める点の割合。
 //   - 境目: 似た色の点が重なる境目のうち、見分けにくい（色の段差が OKLab で 0.04 未満）所の割合。
 //   - 足元: 床の影の縁のうち、見分けにくい（同じく 0.04 未満）所の割合。
+// floor が測る物（床が点より目立たないか。目の向きと期間の組 VIEWS ごと。どれも小さいほどよい。軸の字と矢は除く）:
+//   - 床の明るさの平均と、明るい方から 1% の所の明るさ（L*。黒 0・白 100）。眩しさは平均に出ないので、1% の方を見る。
+//   - 点の明るさの真ん中より明るい、床の画素の割合。
+//   きれいな描き方で上限（MOST）を越えた組が在れば、印を付けて終了コード 1 で終わる。
 //   正解の絵（点の番号・光を当てない色・床の影の印）は、画面が WebGPU に渡す shader の終わりを、この道具がブラウザの中で差し替えて撮る
 //   （画面のコードには、測りのための物を入れない）。差し替える所の字が変わると、道具が止まって知らせる。
 // speed が測る物: 目を回す（--play なら再生する）間の、コマの間隔・描く命令を出してから GPU が終えるまで・画面の CPU の時間と、
@@ -24,8 +30,8 @@ const option = (name, fallback) => {
   const at = rest.indexOf(`--${name}`);
   return at < 0 ? fallback : (rest[at + 1] ?? '');
 };
-if (!['look', 'speed'].includes(what) || !base || !process.env.CDP) {
-  console.error('使い方: CDP=<Chrome の URL> node ci/measure-space.mjs look|speed <heptascope の URL> [--draw full] [--days 1,31] …');
+if (!['look', 'floor', 'speed'].includes(what) || !base || !process.env.CDP) {
+  console.error('使い方: CDP=<Chrome の URL> node ci/measure-space.mjs look|floor|speed <heptascope の URL> [--draw full] [--days 1,31] …');
   process.exit(2);
 }
 const draw = option('draw', 'full');
@@ -95,7 +101,7 @@ function inPage(patches, webgl2) {
 }
 
 /** 画面を開いて `use` に渡し、閉じる。 */
-async function open(hash, { patches = [], webgl2 = false, width = 1440, height = 900 }, use) {
+async function open(hash, { patches = [], webgl2 = false, width = 1440, height = 900, eye = EYE }, use) {
   const tab = await (await fetch(`${process.env.CDP}/json/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((done) => (socket.onopen = done));
@@ -116,7 +122,7 @@ async function open(hash, { patches = [], webgl2 = false, width = 1440, height =
     await call('Page.enable');
     await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false });
     await call('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})(${JSON.stringify(patches)}, ${webgl2})` });
-    await call('Page.navigate', { url: `${base.replace(/\/$/, '')}/#view=space&eye=${EYE}&${hash}` });
+    await call('Page.navigate', { url: `${base.replace(/\/$/, '')}/#view=space&eye=${eye}&${hash}` });
     for (let i = 0; (await run('document.body?.dataset.state')) !== 'ready'; i++) {
       if (i > 300) throw new Error(`画面が行を出さない: ${hash}`);
       await sleep(100);
@@ -170,8 +176,8 @@ function pixels(png) {
 let counted;
 
 /** 空間の図の所を撮る（左の盤と、上と下の帯を外した所）。 */
-const shoot = (hash, patches) =>
-  open(hash, { patches }, async ({ call, page, width, height }) => {
+const shoot = (hash, patches, eye) =>
+  open(hash, { patches, eye }, async ({ call, page, width, height }) => {
     const now = `${page.rows} 行・${page.points} 点`;
     if (now !== (counted ??= now)) throw new Error(`測る間に行が替わった（${counted} → ${now}）。行の増えないデータソースで測り直す`);
     const clip = { x: 240, y: 116, width: width - 480, height: height - 240, scale: 1 };
@@ -341,6 +347,72 @@ async function look() {
   }
 }
 
+// ---- 床が点より目立たないか ----
+
+/** 床の明るさを測る、期間（日）と目の組。低いほど、床を浅い角度で見る。 */
+const VIEWS = {
+  初め1: [1, '-0.62,0.42,6.60'], 初め7: [7, '-0.62,0.42,6.60'], 初め31: [31, '-0.62,0.42,6.60'],
+  低1: [1, '-0.62,0.12,4.90'], 低7: [7, '-0.62,0.12,4.90'], 低31: [31, '-0.62,0.12,4.90'],
+  寄1: [1, '-0.62,0.42,4.90'], 寄31: [31, '-0.62,0.42,4.90'], 中1: [1, '-0.62,0.25,4.90'],
+  真上1: [1, '-0.62,1.30,4.90'], 真上31: [31, '-0.62,1.30,4.90'], 反対低1: [1, '2.40,0.12,4.90'],
+};
+/** 点は赤、床（箱から離れて消える所を除く）は緑。 */
+const KINDS = [
+  RAW, NO_LINE, NO_GLASS,
+  light(`if (distance > 0.0) { return vec4<f32>(1.0, 0.0, 0.0, 1.0); }
+    let t = floor_at(ray(i.pos.xy)); if (t < 0.0) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+    return vec4<f32>(0.0, step(0.1, floor_fade(eye.place.xyz + ray(i.pos.xy) * t, i.pos.xy)), 0.0, 1.0);`),
+];
+/** 点・床の光・落とし線・にじみを消した絵（明るい物は、軸の字と矢だけになる）。 */
+const NO_FLOOR = [
+  NO_LINE, NO_GLASS, light('return vec4<f32>(0.0);'),
+  { has: 'fn fs_show(', from: 'uv, 0.0).rgb * 0.6', to: 'uv, 0.0).rgb * 0.0' },
+];
+
+/** 床の明るさの上限（docs/src/development.md の「空間の絵を測る」）: 明るい方から 1% の所の明るさと、点より明るい床の割合（%）。 */
+const MOST = { bright: 58, over: 0.15 };
+
+/** 明るさ（L*。黒 0・白 100）。 */
+function lightness(color) {
+  const [r, g, b] = color.map((v) => (v / 255 < 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y;
+}
+
+async function floor() {
+  const [source, views] = [option('source'), option('views', Object.keys(VIEWS).join(',')).split(',')];
+  for (const view of views) {
+    const [day, eye] = VIEWS[view];
+    const hash = `days=${day}${source === undefined ? '' : `&source=${source}`}`;
+    counted = undefined;
+    const kinds = await shoot(`${hash}&draw=full`, KINDS, eye);
+    const marks = await shoot(`${hash}&draw=full`, NO_FLOOR, eye);
+    const seen = await shoot(`${hash}&draw=${draw}`, [], eye);
+    const { width, height } = seen;
+    const hidden = new Uint8Array(width * height);
+    for (let i = 0; i < hidden.length; i++) {
+      if (lightness(marks.at(i)) <= 50) continue;
+      for (let y = -2; y <= 2; y++) hidden.fill(1, Math.max(i + y * width - 2, 0), Math.max(i + y * width + 3, 0));
+    }
+    const [ball, ground] = [[], []];
+    for (let i = 0; i < hidden.length; i++) {
+      const [r, g] = kinds.at(i);
+      if (r === 255 && g === 0) ball.push(lightness(seen.at(i)));
+      else if (r === 0 && g === 255 && !hidden[i]) ground.push(lightness(seen.at(i)));
+    }
+    if (!ground.length || !ball.length) throw new Error(`床か点が写っていない（${view}・${counted}）`);
+    const sorted = ground.sort((a, b) => a - b);
+    const line = middle(ball);
+    const [bright, over] = [sorted[Math.floor(sorted.length * 0.99)], percent(sorted, (x) => x > line)];
+    const bad = draw === 'full' && (bright > MOST.bright || over > MOST.over);
+    if (bad) process.exitCode = 1;
+    console.log(
+      `${view}（${counted}）・draw=${draw}: 床の平均 ${(sorted.reduce((a, b) => a + b, 0) / sorted.length).toFixed(1)}・` +
+        `明るい方から 1% ${bright.toFixed(1)}・点の真ん中（${line.toFixed(1)}）より明るい床 ${over.toFixed(3)}%${bad ? '（上限を越えた）' : ''}`,
+    );
+  }
+}
+
 // ---- 速いか ----
 
 async function speed() {
@@ -383,4 +455,4 @@ async function speed() {
   }
 }
 
-await (what === 'look' ? look() : speed());
+await { look, floor, speed }[what]();
