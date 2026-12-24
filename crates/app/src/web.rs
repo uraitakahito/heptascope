@@ -250,7 +250,7 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 
 /// 今の状態を、`document.body` の `data-` の欄に書く（`data-state`・`data-rows`・`data-points`・`data-view`・`data-x`・
 /// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-drawn`・`data-probe`・
-/// `data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
+/// `data-probe-color`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`）。
 fn write(status: &Status) {
@@ -291,6 +291,7 @@ fn write(status: &Status) {
         ("draw", status.style.to_owned()),
         ("drawn", status.drawn.to_string()),
         ("probe", status.probe.clone()),
+        ("probeColor", status.probe_color.clone()),
         // `probeOutside` は、属性の名では `data-probe-outside`。
         ("probeOutside", status.probe_outside.clone()),
         ("origin", status.origin.clone()),

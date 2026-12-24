@@ -201,6 +201,11 @@ impl Dots {
         }
     }
 
+    /// 箱の半分の幅（位置を作った時の物。床は、3 つ目の軸の端の面）。
+    pub fn edges(&self) -> [f32; 3] {
+        self.edges
+    }
+
     /// 点ごとの、床の同じ升に在る点の数。落とし線を、混んだ所ほど薄くするのに使う。数えるのは落とし線を描く点だけ（見せる点のうち、
     /// 時の窓 `window`（[`Scene::window`]）の内の点）で、ほかの点は 0。升は、床の辺をそれぞれ [`CELLS`] に分けた物。
     pub fn crowds(&self, window: Option<[f32; 2]>) -> Vec<f32> {
@@ -392,6 +397,8 @@ pub(crate) struct Room {
     pub(crate) drawn: usize,
     /// 最後に描いた、時の窓の内の点のうち、いちばん手前の点の中心（描いた点が無ければ無い）。
     pub(crate) probe: Option<Pos2>,
+    /// `probe` の点の、色の項目が決めた色（凡例の色。光を当てる前）。
+    pub(crate) probe_color: Option<egui::Color32>,
     /// 最後に描いた、時の窓の外の点のうち、いちばん手前の点の中心（窓が無い時と、描いた点が無ければ無い）。
     pub(crate) probe_outside: Option<Pos2>,
     /// 最後に描いた、原点の丸の中心（原点が目の後ろで写らない時と、枠の外へ写る時は無い）。
@@ -629,7 +636,7 @@ impl Room {
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, view: &View, lens: Lens, matched: &[bool]) {
         if !self.able() {
             // 前に描いた枚の印（点の数・点と原点の中心）は、もう当たらない。
-            (self.drawn, self.probe, self.probe_outside) = (0, None, None);
+            (self.drawn, self.probe, self.probe_color, self.probe_outside) = (0, None, None, None);
             (self.origin, self.hovered, self.last) = (None, None, None);
             ui.centered_and_justified(|ui| {
                 ui.label(mute(&t("space-unable")));
@@ -739,13 +746,13 @@ impl Room {
         // 点 `i` を指で選べるか（窓の内で、絞りに合う）。
         let hit = |i: usize| inside(i) && dots.shown.get(i).copied().unwrap_or(false);
         let window = lens.window;
+        let mut probes = None;
         match self.renderer.as_mut() {
             Some(renderer) => {
                 // 描いた点の数（目の前に写る点。GPU も同じ決まりで、目の手前の点を描かない）。数え直すのは、目か枠か
                 // 窓か点が替わった枚だけ。
                 if fresh || self.counted != Some((eye, area, window)) {
-                    let probes = count(&m, area, dots, inside);
-                    (self.drawn, self.probe, self.probe_outside) = probes;
+                    probes = Some(count(&m, area, dots, inside));
                     self.counted = Some((eye, area, window));
                 }
                 renderer.draw(
@@ -763,10 +770,15 @@ impl Room {
                 );
             }
             None => {
-                let probes = paint(&painter, &eye, &m, area, dots, inside);
-                (self.drawn, self.probe, self.probe_outside) = probes;
+                probes = Some(paint(&painter, &eye, &m, area, dots, inside));
                 self.counted = None;
             }
+        }
+        if let Some((drawn, near, outside)) = probes {
+            self.drawn = drawn;
+            self.probe = near.map(|(at, _)| at);
+            self.probe_color = near.map(|(_, i)| dots.fill[i]);
+            self.probe_outside = outside.map(|(at, _)| at);
         }
         marks.paint(&painter);
 
@@ -820,14 +832,14 @@ fn far_side(m: &Matrix, edges: [f32; 3], k: usize) -> f32 {
     if m[3][k] >= 0.0 { edges[k] } else { -edges[k] }
 }
 
-/// 描いた点の数と、時の窓の内の点・外の点それぞれの、いちばん手前の点の中心。
-type Probes = (usize, Option<Pos2>, Option<Pos2>);
+/// 描いた点の数と、時の窓の内の点・外の点それぞれの、いちばん手前の点の中心と番号。
+type Probes = (usize, Option<(Pos2, usize)>, Option<(Pos2, usize)>);
 
 /// 目の前に写る点の数と、窓の内・外のいちばん手前の点の中心（描き手の道。GPU も同じ決まりで、目の手前の点を描かない）。
 fn count(m: &Matrix, area: Rect, dots: &Dots, inside: impl Fn(usize) -> bool) -> Probes {
     let mut drawn = 0;
     // 窓の内と外の、いちばん手前の点（深さと中心）。
-    let mut nearest: [Option<(f32, Pos2)>; 2] = [None; 2];
+    let mut nearest: [Option<(f32, Pos2, usize)>; 2] = [None; 2];
     for (i, p) in dots.at.iter().enumerate() {
         if !dots.shown[i] {
             continue;
@@ -838,12 +850,12 @@ fn count(m: &Matrix, area: Rect, dots: &Dots, inside: impl Fn(usize) -> bool) ->
                 continue;
             }
             let best = &mut nearest[usize::from(!inside(i))];
-            if best.is_none_or(|(d, _)| s.depth < d) {
-                *best = Some((s.depth, pos2(s.x, s.y)));
+            if best.is_none_or(|(d, ..)| s.depth < d) {
+                *best = Some((s.depth, pos2(s.x, s.y), i));
             }
         }
     }
-    let [near_in, near_out] = nearest.map(|n| n.map(|(_, at)| at));
+    let [near_in, near_out] = nearest.map(|n| n.map(|(_, at, i)| (at, i)));
     (drawn, near_in, near_out)
 }
 
@@ -896,7 +908,7 @@ fn paint(
             .iter()
             .rev()
             .find(|d| inside(d.1) == want && !dots.hollow(d.1))
-            .map(|d| d.2)
+            .map(|d| (d.2, d.1))
     };
     (drawn.len(), near(true), near(false))
 }

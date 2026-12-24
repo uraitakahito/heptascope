@@ -240,6 +240,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             style: "",
             drawn: 0,
             probe: String::new(),
+            probe_color: String::new(),
             probe_outside: String::new(),
             origin: String::new(),
             window: String::new(),
@@ -419,6 +420,7 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             style: "",
             drawn: 0,
             probe: String::new(),
+            probe_color: String::new(),
             probe_outside: String::new(),
             origin: String::new(),
             window: String::new(),
@@ -1098,6 +1100,7 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             style: "old",
             drawn: 4,
             probe: opened.state().status().probe.clone(),
+            probe_color: opened.state().status().probe_color.clone(),
             probe_outside: String::new(),
             origin: opened.state().status().origin.clone(),
             window: String::new(),
@@ -1387,6 +1390,8 @@ fn 空間で描いた点の数を持ち_散布図では_0() {
         .unwrap();
     let at = spot(&harness, nearest);
     assert_eq!(status.probe, format!("{:.1},{:.1}", at.x, at.y));
+    // その点の色は、凡例の色（連なる色の 1 つ）を `#rrggbb` で。
+    assert!(status.probe_color.starts_with('#') && status.probe_color.len() == 7);
     let mut harness = harness;
     press(&mut harness, "散布図");
     assert_eq!(harness.state().status().drawn, 0);

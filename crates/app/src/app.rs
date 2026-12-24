@@ -1481,6 +1481,13 @@ impl App {
                 (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),
                 _ => String::new(),
             },
+            probe_color: match (seen, self.room.probe_color) {
+                (true, Some(color)) => {
+                    let [r, g, b, _] = color.to_srgba_unmultiplied();
+                    format!("#{r:02x}{g:02x}{b:02x}")
+                }
+                _ => String::new(),
+            },
             probe_outside: match (seen, self.room.probe_outside) {
                 (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),
                 _ => String::new(),
