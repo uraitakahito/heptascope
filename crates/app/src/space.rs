@@ -91,7 +91,7 @@ fn axis_color(k: usize) -> Color32 {
     }
 }
 
-/// 点の塗りの濃さ（欄の色に掛ける。Painter でも GPU でも同じ）。
+/// 点の塗りの濃さ（欄の色に掛ける）。描き手が無い時（Painter）に効く。GPU の描き手は、濃さを外して、凡例の色のまま描く。
 pub const FILL: f32 = 0.88;
 
 /// 点の縁の色（白の 3 割。`Color32::WHITE.gamma_multiply(0.3)` と同じ値）。縁は、塗りの円の外側に、太さ 1（画面の点の単位）で描く。
