@@ -11,6 +11,9 @@ import {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+// GPU の無い環境（CI）では、きれいな描き方が止まるまでに 1 枚の画面で 15〜20 秒かかる。`settled` の 60 秒を、2 枚の画面で待てる長さにする。
+test.describe.configure({ timeout: 150_000 });
+
 for (const [draw, name, shape] of [
   ['lite', '玉', ''],
   ['lite', '形', '&shape=outputTokens'],
