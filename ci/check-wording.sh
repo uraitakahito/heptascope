@@ -20,7 +20,7 @@
 # 特定のデータだけの言葉も断る（t-86rf。heptascope は、データソースが渡した名と解説をそのまま出し、どのデータも同じに扱う）:
 # - 画面の訳（*.ftl）・受け渡しの定義（*.schema.json）・コード（*.rs・*.js・*.html）: agent・トークン（token）・castlist・roster・Claude。
 #   コードでは、castlist にしか無い項目の id の字（"costPerResponse" など）も。試験（最初の #[cfg(test)] から後ろ）と見本（sample.rs）は見ない。
-# - README と本の docs/src（*.md・例の *.json）: agent・トークン・roster。castlist はデータソースの例として挙げてよい。例の頁
+# - README と本の docs/src（*.md・例の *.json）: agent・トークン・roster。castlist はデータソースの例として挙げてよい。例のページ
 #   （example-castlist.md）とその frame の例（example-usage.json）は見ない。
 # - 前の版の設定の名のように、要って残す行は「check-wording: off」と「check-wording: on」の行で囲む（囲みの内は見ない）。
 # - CHANGELOG.md とブラウザの試験（*.ts）は見ない。

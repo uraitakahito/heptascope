@@ -27,7 +27,7 @@ source-default = 既定のデータソース
 source-default-named = 既定のデータソース（{ $name }）
 notice-source-unlisted = データソースの一覧を読めないので、#source の { $source } の代わりに{ $default }を出しています。読み直すと、一覧も読み直します。
 notice-source-dropped = #source の { $source } はデータソースの一覧に無いので、{ $default }を出しています。
-notice-cut-pages = 途中まで: 読む頁の上限で止めました。期間を短くすると、全部を読めます。
+notice-cut-pages = 途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。
 notice-cut-time = 途中まで: { $source } を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。
 notice-cut-size = 途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。
 notice-cut-joined = 途中まで: 表 { $table } はデータソースが途中で切りました（相手の無い鍵と、結べなかった物の数が増えることがあります）。
@@ -166,8 +166,8 @@ space-raw-more = ほか { $rows } 行
 note-open = 詳しく ↗
 note-open-for = { $dim } { $value }: 詳しく ↗
 note-none = 解説なし
-note-page = 解説の頁 ↗
-note-page-for = { $dim }: 解説の頁 ↗
+note-page = 解説のページ ↗
+note-page-for = { $dim }: 解説のページ ↗
 
 ## 表と、しまった帯
 

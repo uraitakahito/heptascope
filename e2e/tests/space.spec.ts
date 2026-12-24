@@ -100,7 +100,7 @@ test('空間のカテゴリの軸に区画の帯を描き（data-bands）、引�
   expect(problems).toEqual([]);
 });
 
-// 別の試験にする: 同じ頁で `#` だけを替える goto は、頁を読み直さない（画面は `#` を開いた時にしか読まない）ので、
+// 別の試験にする: 同じページで `#` だけを替える goto は、ページを読み直さない（画面は `#` を開いた時にしか読まない）ので、
 // 割り当てが替わらない。
 test('空間の軸がみな数なら、区画の帯を描かない（data-bands は空）', async ({ page }) => {
   const problems = collectProblems(page);
@@ -131,7 +131,7 @@ test('散布図のカテゴリの軸に区画の帯を描き（data-scatter-band
   expect(problems).toEqual([]);
 });
 
-// 別の試験にする（同じ頁で `#` だけを替える goto は、頁を読み直さない）。
+// 別の試験にする（同じページで `#` だけを替える goto は、ページを読み直さない）。
 test('散布図の軸がみな数なら、区画の帯を描かない（data-scatter-bands は空）', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page, '/#x=cost&y=outputTokens');

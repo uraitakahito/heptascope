@@ -4,7 +4,7 @@
 //! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEPTASCOPE_DEFAULT_SOURCE`。無ければ `HEPTASCOPE_SOURCES` の
 //!   初めの名）の中継（`sources.rs`）に渡す。知らない名は 404。`table`・`next` は、そのままデータソースに渡す。
 //! - ここに在るのは、引数の形（[`Params`]）・期間の確かめ（[`window`]）・読む順の並び（[`Queue`]）・JSON の答えの形（[`json`]）。
-//!   データソースに聞く所・頁を辿る所・上限は `sources.rs`。
+//!   データソースに聞く所・ページを辿る所・上限は `sources.rs`。
 //! - 何も覚えない（控えも cache も持たない）。
 use std::sync::Arc;
 

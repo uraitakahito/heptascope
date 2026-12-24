@@ -363,7 +363,7 @@ pub struct App {
     polled_at: Option<i64>,
     /// 最後の枚で、散布図の指の下に在った点。
     hovered: Option<usize>,
-    /// 押された link（用語の項・値の解説の頁など）の URL（[`App::take_opens`] で入口が取り出して開く）。
+    /// 押された link（用語の項・値の解説のページなど）の URL（[`App::take_opens`] で入口が取り出して開く）。
     opens: Vec<String>,
     /// 最後に描いた散布図の、図の座標と画面の写し。
     plotted: Option<egui_plot::PlotTransform>,
@@ -399,7 +399,7 @@ impl App {
         Self::default()
     }
 
-    /// 押された link（用語の項・値の解説の頁など）の URL を取り出す（取り出した後は空）。ブラウザの入口が毎枚呼び、新しい tab で開く
+    /// 押された link（用語の項・値の解説のページなど）の URL を取り出す（取り出した後は空）。ブラウザの入口が毎枚呼び、新しい tab で開く
     /// （開く側は opener を渡さない）。画面は URL の先を読まない。
     pub fn take_opens(&mut self) -> Vec<String> {
         std::mem::take(&mut self.opens)
@@ -2637,11 +2637,11 @@ pub(crate) fn term_info(
         });
 }
 
-/// 用語の項と値の解説の頁を開く時に `window.open` へ渡す features。opener も referrer も渡さない（開いた頁が `window.opener` で
+/// 用語の項と値の解説のページを開く時に `window.open` へ渡す features。opener も referrer も渡さない（開いたページが `window.opener` で
 /// この tab を動かせないように）。ブラウザの入口（`web.rs`）が使い、試験が字を確かめる。
 pub const OPEN_FEATURES: &str = "noopener,noreferrer";
 
-/// 押された link（用語の項・値の解説の頁など）の URL を、描く間だけ置く egui の一時の置き場の id。
+/// 押された link（用語の項・値の解説のページなど）の URL を、描く間だけ置く egui の一時の置き場の id。
 fn opened_id() -> egui::Id {
     egui::Id::unique("heptascope-opened-terms")
 }
@@ -2693,8 +2693,8 @@ pub(crate) fn term_link(
     }
 }
 
-/// 右の盤の値の下の、値の解説（解説の付く列だけ）: 解説の 1 行（薄字。押せない字なので、link の色にしない）と、詳しい頁への link と
-/// host。解説の無い値は「解説なし」と、解説の全体の頁への link と host（その値の項が在るように読めないよう、字を分ける）。URL の無い物には
+/// 右の盤の値の下の、値の解説（解説の付く列だけ）: 解説の 1 行（薄字。押せない字なので、link の色にしない）と、詳しいページへの link と
+/// host。解説の無い値は「解説なし」と、解説の全体のページへの link と host（その値の項が在るように読めないよう、字を分ける）。URL の無い物には
 /// link を出さない。押した時の開き方は、用語の項の link と同じ（[`queue_open`]）。
 pub(crate) fn value_note(ui: &mut egui::Ui, view: &View, column: usize, i: usize) {
     let Some(note) = view.note(column, i) else {
@@ -4114,7 +4114,7 @@ mod tests {
     }
 
     #[test]
-    fn 手引きの頁の店の売り上げは_1_点の行に_隠した店の_id_を店の名で出す() {
+    fn 手引きのページの店の売り上げは_1_点の行に_隠した店の_id_を店の名で出す() {
         crate::i18n::set(Lang::Ja);
         let page = include_str!("../../../docs/src/sources.md");
         let section = &page[page.find("## 例: 店の売り上げ").unwrap()..];
@@ -4124,7 +4124,7 @@ mod tests {
         assert!(line.contains("地域・店 "), "{line}");
         assert!(
             include_str!("../../../docs/src/ui.md").contains(&line),
-            "画面の頁の字と同じ: {line}"
+            "画面のページの字と同じ: {line}"
         );
     }
 }

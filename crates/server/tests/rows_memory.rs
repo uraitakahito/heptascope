@@ -1,13 +1,13 @@
 //! memory の測り: 本物の binary の `/api/frame` を、偽のデータソースに向けて呼び、その process の memory の山（peak RSS）を出す。
 //! 1 つは、答えの上限ちょうど（4 MiB に近い）の frame を 1 度で返すデータソースの中継を、続けて呼んだ時の山。
-//! もう 1 つは、頁（`next`）で返すデータソースを heptascope が上限まで辿った時の山（行の上限に届く小さな行・継いだ大きさの
+//! もう 1 つは、ページ（`next`）で返すデータソースを heptascope が上限まで辿った時の山（行の上限に届く小さな行・継いだ大きさの
 //! 上限に届く大きな行・使用量の 22 列の行の 3 つの形）。
 //!
 //! 遅いので、ふだんの `cargo test` と CI では流さない（`#[ignore]`）。流し方（出す binary と同じ release の作りで測る）:
 //!
 //! ```sh
 //! cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山
-//! cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 頁で返すデータソースを上限まで辿った時の_memory_の山
+//! cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact ページで返すデータソースを上限まで辿った時の_memory_の山
 //! ```
 //!
 //! 偽のデータソースは、この試験の process の中に立てる（測る binary とは別の process なので、偽のデータソースの memory は数に入らない）。
@@ -176,7 +176,7 @@ fn big_frame(n: usize) -> String {
     frame_of(n, 0, None)
 }
 
-/// `n` 行の frame。`pad` はセッションの名に足す字の数（行を大きくする）、`next` は次の頁の印。
+/// `n` 行の frame。`pad` はセッションの名に足す字の数（行を大きくする）、`next` は次のページの印。
 fn frame_of(n: usize, pad: usize, next: Option<&str>) -> String {
     let pad = "x".repeat(pad);
     let values = json!([
@@ -281,7 +281,7 @@ async fn 上限ちょうどの_frame_を返すデータソースを続けて読�
     );
     println!("  起きた直後の RSS: {:.1} MiB", mib(before * 1024));
     println!("  memory の山（peak RSS）: {:.1} MiB", mib(peak));
-    // 8804 の container の memory は 200 MiB なので、余りを残して 150 MiB で止める（頁を辿る試験と同じ線）。
+    // 8804 の container の memory は 200 MiB なので、余りを残して 150 MiB で止める（ページを辿る試験と同じ線）。
     assert!(
         mib(peak) < 150.0,
         "memory の山が 150 MiB を越えた: {:.1} MiB",
@@ -289,10 +289,10 @@ async fn 上限ちょうどの_frame_を返すデータソースを続けて読�
     );
 }
 
-/// 頁の印の置き字（偽のデータソースが、頁ごとに次の印へ書き替える）。
+/// ページの印の置き字（偽のデータソースが、ページごとに次の印へ書き替える）。
 const NEXT: &str = "@next@";
 
-/// 使用量の行の 1 頁の大きさ（3.5 MiB。使用量の frame を出すデータソースが頁を切る所）。
+/// 使用量の行の 1 ページの大きさ（3.5 MiB。使用量の frame を出すデータソースがページを切る所）。
 const USAGE_PAGE: usize = 3_670_016;
 
 /// 使用量の、22 列の `n` 行の frame（値は本物に近い長さ）。
@@ -452,12 +452,12 @@ fn usage_frame_of(n: usize, next: Option<&str>) -> String {
     .to_string()
 }
 
-/// 頁で返す外のデータソースの行の形。
+/// ページで返す外のデータソースの行の形。
 #[derive(Clone, Copy)]
 enum Shape {
-    /// 6 列の行。セッションの名に、この数の字を足す（データソースの答えの上限 [`SOURCE_LIMIT`] までの頁）。
+    /// 6 列の行。セッションの名に、この数の字を足す（データソースの答えの上限 [`SOURCE_LIMIT`] までのページ）。
     Padded(usize),
-    /// 使用量の 22 列の行（1 頁 [`USAGE_PAGE`] までの頁）。
+    /// 使用量の 22 列の行（1 ページ [`USAGE_PAGE`] までのページ）。
     Usage,
 }
 
@@ -477,13 +477,13 @@ impl Shape {
     }
 }
 
-/// 上限（[`Shape::limit`]）を越えない、いちばん多い行（100 行きざみ）の、次の頁の印を持つ頁（行の数と本文）。
+/// 上限（[`Shape::limit`]）を越えない、いちばん多い行（100 行きざみ）の、次のページの印を持つページ（行の数と本文）。
 fn page_at_limit(shape: Shape) -> (usize, String) {
     let limit = shape.limit();
     let sample = shape.frame(100).len() - shape.frame(0).len();
     let mut n = (limit - shape.frame(0).len()) / sample * 100;
     let mut body = shape.frame(n);
-    // 印は、置き字より長くなる（`p` と頁の番号。8 桁まで）。
+    // 印は、置き字より長くなる（`p` とページの番号。8 桁まで）。
     while body.len() + 8 > limit {
         n -= 100;
         body = shape.frame(n);
@@ -491,7 +491,7 @@ fn page_at_limit(shape: Shape) -> (usize, String) {
     (n, body)
 }
 
-/// どこまでも次の頁を返す偽のデータソース（どの頁も `page` の行。印は `p<頁の番号>`）。聞かれた頁の数を数える。
+/// どこまでも次のページを返す偽のデータソース（どのページも `page` の行。印は `p<ページの番号>`）。聞かれたページの数を数える。
 async fn endless(page: String) -> (Fake, Arc<AtomicUsize>) {
     let page = Arc::new(page);
     let asked = Arc::new(AtomicUsize::new(0));
@@ -518,23 +518,23 @@ fn path() -> String {
     format!("/api/frame?from={}&to={}", WINDOW.0, WINDOW.1)
 }
 
-/// 頁で返すデータソースの 3 つの形: 小さな行（行の上限 10 万に先に届く）・大きな行（継いだ大きさの上限に先に届く）・
-/// 使用量の 22 列の行（3.5 MiB の頁で返す）。返すのは、形の名・行の形・切れる訳。
-/// 使用量の行（1 行 266 byte ほど）は、継いだ大きさの上限より先に、行の上限 10 万に届く（8 頁・109,600 行・27.9 MiB）。
-/// 2026-12-12 に測った山は、小さな行 21.1 MiB・大きな行（12 頁・47.6 MiB を継ぐ）64.0 MiB・使用量の行 42.3 MiB。
+/// ページで返すデータソースの 3 つの形: 小さな行（行の上限 10 万に先に届く）・大きな行（継いだ大きさの上限に先に届く）・
+/// 使用量の 22 列の行（3.5 MiB のページで返す）。返すのは、形の名・行の形・切れる訳。
+/// 使用量の行（1 行 266 byte ほど）は、継いだ大きさの上限より先に、行の上限 10 万に届く（8 ページ・109,600 行・27.9 MiB）。
+/// 2026-12-12 に測った山は、小さな行 21.1 MiB・大きな行（12 ページ・47.6 MiB を継ぐ）64.0 MiB・使用量の行 42.3 MiB。
 const SHAPES: [(&str, Shape, &str); 3] = [
     ("小さな行", Shape::Padded(0), "pages"),
     ("大きな行", Shape::Padded(2000), "size"),
     ("使用量の行", Shape::Usage, "pages"),
 ];
 
-/// 継いだ答えを確かめ、行の数を返す: heptascope が上限で切り、次の頁の印を付けている。
+/// 継いだ答えを確かめ、行の数を返す: heptascope が上限で切り、次のページの印を付けている。
 fn cut_rows(body: &[u8], per_page: usize, by: &str) -> usize {
     let frame = Frame::parse(std::str::from_utf8(body).unwrap()).unwrap();
     assert!(frame.truncated);
     assert_eq!(frame.truncated_by.as_deref(), Some(by));
     assert!(frame.next.is_some());
-    assert_eq!(frame.rows() % per_page, 0, "切るのは頁の境");
+    assert_eq!(frame.rows() % per_page, 0, "切るのはページの境");
     match by {
         "pages" => assert!(frame.rows() >= heptascope::SOURCE_MAX_ROWS),
         _ => assert!(
@@ -546,10 +546,10 @@ fn cut_rows(body: &[u8], per_page: usize, by: &str) -> usize {
     frame.rows()
 }
 
-/// 頁を辿る中継の山。
+/// ページを辿る中継の山。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "memory の測り。遅いので、手で流す（file の頭の命令）"]
-async fn 頁で返すデータソースを上限まで辿った時の_memory_の山() {
+async fn ページで返すデータソースを上限まで辿った時の_memory_の山() {
     assert_eq!(heptascope::SOURCE_MAX_BYTES, SOURCE_LIMIT);
     for (name, shape, by) in SHAPES {
         let (per_page, page) = page_at_limit(shape);
@@ -568,7 +568,7 @@ async fn 頁で返すデータソースを上限まで辿った時の_memory_の
 
         println!("heptascope-server (pid {pid})・{name}");
         println!(
-            "  頁: {per_page} 行・{:.2} MiB（{page_bytes} byte。1 行 {} byte ほど）を {} 頁",
+            "  ページ: {per_page} 行・{:.2} MiB（{page_bytes} byte。1 行 {} byte ほど）を {} ページ",
             mib(page_bytes as u64),
             page_bytes / per_page,
             asked.load(Ordering::SeqCst)

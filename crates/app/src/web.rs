@@ -202,7 +202,7 @@ impl eframe::App for Shell {
     }
 }
 
-/// 用語の項・値の解説の頁などの URL を新しい tab で開く。opener も referrer も渡さない（`noopener,noreferrer`。開いた頁が `window.opener` で
+/// 用語の項・値の解説のページなどの URL を新しい tab で開く。opener も referrer も渡さない（`noopener,noreferrer`。開いたページが `window.opener` で
 /// この tab を動かせないように）。egui の link の開き方（`window.open(url, "_blank")`）は opener を渡すので使わない。
 /// URL はどのデータソースも書ける字なので、芯が受ける形に絞ってある（`frame.rs` の `term`・`links`・`valueNotes` の読み）。
 fn open(url: &str) {

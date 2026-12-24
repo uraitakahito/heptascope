@@ -37,7 +37,7 @@ pub const CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
 /// 1 つの問い合わせにかけてよい長さ（`/api/frame` のほかのパス）。過ぎれば 503 `Unavailable` で返す。
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// `/api/frame` の 1 つの問い合わせにかけてよい長さ。データソースの頁を辿るので、ほかのパスより長い。
+/// `/api/frame` の 1 つの問い合わせにかけてよい長さ。データソースのページを辿るので、ほかのパスより長い。
 /// データソースを読む全体にかけてよい長さ（[`SOURCE_BUDGET`]）より長くする（呼ぶ先を待つ長さは、自分の時間切れより短く）。
 pub const ROWS_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -52,22 +52,22 @@ pub const SOURCE_BUDGET: Duration = Duration::from_secs(15);
 /// 小さめにする（review-33）。
 pub const SOURCE_MAX_BYTES: usize = 4 * 1024 * 1024;
 
-/// 外のデータソースの頁を辿って継ぐ行の上限。届いたら、頁の境で止め、そこまでの行に切れた印（`truncatedBy: "pages"`）を付ける。
+/// 外のデータソースのページを辿って継ぐ行の上限。届いたら、ページの境で止め、そこまでの行に切れた印（`truncatedBy: "pages"`）を付ける。
 pub const SOURCE_MAX_ROWS: usize = 100_000;
 
-/// 外のデータソースの 1 つの問いで辿る頁の上限。届いたら、行の上限と同じに止める。
+/// 外のデータソースの 1 つの問いで辿るページの上限。届いたら、行の上限と同じに止める。
 pub const SOURCE_MAX_PAGES: usize = 64;
 
-/// 外のデータソースの頁を継いだ本文の大きさの上限。次の頁が上限（[`SOURCE_MAX_BYTES`]）いっぱいでも越えない時だけ、続きを読む。
-/// 越えるなら、頁の境で止め、切れた印（`truncatedBy: "size"`）を付ける。memory の山を抑える大きさ（試験 `rows_memory` で測る。
+/// 外のデータソースのページを継いだ本文の大きさの上限。次のページが上限（[`SOURCE_MAX_BYTES`]）いっぱいでも越えない時だけ、続きを読む。
+/// 越えるなら、ページの境で止め、切れた印（`truncatedBy: "size"`）を付ける。memory の山を抑える大きさ（試験 `rows_memory` で測る。
 /// 上げる時は測り直す）。継いだ答えは、流し終えるまで読む順を握るので、同時に持つのは 1 つ分。
 /// 48 MiB は、使用量の 22 列の行（1 行 266 byte ほど）が、ここより先に行の上限（[`SOURCE_MAX_ROWS`]）に届く大きさ
-/// （8 頁・109,600 行・27.9 MiB）に、行の長いデータソースの余りを足した数。2026-12-12 に測った山は、
-/// 上限いっぱい（12 頁・47.6 MiB）まで継いだ時で 64.0 MiB、使用量の行で 42.3 MiB（試験の線は 150 MiB）。
+/// （8 ページ・109,600 行・27.9 MiB）に、行の長いデータソースの余りを足した数。2026-12-12 に測った山は、
+/// 上限いっぱい（12 ページ・47.6 MiB）まで継いだ時で 64.0 MiB、使用量の行で 42.3 MiB（試験の線は 150 MiB）。
 /// 測ったのは server の memory だけで、画面の側（[`SOURCE_DRAIN`] の内に読み終えるか・WebAssembly の読みの重さ）は測っていない。
 pub const SOURCE_MAX_JOINED: usize = 48 * 1024 * 1024;
 
-/// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ（継ぎ終えた時から数える）。過ぎれば、本文を誤りで終え（持っていた頁を捨てる）、
+/// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ（継ぎ終えた時から数える）。過ぎれば、本文を誤りで終え（持っていたページを捨てる）、
 /// 読む順を次の問いへ回す。頭だけ読んで止まった送り先が、外のデータソースへの問いをみな止め続けないため。並んで待つ問いの期限
 /// （[`SOURCE_BUDGET`]）より短くする（前の問いが切られるのを待って、まだ読める）。
 pub const SOURCE_DRAIN: Duration = Duration::from_secs(5);
@@ -88,11 +88,11 @@ pub struct Config {
     pub source_budget: Duration,
     /// 外のデータソースの答えの本文の上限（既定は [`SOURCE_MAX_BYTES`]）。
     pub source_max_bytes: usize,
-    /// 外のデータソースの頁を辿って継ぐ行の上限（既定は [`SOURCE_MAX_ROWS`]）。
+    /// 外のデータソースのページを辿って継ぐ行の上限（既定は [`SOURCE_MAX_ROWS`]）。
     pub source_max_rows: usize,
-    /// 外のデータソースの 1 つの問いで辿る頁の上限（既定は [`SOURCE_MAX_PAGES`]）。
+    /// 外のデータソースの 1 つの問いで辿るページの上限（既定は [`SOURCE_MAX_PAGES`]）。
     pub source_max_pages: usize,
-    /// 外のデータソースの頁を継いだ本文の大きさの上限（既定は [`SOURCE_MAX_JOINED`]）。
+    /// 外のデータソースのページを継いだ本文の大きさの上限（既定は [`SOURCE_MAX_JOINED`]）。
     pub source_max_joined: usize,
     /// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ（既定は [`SOURCE_DRAIN`]）。
     pub source_drain: Duration,
