@@ -334,7 +334,7 @@ mod tests {
                 "2026-12-01T10:03:00Z"
             ],
             ["a", "a", "a", "b", "a"],
-            ["se", "tpm", "se", "se", "pm"],
+            ["se", "tpm", "se", "se", "ceo"],
             [1.0, 2.0, 4.0, 8.0, null],
             [1, 2, 1, 0, 1],
             [5, 9, 1, 1, 7],
@@ -371,7 +371,7 @@ mod tests {
         // 時刻の役の列は、点の時刻。
         assert_eq!(m.column("time"), Some(&MergedColumn::Time(m.t_ms.clone())));
         // 名の表は、frame の行に初めて出た順（束ねて消えた行の名も入る）。
-        assert_eq!(table(&m, "role"), ["se", "tpm", "pm"]);
+        assert_eq!(table(&m, "role"), ["se", "tpm", "ceo"]);
         assert_eq!(m.index("cost"), Some(3));
         assert_eq!(m.names.len(), 10);
         assert_eq!(m.column("nothing"), None);
@@ -413,7 +413,7 @@ mod tests {
                 "2026-12-01T10:01:00Z"
             ],
             ["a", "a", "a", "a"],
-            ["se", "tpm", "pm", "sre"],
+            ["se", "tpm", "ceo", "sre"],
             [1, 1, 1, 1],
             [1, 1, 1, 1],
             [1, 1, 1, 1],
