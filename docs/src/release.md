@@ -21,7 +21,7 @@ image は public で、だれでも取って中を見られる。**出すのは 
 
 初めの release の前に、repo の設定を見る（workflow の file だけでは決まらない物）。
 
-| 設定 | 所 | 無いと |
+| 設定 | 設定のしかた | 無いと |
 |---|---|---|
 | GitHub Pages を GitHub Actions から出す | Settings → Pages → Build and deployment → Source を「GitHub Actions」に | docs の workflow の job `deploy` が落ち、本が出ない |
 | `github-pages` の環境に、tag `v*` からの deploy を許す | Settings → Environments → `github-pages` → Deployment branches and tags に、tag の決まり `v*` を足す（初めは main の branch だけが許されている） | tag の push で動いた job `deploy` が、環境の決まりで断られる（main からの手動の起動は通る） |

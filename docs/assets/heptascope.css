@@ -76,6 +76,20 @@ html {
   font-weight: 700;
 }
 
+/* 初めの列（名の列）は、隣の列の字が長いとブラウザが 1 字の幅まで詰めるので、いちばん狭い幅を決める。
+   狭い画面では、隣の列の字が読める幅を残すように、小さくする。 */
+.content table th:first-child,
+.content table td:first-child {
+  min-width: 6.5em;
+}
+
+@media (max-width: 600px) {
+  .content table th:first-child,
+  .content table td:first-child {
+    min-width: 3.5em;
+  }
+}
+
 /* コードの塊: 角を丸め、上下に余白を取る。 */
 .content pre {
   margin-block: 1.2em;
