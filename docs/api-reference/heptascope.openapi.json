@@ -1123,7 +1123,7 @@
     "/api/sources": {
       "get": {
         "description": "聞く先の URL は出さない（画面はデータソースを直に読まないので要らず、中の host と port を外に見せない）。\n表の一覧 `tables` と題 `title` は設定に書かず、データソースが frame で述べた物を、一度読めた後に覚えて出す（起こし直すと消える）。",
-        "operationId": "list",
+        "operationId": "sources",
         "responses": {
           "200": {
             "content": {
@@ -1529,7 +1529,7 @@
     "/licenses/{name}": {
       "get": {
         "description": "image の中でだけ在る（手元の `cargo run` などでは 404）。",
-        "operationId": "serve",
+        "operationId": "licenses",
         "parameters": [
           {
             "description": "file の名",

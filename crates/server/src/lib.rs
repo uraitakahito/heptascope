@@ -192,6 +192,7 @@ pub(crate) enum Status {
 /// 呼ぶ先（データソース）には依らない。
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
+    operation_id = "healthz",
     path = HEALTHZ_PATH,
     responses((status = 200, description = "生きている", body = Health)),
 ))]

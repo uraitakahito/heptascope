@@ -163,3 +163,21 @@ fn from_と_to_は要る引数() {
 fn api_の版は_受け渡しの形の版() {
     assert_eq!(document()["info"]["version"], "1");
 }
+
+#[test]
+fn 口の_operation_id_は_本の_link_が指す名() {
+    // 本のページは、口の節へ #operation/<id> で link を張る（docs/src の api-reference/index.md#operation/… と、前の api.html の送り）。
+    let doc = document();
+    let got: BTreeMap<&str, &str> = operations(&doc)
+        .map(|(path, operation)| (path.as_str(), operation["operationId"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        got,
+        BTreeMap::from([
+            ("/api/frame", "frame"),
+            ("/api/sources", "sources"),
+            ("/healthz", "healthz"),
+            ("/licenses/{name}", "licenses"),
+        ])
+    );
+}

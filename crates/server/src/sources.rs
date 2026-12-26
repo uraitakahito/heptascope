@@ -133,6 +133,7 @@ impl Label {
 /// 表の一覧 `tables` と題 `title` は設定に書かず、データソースが frame で述べた物を、一度読めた後に覚えて出す（起こし直すと消える）。
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
+    operation_id = "sources",
     path = PATH,
     responses((
         status = 200,

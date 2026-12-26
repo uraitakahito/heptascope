@@ -54,6 +54,7 @@ pub(crate) fn names() -> Vec<&'static str> {
 /// image の中でだけ在る（手元の `cargo run` などでは 404）。
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
+    operation_id = "licenses",
     path = PATH,
     params(("name" = String, Path, description = "file の名", example = "heptascope-web.third-party.txt")),
     responses(

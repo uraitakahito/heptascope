@@ -148,6 +148,7 @@ pub(crate) fn utc(t: OffsetDateTime) -> String {
 /// 何も覚えない（控えも cache も持たない）。
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
+    operation_id = "frame",
     path = PATH,
     params(Params),
     responses((
