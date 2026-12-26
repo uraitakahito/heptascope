@@ -1983,7 +1983,7 @@ impl App {
                     s.align.clear();
                 }
                 let axes = s.axes(view);
-                align_box(ui, &mut s.align, view, &axes);
+                align_box(ui, screen, &mut s.align, view, &axes);
                 slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
                 slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
                 // 形は空間だけ。選びは見せたまま、押せなくする（空間に戻れば、そのまま効く）。
@@ -2036,7 +2036,7 @@ impl App {
                     s.align.clear();
                 }
                 let axes = s.axes(view).axes();
-                align_box(ui, &mut s.align, view, &axes);
+                align_box(ui, screen, &mut s.align, view, &axes);
                 slot(ui, screen, view, ("color", &t("slot-color")), &mut s.color);
                 slot(ui, screen, view, ("size", &t("slot-size")), &mut s.size);
                 shape_slot(ui, screen, view, &mut s.shape);
@@ -2683,6 +2683,24 @@ pub(crate) fn term_info(
     view: &View,
     column: impl heptascope_core::view::ColumnRef,
 ) {
+    info_mark(ui, name, popup, |ui| {
+        ui.label(RichText::new(i18n::label(view, column)).strong());
+        if let Some(text) = i18n::description(view, column) {
+            ui.add(egui::Label::new(RichText::new(text).size(11.5)).wrap());
+        }
+        term_link(ui, view.field(column), i18n::label(view, column));
+    });
+}
+
+/// 名の横の ℹ（枠の無い button）。押すと `contents` を小さな枠（幅 220 まで）に出し、外を押すと閉じる。読み上げの名は
+/// 「<`name`> の説明」。欄の説明（[`term_info`]）と「同じ尺度にそろえる軸」の説明（[`align_box`]）が使い、形をそろえる。
+/// 返すのは ℹ の button の応え（呼ぶ側が tooltip を足せる）。
+fn info_mark(
+    ui: &mut egui::Ui,
+    name: &str,
+    popup: egui::Id,
+    contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
     // ℹ（U+2139）は、egui に同梱の font のうち NotoEmoji だけに在る字。egui 0.37 では、NotoEmoji は feature `monochrome_emoji_fonts` が
     // 要り、入れていない（入るのは Ubuntu-Light・Hack・egui-icons）。Web では、同梱の font に無い字を、eframe がブラウザの canvas で描く
     // （`eframe` の `web/canvas_glyphs.rs`）ので、ℹ も、見る人のブラウザを動かす環境の font で描かれる。
@@ -2694,12 +2712,9 @@ pub(crate) fn term_info(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_max_width(220.0);
-            ui.label(RichText::new(i18n::label(view, column)).strong());
-            if let Some(text) = i18n::description(view, column) {
-                ui.add(egui::Label::new(RichText::new(text).size(11.5)).wrap());
-            }
-            term_link(ui, view.field(column), i18n::label(view, column));
+            contents(ui);
         });
+    info
 }
 
 /// 用語の項と値の解説のページを開く時に `window.open` へ渡す features。opener も referrer も渡さない（開いたページが `window.opener` で
@@ -2928,11 +2943,24 @@ fn style_box(ui: &mut egui::Ui, room: &mut Room) {
 const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// 「同じ尺度にそろえる軸」の題・軸ごとのチェック（そろえられない軸は灰にし、指を乗せると訳）・状態の 1 行。
-/// チェックを押すと、その画面は人の選びを保つ（[`Aligns::set`]）。
-fn align_box(ui: &mut egui::Ui, align: &mut Aligns, view: &View, axes: &[Axis]) {
+/// そろえられる軸が無い時は、状態の 1 行を盤に出さず、題の横の ℹ（[`info_mark`]。欄の ℹ と同じ形）に出す（押すと枠、
+/// カーソルを乗せると同じ字）。チェックを押すと、その画面は人の選びを保つ（[`Aligns::set`]）。
+fn align_box(ui: &mut egui::Ui, screen: Screen, align: &mut Aligns, view: &View, axes: &[Axis]) {
     ui.add_space(4.0);
-    ui.label(RichText::new(t("align-title")).strong().size(12.5));
     let now = align.resolve(view, axes);
+    let title = t("align-title");
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(&title).strong().size(12.5));
+        if now.note == Note::Unavailable {
+            let why = t("align-none");
+            let popup = egui::Id::unique(("term-info", screen.id(), "align"));
+            info_mark(ui, &title, popup, |ui| {
+                ui.label(RichText::new(&title).strong());
+                ui.add(egui::Label::new(RichText::new(&why).size(11.5)).wrap());
+            })
+            .on_hover_text(&why);
+        }
+    });
     let can = align::eligible(view, axes);
     ui.horizontal(|ui| {
         for (k, name) in AXIS_NAMES.iter().take(axes.len()).enumerate() {
@@ -2947,11 +2975,13 @@ fn align_box(ui: &mut egui::Ui, align: &mut Aligns, view: &View, axes: &[Axis]) 
             }
         }
     });
-    ui.label(mute(&note_text(view, axes, &now)));
+    if let Some(text) = note_text(view, axes, &now) {
+        ui.label(mute(&text));
+    }
 }
 
-/// そろえの状態の 1 行の字。
-fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> String {
+/// そろえの状態の 1 行の字。そろえられる軸が無い時は無い（訳は題の横の ℹ に出す。[`align_box`]）。
+fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> Option<String> {
     let names = |on: bool| -> Vec<&str> {
         AXIS_NAMES
             .iter()
@@ -2994,17 +3024,17 @@ fn note_text(view: &View, axes: &[Axis], now: &Aligned) -> String {
                 text.push('\n');
                 text.push_str(&t("align-squashed-note"));
             }
-            text
+            Some(text)
         }
-        Note::Free => t("align-free"),
-        Note::Squashed { axis, ratio } => t_args(
+        Note::Free => Some(t("align-free")),
+        Note::Squashed { axis, ratio } => Some(t_args(
             "align-squash-free",
             &[
                 ("axis", AXIS_NAMES.get(axis).copied().unwrap_or("?").into()),
                 ("ratio", fraction(ratio).into()),
             ],
-        ),
-        Note::Unavailable => t("align-none"),
+        )),
+        Note::Unavailable => None,
     }
 }
 
