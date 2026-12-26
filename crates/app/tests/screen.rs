@@ -3252,6 +3252,7 @@ fn チェックを外すと伸ばし_刻み方を片方だけ替えると灰に�
     let mut harness = started("#x=inputTokens&y=outputTokens");
     harness.run();
     assert_align(&harness, "xy", "aligned", "X : Y = 1 : 1");
+    let top = check(&harness, "X").rect().top();
     // X を外す: 今の伸ばし方（範囲は、それぞれの値の幅に余白を足した物）。
     toggle(&mut harness, "X");
     assert_align(&harness, "", "free", FREE);
@@ -3271,6 +3272,8 @@ fn チェックを外すと伸ばし_刻み方を片方だけ替えると灰に�
     assert_eq!(harness.state().status().y_scale, "linear");
     assert!(!enabled(&harness, "X") && !enabled(&harness, "Y"));
     assert_unaligned(&harness);
+    // 題の横に ℹ が出ても、チェックの行は上下しない。
+    assert_eq!(check(&harness, "X").rect().top(), top);
     // log に戻すと、またそろう。
     harness.get_all_by_label("log").nth(1).unwrap().click();
     harness.run();
