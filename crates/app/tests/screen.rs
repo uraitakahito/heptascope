@@ -3209,6 +3209,32 @@ fn 初めの割り当てには_そろえられる軸が無く_チェックはみ
 }
 
 #[test]
+fn そろえられない時の_i_はカーソルを乗せても訳を出し_英語の画面でも同じ() {
+    // カーソルを乗せると、押さなくても同じ字（tooltip）。
+    let mut ja = loaded(answer(sample()));
+    assert_unaligned(&ja);
+    let at = ja.get_by_label(ALIGN_INFO).rect().center();
+    ja.hover_at(at);
+    for _ in 0..30 {
+        ja.step();
+    }
+    ja.run();
+    assert!(shown(&ja, NONE), "乗せると訳");
+    // 英語の画面: 訳の字は盤に無く、題の横の ℹ を押すと出る。
+    let mut app = App::starting("").with_lang(Lang::En);
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut en = harness(app);
+    assert_eq!(en.state().status().align_note, "none");
+    assert!(!shown(&en, EN_NONE), "訳の字は盤に常には出さない");
+    press(&mut en, "About Same scale");
+    assert!(shown(&en, EN_NONE), "押すと訳");
+}
+
+/// 英語の画面の、そろえられる軸が無い時の訳。
+const EN_NONE: &str = "Nothing to align (needs 2 same-unit axes)";
+
+#[test]
 fn 入力と出力の_log_は既定でそろい_1_単位の長さが縦横で同じで_点は切れない() {
     let mut harness = loaded(answer(sample()));
     choose(&mut harness, "X 軸", "入力トークン");
