@@ -4,7 +4,7 @@
 
 ## 0.40.0
 
-受け渡しの列のまとめ方の欄の名を、略さない `aggregate` に替えた版（t-57ru）。画面の振る舞い・`/api/frame`・`/api/sources`・設定・口（8080）・受け渡しの版（`heptascope/1`）は 0.39.1 と同じ。**castlist をデータソースにするなら、列のまとめ方を `aggregate` で書く版（6.5.2 より後）から**。
+受け渡しの列のまとめ方の欄の名を、略さない `aggregate` に替えた版（t-57ru）。画面の描き方・`/api/sources`・設定・口（8080）・受け渡しの版（`heptascope/1`）は 0.39.1 と同じ。`/api/frame` は、前の名 `agg` を書いた frame に 502 を返す（下の「受け渡し」。今の castlist 6.5.2 の frame も、そうなる）。**castlist をデータソースにするなら、列のまとめ方を `aggregate` で書く版（6.5.2 より後）から**。
 
 - **受け渡し**: 列のまとめ方は `aggregate` で書く（語と意味は前の `agg` と同じ: `sum`・`max`・`min`・`latest`・`median`・`{"ratio": [分子, 分母]}`）。前の名 `agg` は読まない。`agg` を書いた列があると、そのデータソースだけを「読めない」にする（`/api/frame` は 502。誤りの字は「列 X の agg は、heptascope 0.40.0 で aggregate に替わった」）。知らない欄として捨てると、最大・比の列が黙って足してまとめられ、違う値が出るため。両方を読む期間は置かない（本の「受け渡し」の「版」）。
 - **JSON Schema**: 列の `aggregate` を受け、`agg` を断る（`heptascope-1.schema.json`）。

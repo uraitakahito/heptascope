@@ -193,7 +193,7 @@ container start heptascope
 
 <!-- check-wording: on -->
 
-- castlist は 6.0.0 から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす。0.35.0 を通る間は 5.2.0 でも動く）。
+- castlist は、列のまとめ方を `aggregate` で書く版（6.5.2 より後）から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす。0.35.0 を通る間は 5.2.0 でも動く。上の「0.39.x 以前から上げる」）。
 - `HEPTASCOPE_SOURCES` の初めに castlist を書けば、画面が初めに開くデータソースは、今までどおり castlist（初めでない所に書くなら `HEPTASCOPE_DEFAULT_SOURCE=castlist`）。前の URL（`#source` の無い物・`#source=castlist`）は、そのまま開ける。
 - 前の 3 つの設定は、起こす行から外す（0.34.x までは、残っていても起きた。0.35.0 からは、残っていると起きない）。
 
