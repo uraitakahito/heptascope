@@ -1394,7 +1394,7 @@ fn scaffold(
                 continue;
             }
             let galley = painter.layout_no_wrap(
-                i18n::shown(&i18n::name(&tick.text), Cap::Axis),
+                i18n::name_in(&tick.text, Cap::Axis),
                 FontId::proportional(TICK_FONT),
                 FG,
             );

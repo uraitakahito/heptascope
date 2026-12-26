@@ -3180,10 +3180,7 @@ fn label(
     if view.labelled(axis, mark.value, *range.start(), *range.end()) {
         // 等間隔の数は、目盛りの刻みを書き分けられる細かさまで書く。
         // カテゴリの名の無い印は、その言語の字にする（数・時刻の字は、そのまま）。
-        i18n::shown(
-            &i18n::name(&view.tick_by(axis, mark.value, mark.step_size)),
-            Cap::Axis,
-        )
+        i18n::name_in(&view.tick_by(axis, mark.value, mark.step_size), Cap::Axis)
     } else {
         String::new()
     }

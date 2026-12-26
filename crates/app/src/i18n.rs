@@ -203,7 +203,14 @@ fn within<T>(lang: Lang, f: impl FnOnce() -> T) -> T {
 /// 表の名（結んだ点の欄の名・結べなかった物の注・右の盤の素の行に出す）: 表の frame のデータソースの見せる名（無ければデータソースの名）。
 /// データソースの既定でない表（frame の `table` が在る）は、見せる名に表の名を添える（同じデータソースの 2 つの表を見分ける）。
 pub fn table_name(frame: &Frame) -> String {
-    let title = pick(&frame.source.title).unwrap_or_else(|| frame.source.name.clone());
+    shown(&table_name_raw(frame), Cap::Name)
+}
+
+/// [`table_name`] の、描く前の字（[`shown`] を通していない字。ほかの字とつないでから 1 度だけ通すため）。
+fn table_name_raw(frame: &Frame) -> String {
+    let title = pick_raw(&frame.source.title)
+        .unwrap_or(&frame.source.name)
+        .to_owned();
     match &frame.table {
         Some(table) => t_args(
             "joined-table",
@@ -215,14 +222,16 @@ pub fn table_name(frame: &Frame) -> String {
 
 /// 結んだ点の列の見せる名（日本語と英語）: 表 `table` の列 `field` の名（[`field_label`]）に、表の名（[`table_name`]）を
 /// 添える。結んだ表の列の記述に持たせる（どちらの言語の字も持つので、言語を替えても、描く時に今の言語の字を引く）。
+/// 描く時に [`pick`] が 1 度だけ [`shown`] を通すので、ここでは元の字のままつなぐ（2 度通すと、2 度めが印を字と見て、印の途中で切る）。
 pub fn joined_label(field: &Field, table: &Frame) -> Text {
     let text = |lang| {
         within(lang, || {
+            let label = pick_raw(&field.label).unwrap_or(&field.name);
             t_args(
                 "joined-column",
                 &[
-                    ("label", field_label(field).into()),
-                    ("table", table_name(table).into()),
+                    ("label", label.into()),
+                    ("table", table_name_raw(table).into()),
                 ],
             )
         })
@@ -276,10 +285,16 @@ pub fn field_whole(view: &View, column: impl ColumnRef, i: usize) -> String {
 /// 名（カテゴリの欄の値）を画面に出す字。名の無い印（[`NO_NAME`]。答えの値）は、その言語の字にする。ほかは描く字にする
 /// （[`shown`] の [`Cap::Value`]）。
 pub fn name(name: &str) -> String {
+    name_in(name, Cap::Value)
+}
+
+/// [`name`] の、上限を `room` にした形（軸の目盛りは [`Cap::Axis`]）。元の字に 1 度だけ [`shown`] を通す（[`name`] の返りを
+/// もう 1 度通すと、2 度めが印を字と見て、印の途中で切る）。
+pub fn name_in(name: &str, room: Cap) -> String {
     if name == NO_NAME {
         t("name-none")
     } else {
-        shown(name, Cap::Value)
+        shown(name, room)
     }
 }
 

@@ -73,66 +73,53 @@ pub fn hidden(c: char) -> bool {
 }
 
 /// `text` を画面に描く字にする: 消える字を印 `[U+XXXX]` に替え、`room` の上限で切る（切った時は `…` を足し、
-/// [`Cap::Whole`] なら `whole_note(元の字数)` も足す）。上限は、足した字も含めた全体に掛ける。
+/// [`Cap::Whole`] なら `whole_note(元の字数)` も足す）。上限は、足した字も含めた全体に掛ける。印の途中では切らない。
+///
+/// 画面は枚ごとに描き直すので、長い字（1 つの値に数 MB）でも、上限を越えた所で読むのをやめ、上限ほどの大きさしか確保しない。
+/// 消える字が無く上限の内の字（ふつうの値）は、そのまま写して返す。
 pub fn shown(text: &str, room: Cap, whole_note: impl Fn(usize) -> String) -> String {
-    // 字を「描く単位」（字 1 つか、印 1 つ）に分ける。印の途中で切らないため。
-    let mut units: Vec<Unit> = Vec::new();
+    let max = room.max();
+    if text.len() <= max && !text.chars().any(hidden) {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    // 描く単位（字 1 つか、印 1 つ）の終わりごとの、`out` の byte の長さと、そこまでの字数。印の途中で切らないため。
+    let mut ends: Vec<(usize, usize)> = Vec::new();
+    let mut used = 0;
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         if room == Cap::Prose && (c == '\n' || (c == '\r' && chars.peek() == Some(&'\n'))) {
             if c == '\r' {
                 chars.next();
             }
-            units.push(Unit::Char('\n'));
+            out.push('\n');
+            used += 1;
         } else if hidden(c) {
-            units.push(Unit::Mark(format!("[U+{:04X}]", u32::from(c))));
+            let mark = format!("[U+{:04X}]", u32::from(c));
+            used += mark.len(); // 印は ASCII なので、byte の数が字数。
+            out.push_str(&mark);
         } else {
-            units.push(Unit::Char(c));
+            out.push(c);
+            used += 1;
+        }
+        ends.push((out.len(), used));
+        if used > max {
+            let mut tail = ELLIPSIS.to_string();
+            if room == Cap::Whole {
+                tail.push_str(&whole_note(text.chars().count()));
+            }
+            let room_left = max.saturating_sub(tail.chars().count());
+            let keep = ends
+                .iter()
+                .rev()
+                .find(|(_, used)| *used <= room_left)
+                .map_or(0, |(end, _)| *end);
+            out.truncate(keep);
+            out.push_str(&tail);
+            return out;
         }
     }
-    let total: usize = units.iter().map(Unit::len).sum();
-    let max = room.max();
-    if total <= max {
-        return units.iter().map(Unit::as_str).collect();
-    }
-    let mut tail = ELLIPSIS.to_string();
-    if room == Cap::Whole {
-        tail.push_str(&whole_note(text.chars().count()));
-    }
-    let room_left = max.saturating_sub(tail.chars().count());
-    let mut out = String::new();
-    let mut used = 0;
-    for unit in &units {
-        if used + unit.len() > room_left {
-            break;
-        }
-        used += unit.len();
-        out.push_str(&unit.as_str());
-    }
-    out.push_str(&tail);
     out
-}
-
-/// 描く単位。
-enum Unit {
-    Char(char),
-    Mark(String),
-}
-
-impl Unit {
-    fn len(&self) -> usize {
-        match self {
-            Unit::Char(_) => 1,
-            Unit::Mark(mark) => mark.chars().count(),
-        }
-    }
-
-    fn as_str(&self) -> String {
-        match self {
-            Unit::Char(c) => c.to_string(),
-            Unit::Mark(mark) => mark.clone(),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -203,6 +190,25 @@ mod tests {
                 assert_eq!(s(&once, room), once, "{room:?} {text:?}");
             }
         }
+    }
+
+    #[test]
+    fn 長い字は上限を越えた所で読むのをやめ_上限ほどしか確保しない() {
+        // 1 つの値に 400 万字（4 MiB ほど）。消える字を混ぜて、速い道でない方を通す。
+        let long = format!("\u{200B}{}", "a".repeat(4_000_000));
+        let cut = s(&long, Cap::Whole);
+        assert!(cut.starts_with("[U+200B]aaa"));
+        assert!(
+            cut.ends_with("…（全 4000001 字）"),
+            "{}",
+            &cut[cut.len() - 40..]
+        );
+        assert!(cut.chars().count() <= Cap::Whole.max());
+        assert!(
+            cut.capacity() < 64 * 1024,
+            "確保は上限ほど: {}",
+            cut.capacity()
+        );
     }
 
     #[test]

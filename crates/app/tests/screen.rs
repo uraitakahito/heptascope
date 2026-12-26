@@ -6387,6 +6387,11 @@ const HIDDEN: &str = "\u{200B}\u{202E}\u{E0041}";
 /// [`HIDDEN`] を描いた印。
 const MARKS: &str = "[U+200B][U+202E][U+E0041]";
 
+/// 軸の目盛りの上限（40 字）の近くで印が切れる値: `x` 35 字と幅の無い字（印で 43 字）。目盛りで切ると印は丸ごと落ちる。
+fn near_cap() -> String {
+    format!("{}\u{200B}y", "x".repeat(35))
+}
+
 /// 見せる字の欄のみな（題・列の見出し・説明・link の名・値の解説・通貨・字の値）に [`HIDDEN`] を入れた frame（`asOf` は芯が時刻として
 /// 確かめるので入れられない）。
 fn hidden_frame() -> Frame {
@@ -6410,9 +6415,9 @@ fn hidden_frame() -> Frame {
              "label": {"ja": "額", "en": "Cost"}}
         ],
         "values": [
-            ["2026-11-27T09:00:00Z", "2026-11-27T10:00:00Z", "2026-11-28T09:00:00Z"],
-            [format!("a{h}1"), format!("b{h}2"), "c3"],
-            [1.5, 4.0, 30.0]
+            ["2026-11-27T09:00:00Z", "2026-11-27T10:00:00Z", "2026-11-28T09:00:00Z", "2026-11-28T10:00:00Z"],
+            [format!("a{h}1"), format!("b{h}2"), "c3".to_owned(), near_cap()],
+            [1.5, 4.0, 30.0, 8.0]
         ],
         "hints": {
             "defaults": {
@@ -6436,8 +6441,20 @@ fn drawn_and_named(harness: &Harness<'_, App>) -> Vec<String> {
     out
 }
 
-/// 描いた字と部品の名のどこにも、画面から消える字が無いことを見る（`what` は今の画面の名。改行は、画面が行を分けるのに使うので除く）。印が 1 つは描かれていることも見る。
+/// 描いた字と部品の名のどこにも、画面から消える字が無いことを見る（`what` は今の画面の名。改行は、画面が行を分けるのに使うので除く）。
+/// 描いた形の字（[`drawn_texts`]）では、印が途中で切れずに丸ごと在ること（`[U+` の後が 16 進と `]`）も見る（部品の木は、折り返した
+/// 行ごとに字を分けるので見ない）。印が 1 つは描かれていることも見る。
 fn no_hidden(harness: &Harness<'_, App>, what: &str) {
+    for text in drawn_texts(harness) {
+        for (at, _) in text.match_indices("[U+") {
+            let rest = &text[at + 3..];
+            let hex = rest.chars().take_while(char::is_ascii_hexdigit).count();
+            assert!(
+                (4..=6).contains(&hex) && rest[hex..].starts_with(']'),
+                "{what}: 印が途中で切れている: {text:?}"
+            );
+        }
+    }
     let texts = drawn_and_named(harness);
     for text in &texts {
         assert!(
@@ -6455,7 +6472,8 @@ fn no_hidden(harness: &Harness<'_, App>, what: &str) {
 
 #[test]
 fn データソースから来た字は_どの画面でも_消える字を印にして描く() {
-    let mut app = App::new();
+    // 空間の点の形も、額で描く（形の凡例の段の字）。
+    let mut app = App::starting("#shape=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&hidden_frame());
     let mut harness = harness(app);
@@ -6464,9 +6482,14 @@ fn データソースから来た字は_どの画面でも_消える字を印に
     // 表。
     open_sheet(&mut harness);
     no_hidden(&harness, "表");
-    // 空間: 目盛り・軸の矢印の名。点に指を乗せる（吹き出し）・押す（右の盤: 値・値の解説・link の名）。
+    // 空間: 目盛り・軸の矢印の名・形の凡例。点に指を乗せる（吹き出し）・押す（右の盤: 値・値の解説・link の名）。
     press(&mut harness, "空間");
     no_hidden(&harness, "空間");
+    assert_eq!(
+        harness.state().status().shape,
+        "cost",
+        "形の凡例を描いている"
+    );
     let at = spot(&harness, 0);
     harness.hover_at(at);
     harness.run();
@@ -6482,10 +6505,10 @@ fn 印に替えても_frame_の値と_data_の欄は替えない() {
     app.loaded(&hidden_frame());
     let mut harness = harness(app);
     press(&mut harness, "空間");
-    // 幅の無い字を含む値の点（a…1・b…2）を押し、選んだ点の鍵（`data-selected`）と link の URL（`data-links`）が、
+    // 幅の無い字を含む値の点（a…1・b…2・x…y）を押し、選んだ点の鍵（`data-selected`）と link の URL（`data-links`）が、
     // 元の字（幅の無い字を `%` の形に逃がした物）から作られ、印の字が入らないことを見る。
     let mut seen = 0;
-    for i in 0..3 {
+    for i in 0..4 {
         let at = spot(&harness, i);
         click_at(&mut harness, at);
         let status = harness.state().status();
@@ -6496,5 +6519,64 @@ fn 印に替えても_frame_の値と_data_の欄は替えない() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 2, "幅の無い字を含む値の点は 2 つ");
+    assert_eq!(seen, 3, "幅の無い字を含む値の点は 3 つ");
+}
+
+/// 結びの見本の frame（[`issues`]・[`usage_rows`]）の、見せる字（題・列の見出し・通貨・字の値）に [`HIDDEN`] を足した物。
+/// 結びの名（[`JOIN_LABEL`]）は押すので替えない。鍵の値は両方の表で同じに足すので、結びは前と同じに結ぶ。
+fn with_hidden(mut frame: Value) -> Value {
+    fn add(text: &mut Value) {
+        if let Some(s) = text.as_str() {
+            *text = json!(format!("{s}{HIDDEN}"));
+        }
+    }
+    for lang in ["ja", "en"] {
+        add(&mut frame["source"]["title"][lang]);
+    }
+    let fields = frame["fields"].as_array_mut().unwrap();
+    let mut strings = Vec::new();
+    for (i, field) in fields.iter_mut().enumerate() {
+        for lang in ["ja", "en"] {
+            add(&mut field["label"][lang]);
+        }
+        add(&mut field["currency"]);
+        if field["type"] == "string" {
+            strings.push(i);
+        }
+    }
+    for i in strings {
+        for value in frame["values"][i].as_array_mut().unwrap() {
+            add(value);
+        }
+    }
+    frame
+}
+
+#[test]
+fn 結んだ点の画面も_消える字を印にして描く() {
+    let mut app = App::starting("#source=tracker");
+    app.sources_loaded(three());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(with_hidden(issues())));
+    let mut harness = harness(app);
+    press(&mut harness, JOIN_LABEL);
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    harness
+        .state_mut()
+        .loaded(&stub_frame(with_hidden(issues())));
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    harness
+        .state_mut()
+        .loaded(&stub_frame(with_hidden(usage_table())));
+    harness.run();
+    // 結んだ列の名（列の名と表の名をつないだ字）・結べなかった物の注（表の名・通貨）。
+    let status = harness.state().status();
+    assert_eq!(status.kind, "joined", "結んだ");
+    assert_ne!(status.unmatched, "", "結べなかった物の注を描いている");
+    no_hidden(&harness, "結び");
+    // 結んだ点を押す: 右の盤の表ごとの素の行（表の名・列の名・値）。
+    let at = scatter_spot(&harness, 0);
+    click_at(&mut harness, at);
+    assert_ne!(harness.state().status().raw_rows, "", "素の行を描いている");
+    no_hidden(&harness, "素の行");
 }
