@@ -4,20 +4,12 @@
 
 heptascope の hepta は 7。3D の空間で 1 つの点に同時に乗る 7 つ（X・Y・Z・色・大きさ・形・時刻）から名付けた。
 
-> [!IMPORTANT]
-> **heptascope はデータを持たない**（表示と分析に特化する）。
->
-> - heptascope が持つのは、画面の言葉（`crates/app/locales/*.ftl`）・計算の仕方・URL の設定だけ。
-> - 値とその意味（行・項目の名と説明・値の解説など）は、持ち主（データソース）から、表示中だけ受け取って出す。控えも cache も写しも手元には残さない。
-> - 新しい項目や解説を足す時も、この決まりを守る。持ち主の側に置き、heptascope は読む。
-
 ## 仕組み
 
 ```text
 ブラウザ（画面） ──GET /api/frame──▶ heptascope のサーバー ──GET <データソースのパス>──▶ データソース
 ```
 
-- 画面は Rust と WebAssembly で作り、heptascope のサーバーが配る。
 - データは、設定に書いたデータソースから読む。データソースは、受け渡しの frame を返す口（作り方は [データソースを作る](sources.md)。実際の例は [例: castlist の使用量を見る](example-castlist.md)）。
 - heptascope が初めから持つデータソースは無い。設定に 1 つは書く（[動かす](run.md) の「設定」）。
 - heptascope は data を持たない（DB も volume も無い）。止めても、起こし直しても、失う物は無い。
