@@ -5,7 +5,7 @@
 //! （`docs/src/protocol/heptascope-1.schema.json`。core の試験が code と突き合わせる）を `components.schemas.Frame` に写す。
 //!
 //! 書き出すのは `examples/openapi.rs`、repo に置いて食い違いを見るのは `ci/gen-openapi.sh`（`docs/api-reference/heptascope.openapi.json`）。
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use utoipa::OpenApi;
@@ -34,7 +34,7 @@ const FRAME_SCHEMA: &str = include_str!("../../../docs/src/protocol/heptascope-1
         // API の版（受け渡しの形 `heptascope/1` に合わせる）。heptascope の版（Cargo の版）とは結ばない（版を上げても docs の json は替わらない）。
         // 受け渡しの形を `heptascope/2` にする時に、一緒に替える。
         version = "1",
-        description = "heptascope の server の口。",
+        description = "heptascope の server の口。\n\n",
         license(name = "MIT", identifier = "MIT"),
     ),
     paths(
@@ -63,7 +63,8 @@ impl utoipa::Modify for Untagged {
 }
 
 /// 誤りの応答を、誤りの表から足す: どの口にもアクセス制御の層の誤り、`/api/frame` には中継の誤り。状態ごとに 1 つの応答にまとめ、
-/// 型の名（header `X-Amzn-Errortype`）と、鍵ごとの例を書く。
+/// 型の名（header `X-Amzn-Errortype`）と、鍵ごとの例を書く。`GET`・`HEAD` でない問いにだけ返す誤り（[`Scope::Write`]）は、
+/// 口（どれも `GET`）の応答に載せず、頭の説明（`info.description`）に書く。
 struct Errors;
 
 impl utoipa::Modify for Errors {
@@ -77,12 +78,23 @@ impl utoipa::Modify for Errors {
             } else {
                 &[Scope::Guard]
             };
-            add_errors(operation, scopes);
+            add_errors(path, operation, scopes);
         }
+        let lines: Vec<String> = REASONS
+            .iter()
+            .filter(|r| r.scope == Scope::Write)
+            .map(|r| format!("- {} {}", r.status.as_u16(), reason_line(r)))
+            .collect();
+        let head = openapi.info.description.get_or_insert_default();
+        head.push_str(&format!(
+            "どの口も `GET` と `HEAD` だけを受ける。ほかの method の問いは、どの口でも次の誤りで断る\
+             （header `Origin` があれば 403、無ければ 405。本文の形は `ErrorBody`）:\n\n{}\n",
+            lines.join("\n")
+        ));
     }
 }
 
-fn add_errors(operation: &mut Operation, scopes: &[Scope]) {
+fn add_errors(path: &str, operation: &mut Operation, scopes: &[Scope]) {
     let mut by_status: BTreeMap<u16, Vec<&Reason>> = BTreeMap::new();
     for reason in REASONS.iter().filter(|r| scopes.contains(&r.scope)) {
         by_status
@@ -94,16 +106,20 @@ fn add_errors(operation: &mut Operation, scopes: &[Scope]) {
         operation
             .responses
             .responses
-            .insert(status.to_string(), RefOr::T(error_response(&reasons)));
+            .insert(status.to_string(), RefOr::T(error_response(path, &reasons)));
     }
 }
 
-fn error_response(reasons: &[&Reason]) -> Response {
-    let mut kinds: Vec<&str> = reasons.iter().map(|r| r.kind).collect();
-    kinds.dedup();
+fn error_response(path: &str, reasons: &[&Reason]) -> Response {
+    let kinds: Vec<&str> = reasons
+        .iter()
+        .map(|r| r.kind)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     let lines: Vec<String> = reasons
         .iter()
-        .map(|r| format!("- `{}`（`{}`）: {}", r.code_line(), r.kind, r.ja))
+        .map(|r| format!("- {}", reason_line(r)))
         .collect();
     let content = ContentBuilder::new()
         .schema(Some(Ref::from_schema_name("ErrorBody")))
@@ -112,7 +128,7 @@ fn error_response(reasons: &[&Reason]) -> Response {
                 reason.key,
                 ExampleBuilder::new()
                     .summary(reason.key)
-                    .value(Some(example(reason)))
+                    .value(Some(example(path, reason)))
                     .build(),
             )
         }));
@@ -133,6 +149,11 @@ fn error_response(reasons: &[&Reason]) -> Response {
         .build()
 }
 
+/// 説明の 1 行（鍵・型の名・字）。
+fn reason_line(r: &Reason) -> String {
+    format!("`{}`（`{}`）: {}", r.code_line(), r.kind, r.ja)
+}
+
 impl Reason {
     /// 鍵（docs の字。差し込む数のある鍵は、そう分かるように）。
     fn code_line(&self) -> String {
@@ -145,8 +166,8 @@ impl Reason {
 }
 
 /// 誤りの答えの例（差し込む数は、今の設定の既定から）。
-fn example(reason: &Reason) -> Value {
-    let n = example_n(reason);
+fn example(path: &str, reason: &Reason) -> Value {
+    let n = example_n(path, reason);
     let message = match n {
         Some(n) => reason.ja.replace("{{n}}", &n.to_string()),
         None => reason.ja.to_owned(),
@@ -158,11 +179,17 @@ fn example(reason: &Reason) -> Value {
     json!({ "code": reason.key, "message": message, "values": values })
 }
 
-fn example_n(reason: &Reason) -> Option<u64> {
+fn example_n(path: &str, reason: &Reason) -> Option<u64> {
     use crate::errors as e;
     const MIB: usize = 1024 * 1024;
+    // 時間切れの長さは、パスごと（guard の Timeouts）。
+    let timeout = if path == crate::rows::PATH {
+        crate::ROWS_TIMEOUT
+    } else {
+        crate::REQUEST_TIMEOUT
+    };
     let n = [
-        (&e::TOO_SLOW_SECONDS, crate::REQUEST_TIMEOUT.as_secs()),
+        (&e::TOO_SLOW_SECONDS, timeout.as_secs()),
         (&e::TOO_SLOW_MS, 1_500),
         (&e::TOO_LARGE, (crate::BODY_LIMIT / MIB) as u64),
         (&e::ROWS_TOO_LONG, crate::MAX_RANGE_DAYS.unsigned_abs()),
@@ -227,6 +254,8 @@ pub fn json() -> String {
 }
 
 /// 誤りの表（鍵・状態・型の名）。試験が docs と照らす。
-pub fn reasons() -> impl Iterator<Item = (&'static str, u16, &'static str)> {
-    REASONS.iter().map(|r| (r.key, r.status.as_u16(), r.kind))
+pub fn reasons() -> impl Iterator<Item = (&'static str, u16, &'static str, bool)> {
+    REASONS
+        .iter()
+        .map(|r| (r.key, r.status.as_u16(), r.kind, r.scope == Scope::Write))
 }

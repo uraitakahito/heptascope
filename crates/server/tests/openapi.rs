@@ -85,19 +85,36 @@ fn documented(operation: &Value) -> BTreeMap<String, (u16, Vec<String>)> {
 #[test]
 fn 誤りの応答は_誤りの表と両向きで合う() {
     let doc = document();
-    let table: BTreeMap<&str, (u16, &str)> = reasons().map(|(k, s, kind)| (k, (s, kind))).collect();
+    let table: BTreeMap<&str, (u16, &str, bool)> = reasons()
+        .map(|(k, s, kind, write)| (k, (s, kind, write)))
+        .collect();
     let mut seen = BTreeSet::new();
     for (path, operation) in operations(&doc) {
         for (key, (status, kinds)) in documented(operation) {
-            let (want_status, want_kind) = table
+            let (want_status, want_kind, write) = table
                 .get(key.as_str())
                 .unwrap_or_else(|| panic!("{path}: 表に無い鍵 {key}"));
+            assert!(!write, "{path}: {key} は GET・HEAD には返さない");
             assert_eq!(status, *want_status, "{path}: {key}");
             assert!(
                 kinds.iter().any(|k| k == want_kind),
                 "{path}: {key}: {kinds:?}"
             );
+            // 型の名の並びに、同じ名は 2 度入らない。
+            let unique: BTreeSet<_> = kinds.iter().collect();
+            assert_eq!(unique.len(), kinds.len(), "{path}: {status}: {kinds:?}");
             seen.insert(key);
+        }
+    }
+    // GET・HEAD でない問いにだけ返す誤りは、頭の説明に、状態と鍵と型の名で在る。
+    let head = doc["info"]["description"].as_str().unwrap();
+    for (key, (status, kind, write)) in &table {
+        if *write {
+            assert!(
+                head.contains(&format!("- {status} `{key}`（`{kind}`）")),
+                "{key}: {head}"
+            );
+            seen.insert((*key).to_owned());
         }
     }
     let all: BTreeSet<String> = table.keys().map(|k| (*k).to_owned()).collect();
@@ -105,10 +122,26 @@ fn 誤りの応答は_誤りの表と両向きで合う() {
     // アクセス制御の層の誤りは、どの口にも在る。
     for (path, operation) in operations(&doc) {
         let got = documented(operation);
-        for key in ["errors.host", "errors.method", "errors.tooSlow.seconds"] {
+        for key in ["errors.host", "errors.tooSlow.seconds", "errors.tooLarge"] {
             assert!(got.contains_key(key), "{path}: {key}");
         }
     }
+}
+
+#[test]
+fn 時間切れの例の長さは_パスごとの既定() {
+    let doc = document();
+    let seconds = |path: &str| {
+        doc["paths"][path]["get"]["responses"]["503"]["content"]["application/json"]["examples"]
+            ["errors.tooSlow.seconds"]["value"]["values"]["n"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(seconds("/api/frame"), heptascope::ROWS_TIMEOUT.as_secs());
+    assert_eq!(
+        seconds("/api/sources"),
+        heptascope::REQUEST_TIMEOUT.as_secs()
+    );
 }
 
 #[test]

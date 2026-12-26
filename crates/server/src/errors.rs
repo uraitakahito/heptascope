@@ -11,6 +11,8 @@ use serde::Serialize;
 pub enum Scope {
     /// アクセス制御の層（[`crate::guard`]）。どのパスでも出る。
     Guard,
+    /// アクセス制御の層が、`GET`・`HEAD` でない問いにだけ返す物。どのパスでも出る。
+    Write,
     /// データソースを読むパス（`/api/frame`）。
     Frame,
 }
@@ -28,189 +30,68 @@ pub struct Reason {
     pub scope: Scope,
 }
 
-const fn reason(
-    key: &'static str,
-    status: StatusCode,
-    kind: &'static str,
-    ja: &'static str,
-    scope: Scope,
-) -> Reason {
-    Reason {
-        key,
-        status,
-        kind,
-        ja,
-        scope,
-    }
+/// 誤りの定数と、誤りの表 [`REASONS`] を、1 つの並びから作る（定数を足せば、表にも入る）。
+macro_rules! reasons {
+    ($($name:ident: $key:literal, $status:ident, $kind:literal, $scope:ident, $ja:literal;)*) => {
+        $(
+            pub const $name: Reason = Reason {
+                key: $key,
+                status: StatusCode::$status,
+                kind: $kind,
+                ja: $ja,
+                scope: Scope::$scope,
+            };
+        )*
+        /// 誤りの表。答えが使う誤りは、みなここに在る（OpenAPI の docs は、この表から誤りの応答を作る）。
+        #[cfg(any(test, feature = "openapi"))]
+        pub const REASONS: &[&Reason] = &[$(&$name),*];
+    };
 }
 
 // アクセス制御の層の鍵と字は、callboard の同じ鍵の字と同じ。`errors.method` と、中継のパスの鍵（`errors.rows.…`・`errors.source.…`）は
 // heptascope の物。
-pub const HOST: Reason = reason(
-    "errors.host",
-    StatusCode::FORBIDDEN,
-    "Forbidden",
-    "Host は 127.0.0.1 か localhost だけを受ける",
-    Scope::Guard,
-);
-pub const ORIGIN: Reason = reason(
-    "errors.origin",
-    StatusCode::FORBIDDEN,
-    "Forbidden",
-    "browser の中のページからは書けない",
-    Scope::Guard,
-);
-pub const METHOD: Reason = reason(
-    "errors.method",
-    StatusCode::METHOD_NOT_ALLOWED,
-    "MethodNotAllowed",
-    "GET と HEAD だけを受ける",
-    Scope::Guard,
-);
-pub const TOO_SLOW_SECONDS: Reason = reason(
-    "errors.tooSlow.seconds",
-    StatusCode::SERVICE_UNAVAILABLE,
-    "Unavailable",
-    "時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す",
-    Scope::Guard,
-);
-pub const TOO_SLOW_MS: Reason = reason(
-    "errors.tooSlow.ms",
-    StatusCode::SERVICE_UNAVAILABLE,
-    "Unavailable",
-    "時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す",
-    Scope::Guard,
-);
-pub const TOO_LARGE: Reason = reason(
-    "errors.tooLarge",
-    StatusCode::PAYLOAD_TOO_LARGE,
-    "PayloadTooLarge",
-    "本文は {{n}} MiB まで",
-    Scope::Guard,
-);
-pub const UNREADABLE_BODY: Reason = reason(
-    "errors.unreadableBody",
-    StatusCode::BAD_REQUEST,
-    "SerializationException",
-    "本文を読めない",
-    Scope::Guard,
-);
-pub const ROWS_MISSING: Reason = reason(
-    "errors.rows.missing",
-    StatusCode::BAD_REQUEST,
-    "ValidationException",
-    "from と to がどちらも要る（RFC 3339 の時刻）",
-    Scope::Frame,
-);
-pub const ROWS_TIME: Reason = reason(
-    "errors.rows.time",
-    StatusCode::BAD_REQUEST,
-    "ValidationException",
-    "from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）",
-    Scope::Frame,
-);
-pub const ROWS_TOO_LONG: Reason = reason(
-    "errors.rows.tooLong",
-    StatusCode::BAD_REQUEST,
-    "ValidationException",
-    "期間は {{n}} 日まで",
-    Scope::Frame,
-);
-pub const SOURCE_TABLE: Reason = reason(
-    "errors.source.table",
-    StatusCode::BAD_REQUEST,
-    "ValidationException",
-    "table は 英小文字・数字・- だけで、英小文字か数字で始まる名",
-    Scope::Frame,
-);
-pub const SOURCE_UNKNOWN: Reason = reason(
-    "errors.source.unknown",
-    StatusCode::NOT_FOUND,
-    "NotFound",
-    "知らないデータソースの名",
-    Scope::Frame,
-);
-pub const SOURCE_UPSTREAM: Reason = reason(
-    "errors.source.upstream",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースに聞けない",
-    Scope::Frame,
-);
-pub const SOURCE_REFUSED: Reason = reason(
-    "errors.source.refused",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースが問いを断った（{{n}}）",
-    Scope::Frame,
-);
-pub const SOURCE_TOO_LARGE: Reason = reason(
-    "errors.source.tooLarge",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースの答えが {{n}} MiB を超えた",
-    Scope::Frame,
-);
-pub const SOURCE_INVALID: Reason = reason(
-    "errors.source.invalid",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースの答えが受け渡しの形（heptascope/1）でない",
-    Scope::Frame,
-);
-pub const SOURCE_TYPE: Reason = reason(
-    "errors.source.type",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースの答えの型が application/json でない",
-    Scope::Frame,
-);
-pub const SOURCE_MISMATCH: Reason = reason(
-    "errors.source.mismatch",
-    StatusCode::BAD_GATEWAY,
-    "BadGateway",
-    "データソースの答えが問いと合わない（データソースの名・期間・表のどれか）",
-    Scope::Frame,
-);
-pub const SOURCE_BUSY: Reason = reason(
-    "errors.source.busy",
-    StatusCode::SERVICE_UNAVAILABLE,
-    "Unavailable",
-    "データソースを読む問いが並びすぎている。少し待ってから送り直す",
-    Scope::Frame,
-);
-pub const SOURCE_WAITED: Reason = reason(
-    "errors.source.waited",
-    StatusCode::SERVICE_UNAVAILABLE,
-    "Unavailable",
-    "データソースを読む順が、期限までに回ってこなかったか、回ったのが期限の間際だった。少し待ってから送り直す",
-    Scope::Frame,
-);
-
-#[cfg(any(test, feature = "openapi"))]
-/// 誤りの表。答えが使う誤りは、みなここに在る（OpenAPI の docs は、この表から誤りの応答を作る）。
-pub const REASONS: [&Reason; 20] = [
-    &HOST,
-    &ORIGIN,
-    &METHOD,
-    &TOO_SLOW_SECONDS,
-    &TOO_SLOW_MS,
-    &TOO_LARGE,
-    &UNREADABLE_BODY,
-    &ROWS_MISSING,
-    &ROWS_TIME,
-    &ROWS_TOO_LONG,
-    &SOURCE_TABLE,
-    &SOURCE_UNKNOWN,
-    &SOURCE_UPSTREAM,
-    &SOURCE_REFUSED,
-    &SOURCE_TOO_LARGE,
-    &SOURCE_INVALID,
-    &SOURCE_TYPE,
-    &SOURCE_MISMATCH,
-    &SOURCE_BUSY,
-    &SOURCE_WAITED,
-];
+reasons! {
+    HOST: "errors.host", FORBIDDEN, "Forbidden", Guard,
+        "Host は 127.0.0.1 か localhost だけを受ける";
+    ORIGIN: "errors.origin", FORBIDDEN, "Forbidden", Write,
+        "browser の中のページからは書けない";
+    METHOD: "errors.method", METHOD_NOT_ALLOWED, "MethodNotAllowed", Write,
+        "GET と HEAD だけを受ける";
+    TOO_SLOW_SECONDS: "errors.tooSlow.seconds", SERVICE_UNAVAILABLE, "Unavailable", Guard,
+        "時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す";
+    TOO_SLOW_MS: "errors.tooSlow.ms", SERVICE_UNAVAILABLE, "Unavailable", Guard,
+        "時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す";
+    TOO_LARGE: "errors.tooLarge", PAYLOAD_TOO_LARGE, "PayloadTooLarge", Guard,
+        "本文は {{n}} MiB まで";
+    UNREADABLE_BODY: "errors.unreadableBody", BAD_REQUEST, "SerializationException", Guard,
+        "本文を読めない";
+    ROWS_MISSING: "errors.rows.missing", BAD_REQUEST, "ValidationException", Frame,
+        "from と to がどちらも要る（RFC 3339 の時刻）";
+    ROWS_TIME: "errors.rows.time", BAD_REQUEST, "ValidationException", Frame,
+        "from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）";
+    ROWS_TOO_LONG: "errors.rows.tooLong", BAD_REQUEST, "ValidationException", Frame,
+        "期間は {{n}} 日まで";
+    SOURCE_TABLE: "errors.source.table", BAD_REQUEST, "ValidationException", Frame,
+        "table は 英小文字・数字・- だけで、英小文字か数字で始まる名";
+    SOURCE_UNKNOWN: "errors.source.unknown", NOT_FOUND, "NotFound", Frame,
+        "知らないデータソースの名";
+    SOURCE_UPSTREAM: "errors.source.upstream", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースに聞けない";
+    SOURCE_REFUSED: "errors.source.refused", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースが問いを断った（{{n}}）";
+    SOURCE_TOO_LARGE: "errors.source.tooLarge", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースの答えが {{n}} MiB を超えた";
+    SOURCE_INVALID: "errors.source.invalid", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースの答えが受け渡しの形（heptascope/1）でない";
+    SOURCE_TYPE: "errors.source.type", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースの答えの型が application/json でない";
+    SOURCE_MISMATCH: "errors.source.mismatch", BAD_GATEWAY, "BadGateway", Frame,
+        "データソースの答えが問いと合わない（データソースの名・期間・表のどれか）";
+    SOURCE_BUSY: "errors.source.busy", SERVICE_UNAVAILABLE, "Unavailable", Frame,
+        "データソースを読む問いが並びすぎている。少し待ってから送り直す";
+    SOURCE_WAITED: "errors.source.waited", SERVICE_UNAVAILABLE, "Unavailable", Frame,
+        "データソースを読む順が、期限までに回ってこなかったか、回ったのが期限の間際だった。少し待ってから送り直す";
+}
 
 /// 断る訳の字（誤りと、差し込む数）。日本語の字は、誤りの字（[`Reason::ja`]）の `{{n}}` に数を入れた物。
 #[derive(Clone, Debug, PartialEq, Eq)]

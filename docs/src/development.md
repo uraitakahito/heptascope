@@ -68,7 +68,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、本の「サーバーの API」の置き場 `docs/api-reference`（同梱の Redoc の `redoc/` は除く）と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
 | `docs/` | この本（mdBook。日本語だけ） |
 
 ## 画面を build する
@@ -191,7 +191,7 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 | `docs` | 流す | 流す |
 | `web`・`e2e`・`image`・`advisories` | 飛ばす | 流す |
 
-- **`test` は飛ばさない**: 本の例と手引き（`docs/src/protocol/` の JSON と Schema・`docs/src/sources.md`）を読む試験と、字の見張り（`ci/check-wording.sh`）を持つ。飛ばす 4 つのうち、`docs/` を読むのは `web` の server の試験（例の `docs/src/protocol/example-minimal.json`）だけで、同じ試験は `test` でも流れる（埋め込む画面が代わりの物なだけ）。image の build は `.dockerignore` が `README.md` と `docs/` を外し、ブラウザの試験と依存の検査は、どちらも読まない。
+- **`test` は飛ばさない**: 本の例と手引き（`docs/src/protocol/` の JSON と Schema・`docs/src/sources.md`）を読む試験と、字の見張り（`ci/check-wording.sh`）と、口の OpenAPI の突き合わせ（`ci/gen-openapi.sh --check`。`docs/api-reference/heptascope.openapi.json` の手直しも落とす）を持つ。飛ばす 4 つのうち、`docs/` を読むのは `web` の server の試験（例の `docs/src/protocol/example-minimal.json`）だけで、同じ試験は `test` でも流れる（埋め込む画面が代わりの物なだけ）。image の build は `.dockerignore` が `README.md` と `docs/` を外し、ブラウザの試験と依存の検査は、どちらも読まない。
 - **飛ばした job は、必須の check を通った扱いになる**: job の条件（`if`）で飛ばした job は「skipped」と出て、GitHub はそれを通った check と数える。workflow ごと path で絞ると、check が出ないまま待ちになり、merge できない（だから、絞るのは job の条件でする）。
 - **分からない時は飛ばさない**: 飛ばすのは、job `changes` が「文書だけ」と出した時だけ。`changes` が落ちた時・変わった file が 1 つも無い時・git が path を `"…"` で囲んで出した時（ASCII でない字の名）は、4 つとも流れる。`changes` は必須の check に足さなくてよい。
 - 週の回（月曜 00:00 UTC）は、今までどおり `advisories` だけを流す（`changes` も流れ、「文書だけでない」と出す）。

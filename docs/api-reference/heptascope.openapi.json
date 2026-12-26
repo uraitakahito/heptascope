@@ -694,7 +694,7 @@
     }
   },
   "info": {
-    "description": "heptascope の server の口。",
+    "description": "heptascope の server の口。\n\nどの口も `GET` と `HEAD` だけを受ける。ほかの method の問いは、どの口でも次の誤りで断る（header `Origin` があれば 403、無ければ 405。本文の形は `ErrorBody`）:\n\n- 403 `errors.origin`（`Forbidden`）: browser の中のページからは書けない\n- 405 `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける\n",
     "license": {
       "identifier": "MIT",
       "name": "MIT"
@@ -856,14 +856,6 @@
                       "message": "Host は 127.0.0.1 か localhost だけを受ける",
                       "values": {}
                     }
-                  },
-                  "errors.origin": {
-                    "summary": "errors.origin",
-                    "value": {
-                      "code": "errors.origin",
-                      "message": "browser の中のページからは書けない",
-                      "values": {}
-                    }
                   }
                 },
                 "schema": {
@@ -871,7 +863,7 @@
                 }
               }
             },
-            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける\n- `errors.origin`（`Forbidden`）: browser の中のページからは書けない",
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
             "headers": {
               "X-Amzn-Errortype": {
                 "description": "型の名",
@@ -909,37 +901,6 @@
                 "schema": {
                   "enum": [
                     "NotFound"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "examples": {
-                  "errors.method": {
-                    "summary": "errors.method",
-                    "value": {
-                      "code": "errors.method",
-                      "message": "GET と HEAD だけを受ける",
-                      "values": {}
-                    }
-                  }
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "誤り。\n\n- `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける",
-            "headers": {
-              "X-Amzn-Errortype": {
-                "description": "型の名",
-                "schema": {
-                  "enum": [
-                    "MethodNotAllowed"
                   ],
                   "type": "string"
                 }
@@ -1088,9 +1049,9 @@
                     "summary": "errors.tooSlow.seconds",
                     "value": {
                       "code": "errors.tooSlow.seconds",
-                      "message": "時間がかかりすぎた（5 秒）。少し待ってから送り直す",
+                      "message": "時間がかかりすぎた（20 秒）。少し待ってから送り直す",
                       "values": {
-                        "n": 5
+                        "n": 20
                       }
                     }
                   }
@@ -1182,14 +1143,6 @@
                       "message": "Host は 127.0.0.1 か localhost だけを受ける",
                       "values": {}
                     }
-                  },
-                  "errors.origin": {
-                    "summary": "errors.origin",
-                    "value": {
-                      "code": "errors.origin",
-                      "message": "browser の中のページからは書けない",
-                      "values": {}
-                    }
                   }
                 },
                 "schema": {
@@ -1197,44 +1150,13 @@
                 }
               }
             },
-            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける\n- `errors.origin`（`Forbidden`）: browser の中のページからは書けない",
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
             "headers": {
               "X-Amzn-Errortype": {
                 "description": "型の名",
                 "schema": {
                   "enum": [
                     "Forbidden"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "examples": {
-                  "errors.method": {
-                    "summary": "errors.method",
-                    "value": {
-                      "code": "errors.method",
-                      "message": "GET と HEAD だけを受ける",
-                      "values": {}
-                    }
-                  }
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "誤り。\n\n- `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける",
-            "headers": {
-              "X-Amzn-Errortype": {
-                "description": "型の名",
-                "schema": {
-                  "enum": [
-                    "MethodNotAllowed"
                   ],
                   "type": "string"
                 }
@@ -1378,14 +1300,6 @@
                       "message": "Host は 127.0.0.1 か localhost だけを受ける",
                       "values": {}
                     }
-                  },
-                  "errors.origin": {
-                    "summary": "errors.origin",
-                    "value": {
-                      "code": "errors.origin",
-                      "message": "browser の中のページからは書けない",
-                      "values": {}
-                    }
                   }
                 },
                 "schema": {
@@ -1393,44 +1307,13 @@
                 }
               }
             },
-            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける\n- `errors.origin`（`Forbidden`）: browser の中のページからは書けない",
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
             "headers": {
               "X-Amzn-Errortype": {
                 "description": "型の名",
                 "schema": {
                   "enum": [
                     "Forbidden"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "examples": {
-                  "errors.method": {
-                    "summary": "errors.method",
-                    "value": {
-                      "code": "errors.method",
-                      "message": "GET と HEAD だけを受ける",
-                      "values": {}
-                    }
-                  }
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "誤り。\n\n- `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける",
-            "headers": {
-              "X-Amzn-Errortype": {
-                "description": "型の名",
-                "schema": {
-                  "enum": [
-                    "MethodNotAllowed"
                   ],
                   "type": "string"
                 }
@@ -1595,14 +1478,6 @@
                       "message": "Host は 127.0.0.1 か localhost だけを受ける",
                       "values": {}
                     }
-                  },
-                  "errors.origin": {
-                    "summary": "errors.origin",
-                    "value": {
-                      "code": "errors.origin",
-                      "message": "browser の中のページからは書けない",
-                      "values": {}
-                    }
                   }
                 },
                 "schema": {
@@ -1610,7 +1485,7 @@
                 }
               }
             },
-            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける\n- `errors.origin`（`Forbidden`）: browser の中のページからは書けない",
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
             "headers": {
               "X-Amzn-Errortype": {
                 "description": "型の名",
@@ -1625,37 +1500,6 @@
           },
           "404": {
             "description": "知らない名か、file が無い（本文は空）"
-          },
-          "405": {
-            "content": {
-              "application/json": {
-                "examples": {
-                  "errors.method": {
-                    "summary": "errors.method",
-                    "value": {
-                      "code": "errors.method",
-                      "message": "GET と HEAD だけを受ける",
-                      "values": {}
-                    }
-                  }
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            },
-            "description": "誤り。\n\n- `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける",
-            "headers": {
-              "X-Amzn-Errortype": {
-                "description": "型の名",
-                "schema": {
-                  "enum": [
-                    "MethodNotAllowed"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
           },
           "413": {
             "content": {

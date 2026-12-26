@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 公開する字（README・CHANGELOG・本の docs/src）と、画面や答えの字を持つ code（crates/server/src・crates/core/src・
+# 公開する字（README・CHANGELOG・本の docs/src・本の「サーバーの API」の置き場 docs/api-reference（同梱の Redoc の redoc/ は除く））と、画面や答えの字を持つ code（crates/server/src・crates/core/src・
 # 画面の crates/app/src・画面の字の訳の file の crates/app/locales（どの言語の file も）・画面の HTML と script の
 # crates/server/web-src）と、ブラウザの試験（e2e/tests）に、
 # 読む人の環境や、ある人の手元を前提にした言い方と、兄弟の画面でやめた呼び方が無いかを見る。
