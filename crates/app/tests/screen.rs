@@ -3170,28 +3170,42 @@ fn assert_all_inside(harness: &Harness<'_, App>) {
     }
 }
 
-/// 状態の 1 行と、`data-align`・`data-align-note`。
+/// 状態の 1 行と、`data-align`・`data-align-note`。題の横の ℹ は、そろえられる軸が無い時だけ。
 fn assert_align(harness: &Harness<'_, App>, letters: &str, note: &str, line: &str) {
     let status = harness.state().status();
     assert_eq!((status.align.as_str(), status.align_note), (letters, note));
     assert!(shown(harness, line), "状態の行「{line}」");
+    assert!(!shown(harness, ALIGN_INFO), "そろえられる時は ℹ を出さない");
+}
+
+/// そろえられる軸が無い: 訳の字は盤に出さず、題の横に ℹ を置く。
+fn assert_unaligned(harness: &Harness<'_, App>) {
+    let status = harness.state().status();
+    assert_eq!((status.align.as_str(), status.align_note), ("", "none"));
+    assert!(!shown(harness, NONE), "訳の字は盤に常には出さない");
+    assert!(shown(harness, ALIGN_INFO), "題の横の ℹ");
 }
 
 const FREE: &str = "どの軸も伸ばす（そろえていない）";
 const NONE: &str = "そろえられる軸が無い（単位と刻み方が同じ数の軸が 2 本要る）";
+/// 「同じ尺度にそろえる軸」の題の横の ℹ の読み上げの名（欄の ℹ と同じ形）。
+const ALIGN_INFO: &str = "同じ尺度にそろえる軸 の説明";
 
 #[test]
 fn 初めの割り当てには_そろえられる軸が無く_チェックはみな灰() {
     let harness = loaded(answer(sample()));
     assert!(shown(&harness, "同じ尺度にそろえる軸"));
     assert!(!enabled(&harness, "X") && !enabled(&harness, "Y"));
-    assert_align(&harness, "", "none", NONE);
+    assert_unaligned(&harness);
     // 空間の初め（モデル × 役割 × 出力トークン）も、みな灰。
-    let harness = space(answer(sample()));
+    let mut harness = space(answer(sample()));
     for axis in ["X", "Y", "Z"] {
         assert!(!enabled(&harness, axis), "{axis}");
     }
-    assert_align(&harness, "", "none", NONE);
+    assert_unaligned(&harness);
+    // ℹ を押すと、枠に訳を出す（欄の ℹ と同じ出し方）。
+    press(&mut harness, ALIGN_INFO);
+    assert!(shown(&harness, NONE), "押すと訳");
 }
 
 #[test]
@@ -3256,7 +3270,7 @@ fn チェックを外すと伸ばし_刻み方を片方だけ替えると灰に�
     harness.run();
     assert_eq!(harness.state().status().y_scale, "linear");
     assert!(!enabled(&harness, "X") && !enabled(&harness, "Y"));
-    assert_align(&harness, "", "none", NONE);
+    assert_unaligned(&harness);
     // log に戻すと、またそろう。
     harness.get_all_by_label("log").nth(1).unwrap().click();
     harness.run();
