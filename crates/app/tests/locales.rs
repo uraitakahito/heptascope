@@ -19,6 +19,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement};
+use heptascope_app::Lang;
 
 /// コードの 1 つの呼び出し（鍵と、`t_args` なら渡す変数の名）。
 #[derive(Debug)]
@@ -418,4 +419,42 @@ fn link_の部品には_どれも_link_の字を渡す() {
         "link の作り方が決まりに合わない:\n{}",
         bad.join("\n")
     );
+}
+
+/// 行の中の、`'…'` で囲んだ字をみな拾う（左から）。
+fn quoted(line: &str) -> Vec<String> {
+    line.split('\'')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn 言語の表と_訳の_file_と_boot_js_の言語が同じ() {
+    let ids: Vec<String> = Lang::ALL.iter().map(|l| l.id().to_owned()).collect();
+    // 訳の file は、表の言語ごとに 1 つ（表に無い file・file の無い言語は無い）。
+    let mut files: Vec<String> = locales().into_iter().map(|(lang, _)| lang).collect();
+    let mut sorted = ids.clone();
+    files.sort();
+    sorted.sort();
+    assert_eq!(files, sorted, "locales の file と、i18n.rs の言語の表");
+    // boot.js の LANGS（表の順）と、起こせない時の字の言語。
+    let boot =
+        fs::read_to_string(root().join("../server/web-src/boot.js")).expect("boot.js を読む");
+    let line = |head: &str| {
+        boot.lines()
+            .find(|l| l.starts_with(head))
+            .unwrap_or_else(|| panic!("boot.js に「{head}」の行が在る"))
+            .to_owned()
+    };
+    assert_eq!(quoted(&line("const LANGS = ")), ids, "boot.js の LANGS");
+    let cannot = line("const CANNOT_START = ");
+    let mut named: Vec<String> = cannot
+        .trim_start_matches("const CANNOT_START = {")
+        .split(',')
+        .filter_map(|pair| pair.split_once(':').map(|(id, _)| id.trim().to_owned()))
+        .collect();
+    named.sort();
+    assert_eq!(named, sorted, "boot.js の CANNOT_START の言語");
 }

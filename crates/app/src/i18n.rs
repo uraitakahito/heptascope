@@ -8,8 +8,8 @@
 //!   形を芯が決める値（`12k`・`$0.106`・時刻）は、芯の書き方で字にしてから渡す（言語で形を変えない）。
 //! - 引けない鍵と、組み立ての誤り（差し込みの変数の抜けなど）は、試験と手元（`debug_assertions`）では panic する。
 //!   本番では鍵の字をそのまま出す（ブラウザの console に 1 度だけ書く）。
-//! - 言語は日本語と英語（[`Lang`]）。束は、糸ごとに言語ごとに 1 度だけ作り（画面は 1 本の糸で描く。試験は試験ごとの
-//!   糸）、引くのは今の言語（[`set`]）の束。今の言語を置くのは、画面（[`crate::App::ui`]）が描く前と、上の帯の切り替えを押した時だけ。束を App に持たせて描く関数へ参照で
+//! - 言語は日本語と英語（[`Lang`]。言語の表 `langs!` に 1 行ずつ）。束は、糸ごとに言語ごとに 1 度だけ作り（画面は 1 本の糸で描く。試験は試験ごとの
+//!   糸）、引くのは今の言語（[`set`]）の束。今の言語を置くのは、画面（[`crate::App::ui`]）が描く前と、上の帯の選び箱で言語を選んだ時だけ。束を App に持たせて描く関数へ参照で
 //!   渡す形にしないのは、描く関数（表・タイムライン・空間など）に引数を足さずに済み、Fluent の束の型（Send・Sync でない）にも
 //!   縛られないため。その代わり、引いた字を画面の状態に持ち越さない（描くたびに引く。持ち越すと、言語を替えても古い字が
 //!   残る）。
@@ -23,51 +23,59 @@ use heptascope_core::{ColumnRef, Frame, NO_NAME, Spacing, View};
 
 use crate::shown::Cap;
 
-/// 日本語の訳の file。
-pub const JA: &str = include_str!("../locales/ja.ftl");
-/// 英語の訳の file。
-pub const EN: &str = include_str!("../locales/en.ftl");
+/// 言語の表から、[`Lang`] と、その id・名・訳の file を作る。言語ごとに 1 行
+/// `<腕の名> => "<id>", "<その言語自身の名>", "<訳の file>";` を書く（言語を足す手順は、本の「開発」の「画面の字」）。
+macro_rules! langs {
+    ($($(#[$attr:meta])* $variant:ident => $id:literal, $name:literal, $file:literal;)+) => {
+        /// 画面の言語。
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+        pub enum Lang {
+            $($(#[$attr])* $variant,)+
+        }
 
-/// 画面の言語。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Lang {
+        impl Lang {
+            /// 言語の数。
+            pub const COUNT: usize = [$($id,)+].len();
+
+            /// どの言語も（上の帯の選び箱の一覧に出す順。表の順）。
+            pub const ALL: [Lang; Lang::COUNT] = [$(Lang::$variant,)+];
+
+            /// id（URL の `#lang=`・`<html lang>`・`data-lang` に書く）。
+            pub fn id(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => $id,)+
+                }
+            }
+
+            /// 上の帯の選び箱に出す名（その言語自身の名。訳さない）。
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => $name,)+
+                }
+            }
+
+            /// 訳の file の字（wasm に埋め込む）。
+            fn source(self) -> &'static str {
+                match self {
+                    $(Lang::$variant => include_str!($file),)+
+                }
+            }
+        }
+    };
+}
+
+langs! {
     /// 日本語（試験と native の既定。ブラウザでは、入口の `boot.js` が決める）。
     #[default]
-    Ja,
+    Ja => "ja", "日本語", "../locales/ja.ftl";
     /// 英語。
-    En,
+    En => "en", "English", "../locales/en.ftl";
 }
 
 impl Lang {
-    /// どの言語も（上の帯の切り替えに出す順）。
-    pub const ALL: [Lang; 2] = [Lang::Ja, Lang::En];
-
-    /// id（URL の `#lang=`・`<html lang>`・`data-lang` に書く）。
-    pub fn id(self) -> &'static str {
-        match self {
-            Lang::Ja => "ja",
-            Lang::En => "en",
-        }
-    }
-
     /// id から（知らない id は無い）。
     pub fn parse(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|lang| lang.id() == id)
-    }
-
-    /// 上の帯の切り替えに出す名（その言語自身の名。訳さない）。
-    pub fn name(self) -> &'static str {
-        match self {
-            Lang::Ja => "日本語",
-            Lang::En => "English",
-        }
-    }
-
-    fn source(self) -> &'static str {
-        match self {
-            Lang::Ja => JA,
-            Lang::En => EN,
-        }
     }
 }
 
@@ -75,7 +83,7 @@ thread_local! {
     /// 今の言語。
     static LANG: Cell<Lang> = const { Cell::new(Lang::Ja) };
     /// 字を引く束（[`Lang::ALL`] の順）。
-    static BUNDLES: [FluentBundle<FluentResource>; 2] =
+    static BUNDLES: [FluentBundle<FluentResource>; Lang::COUNT] =
         Lang::ALL.map(|lang| bundle(lang.id(), lang.source()));
     /// 本番で、引けなかったと書いた鍵（同じ鍵を 2 度書かない）。
     static REPORTED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
@@ -177,6 +185,9 @@ pub fn pick_prose(text: &Text) -> Option<String> {
 }
 
 /// 今の言語の字（無ければ、ほかの言語の字）。描く前に [`shown`] を通す。
+///
+/// データソースの字（[`Text`]）は日本語と英語の 2 つの欄だけ。言語の表に 3 つ目の言語を足すと、この `match` が腕の
+/// 抜けで build できなくなる。その言語でデータソースの字をどちらに落とすか（か、受け渡しの形を広げるか）を決めて、腕を足す。
 fn pick_raw(text: &Text) -> Option<&str> {
     let (here, other) = match lang() {
         Lang::Ja => (&text.ja, &text.en),

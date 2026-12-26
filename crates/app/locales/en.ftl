@@ -21,6 +21,8 @@ top-counts = { $rows ->
        *[other] { $points } pts
     }
 top-loading = Loading
+# 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
+top-language = Language
 screen-scatter = Scatter
 screen-space = Space
 period-hour = 1h

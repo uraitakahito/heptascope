@@ -1697,17 +1697,17 @@ impl App {
         }
     }
 
-    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「読み直す」・読めた時刻と行の数。
+    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「読み直す」・読めた時刻と行の数・言語の選び箱。
     fn top(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("top").exact_size(40.0).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
-                // 名は、窓が狭くて、名を置くと言語の切り替え（今の言語でない名だけの形）が入らない時は落とす（画面の部品と
-                // 言語の切り替えを先に残す）。名の後ろの幅は前の枚で量った物（名を落としても替わらないので、1 枚で落ち着く）。
+                // 名は、窓が狭くて、名を置くと言語の選び箱が入らない時は落とす（画面の部品と言語の選び箱を先に残す）。
+                // 名の後ろの幅は前の枚で量った物（名を落としても替わらないので、1 枚で落ち着く）。
                 let name = RichText::new("heptascope").strong().size(15.0);
-                let others: Vec<Lang> = Lang::ALL.into_iter().filter(|l| *l != self.lang).collect();
                 let spacing = ui.spacing().item_spacing.x;
                 let named = text_width(ui, &name) + spacing + SEPARATOR + spacing;
-                if named + self.top_rest + switch_width(ui, &others) <= ui.available_width() {
+                let switch = switch_width(ui);
+                if named + self.top_rest + switch <= ui.available_width() {
                     ui.label(name);
                     ui.separator();
                 }
@@ -1758,17 +1758,11 @@ impl App {
                     self.top_rest = measured;
                     ui.ctx().request_repaint();
                 }
-                // 言語の切り替え: 右の端に、言語の名をみな並べる。入らなければ、今の言語でない名だけ（押すとその言語）。
-                // それも入らなければ、右に寄せず「読み直す」の後ろに並べる（左の部品に重ねない。窓の外へ出る分は切れる）。
-                let room = ui.available_width();
-                let langs = if switch_width(ui, &Lang::ALL) <= room {
-                    Lang::ALL.to_vec()
-                } else {
-                    others
-                };
-                if switch_width(ui, &langs) > room {
+                // 言語の選び箱: 右の端に置く。入らなければ、右に寄せず「読み直す」の後ろに置く（左の部品に重ねない。窓の外へ
+                // 出る分は切れる）。
+                if switch > ui.available_width() {
                     ui.separator();
-                    self.languages(ui, langs.iter().copied());
+                    self.languages(ui);
                     // 読んでいる印は、入りきれば、この窓でも出す（数は出さない）。
                     if self.loading {
                         let text = RichText::new(t("top-loading")).color(ACCENT).size(11.5);
@@ -1779,8 +1773,7 @@ impl App {
                     return;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // 右から左へ置くので、English・日本語の順に置く。
-                    self.languages(ui, langs.iter().rev().copied());
+                    self.languages(ui);
                     ui.separator();
                     // 読んでいる印は、数より先に置く（狭い窓でも、読み直している間の印を数に譲らない）。
                     if self.loading {
@@ -1819,20 +1812,33 @@ impl App {
         });
     }
 
-    /// 言語の切り替えの名を、`langs` の順に置く。押すと、この枚の残りの字からその言語で引く（読み直さない。割り当て・
-    /// 選んだ点・目・時の窓は保つ）。
-    fn languages(&mut self, ui: &mut egui::Ui, langs: impl Iterator<Item = Lang>) {
-        for lang in langs {
-            if ui
-                .selectable_label(self.lang == lang, lang.name())
-                .clicked()
-                && self.lang != lang
-            {
-                self.mark();
-                self.lang = lang;
-                self.lang_named = true;
-                i18n::set(lang);
-            }
+    /// 言語の選び箱: 箱に今の言語の名、一覧に言語をみな（[`Lang::ALL`] の順。名はその言語自身の字）。選ぶと、この枚の
+    /// 残りの字からその言語で引く（読み直さない。割り当て・選んだ点・目・時の窓は保つ）。箱の幅は言語で替えない
+    /// （[`lang_box_width`]）。
+    fn languages(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = self.lang;
+        egui::ComboBox::from_id_salt("lang")
+            .width(lang_box_width(ui))
+            .selected_text(self.lang.name())
+            .show_ui(ui, |ui| {
+                for lang in Lang::ALL {
+                    // 鍵盤（Enter・Space）で選んだ時も一覧を閉じる（egui の既定は、押した時だけ閉じる。開いたままだと、
+                    // 画面の鍵（Space・Esc）を取れない）。
+                    if ui
+                        .selectable_value(&mut chosen, lang, lang.name())
+                        .clicked()
+                    {
+                        ui.close();
+                    }
+                }
+            })
+            .response
+            .accessible_name(t("top-language"));
+        if chosen != self.lang {
+            self.mark();
+            self.lang = chosen;
+            self.lang_named = true;
+            i18n::set(chosen);
         }
     }
 
@@ -2527,19 +2533,21 @@ pub(crate) fn text_width(ui: &egui::Ui, text: &RichText) -> f32 {
         .x
 }
 
-/// 上の帯の言語の切り替え（区切りと、`langs` の名の選び）の幅。部品の間に `item_spacing` を足し、[`fits`] と同じく
-/// 終わりに 1 つ余らせる。
-fn switch_width(ui: &egui::Ui, langs: &[Lang]) -> f32 {
+/// 上の帯の言語の選び（区切りと選び箱）の幅。部品の間に `item_spacing` を足し、[`fits`] と同じく終わりに 1 つ余らせる。
+fn switch_width(ui: &egui::Ui) -> f32 {
+    let spacing = ui.spacing().item_spacing.x;
+    lang_box_width(ui) + spacing + SEPARATOR + spacing * 2.0
+}
+
+/// 言語の選び箱の幅: いちばん長い言語の名と ▾ が入る幅（言語を替えても、箱の幅が動かない）。egui の既定（今の名の幅。
+/// ただし `combo_width` の 100 以上）にすると、名ごとに箱の幅が替わり、上の帯の詰め方が言語で替わる。
+fn lang_box_width(ui: &egui::Ui) -> f32 {
     let spacing = ui.spacing();
-    let names: f32 = langs
-        .iter()
-        .map(|l| {
-            text_width(ui, &RichText::new(l.name()))
-                + spacing.button_padding.x * 2.0
-                + spacing.item_spacing.x
-        })
-        .sum();
-    names + SEPARATOR + spacing.item_spacing.x * 2.0
+    let names = Lang::ALL
+        .into_iter()
+        .map(|l| text_width(ui, &RichText::new(l.name())))
+        .fold(0.0, f32::max);
+    names + spacing.icon_spacing + spacing.icon_width + spacing.button_padding.x * 2.0
 }
 
 /// 区切りの線の幅（線の両側の空きを含む。egui の `Separator` の既定）。

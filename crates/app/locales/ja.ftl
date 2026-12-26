@@ -10,6 +10,8 @@ top-reload = 読み直す
 top-read-at = { $time } に読めた ・ { $rows } 行 ・ { $points } 点
 top-counts = { $rows } 行 ・ { $points } 点
 top-loading = 読んでいます
+# 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
+top-language = 言語
 screen-scatter = 散布図
 screen-space = 空間
 period-hour = 1 時間
