@@ -116,6 +116,8 @@ ui.label(t_args("top-read-at", &[("time", time.into()), ("rows", rows.into()), (
   3. `crates/server/web-src/boot.js` の `LANGS` と、起こせない時の字 `CANNOT_START` に足す（抜けると `tests/locales.rs` が落ちる）。
   4. データソースの字を選ぶ `i18n::pick_raw` の `match` が、腕の抜けで build できなくなる。データソースの字（受け渡しの `Text`）は日本語と英語の 2 つだけなので、その言語でどちらに落とすか（か、受け渡しの形を広げるか）を決めて腕を足す。
   5. [画面](ui.md) の「言語」と「URL の引数」の言語の一覧を直す。名が長ければ、上の帯の狭い窓の試験（`tests/english.rs`）の窓の幅を量り直す。
+  6. 試験の助け `crates/app/tests/screen.rs` の `choose_lang` の `match`（選び箱の読み上げの名を、今の言語で選ぶ）に、その言語の腕を足す（腕の抜けで試験が build できなくなる）。
+  7. 選び箱を鍵盤で選ぶ試験（`tests/english.rs` の `言語の選び箱は_鍵盤で開いて選べ_選ぶと閉じて画面の鍵を返す`。今は Space で開いて Enter で選ぶ形だけを見る）に、Space で選ぶ形を足すかを見る（[画面](ui.md) の「言語」は Enter か Space で選ぶと書く）。
 - 画面に出ない字（GPU の label・console の log）は、訳の file に入れない。
 
 ## ブラウザの試験
