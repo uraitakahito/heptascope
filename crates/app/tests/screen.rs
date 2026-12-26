@@ -3209,8 +3209,8 @@ fn 初めの割り当てには_そろえられる軸が無く_チェックはみ
 }
 
 #[test]
-fn そろえられない時の_i_はカーソルを乗せても訳を出し_英語の画面でも同じ() {
-    // カーソルを乗せると、押さなくても同じ字（tooltip）。
+fn そろえられない時の_i_はカーソルを乗せても訳を出さず_英語の画面でも押すと出す() {
+    // ほかの ℹ と同じく、カーソルを乗せただけでは出さない（押した時だけ）。
     let mut ja = loaded(answer(sample()));
     assert_unaligned(&ja);
     let at = ja.get_by_label(ALIGN_INFO).rect().center();
@@ -3219,7 +3219,7 @@ fn そろえられない時の_i_はカーソルを乗せても訳を出し_英�
         ja.step();
     }
     ja.run();
-    assert!(shown(&ja, NONE), "乗せると訳");
+    assert!(!shown(&ja, NONE), "乗せただけでは訳を出さない");
     // 英語の画面: 訳の字は盤に無く、題の横の ℹ を押すと出る。
     let mut app = App::starting("").with_lang(Lang::En);
     assert!(app.poll(NOW).is_some());

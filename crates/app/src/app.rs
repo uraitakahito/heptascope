@@ -2694,13 +2694,7 @@ pub(crate) fn term_info(
 
 /// 名の横の ℹ（枠の無い button）。押すと `contents` を小さな枠（幅 220 まで）に出し、外を押すと閉じる。読み上げの名は
 /// 「<`name`> の説明」。欄の説明（[`term_info`]）と「同じ尺度にそろえる軸」の説明（[`align_box`]）が使い、形をそろえる。
-/// 返すのは ℹ の button の応え（呼ぶ側が tooltip を足せる）。
-fn info_mark(
-    ui: &mut egui::Ui,
-    name: &str,
-    popup: egui::Id,
-    contents: impl FnOnce(&mut egui::Ui),
-) -> egui::Response {
+fn info_mark(ui: &mut egui::Ui, name: &str, popup: egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
     // ℹ（U+2139）は、egui に同梱の font のうち NotoEmoji だけに在る字。egui 0.37 では、NotoEmoji は feature `monochrome_emoji_fonts` が
     // 要り、入れていない（入るのは Ubuntu-Light・Hack・egui-icons）。Web では、同梱の font に無い字を、eframe がブラウザの canvas で描く
     // （`eframe` の `web/canvas_glyphs.rs`）ので、ℹ も、見る人のブラウザを動かす環境の font で描かれる。
@@ -2714,7 +2708,6 @@ fn info_mark(
             ui.set_max_width(220.0);
             contents(ui);
         });
-    info
 }
 
 /// 用語の項と値の解説のページを開く時に `window.open` へ渡す features。opener も referrer も渡さない（開いたページが `window.opener` で
@@ -2943,8 +2936,7 @@ fn style_box(ui: &mut egui::Ui, room: &mut Room) {
 const AXIS_NAMES: [&str; 3] = ["X", "Y", "Z"];
 
 /// 「同じ尺度にそろえる軸」の題・軸ごとのチェック（そろえられない軸は灰にし、指を乗せると訳）・状態の 1 行。
-/// そろえられる軸が無い時は、状態の 1 行を盤に出さず、題の横の ℹ（[`info_mark`]。欄の ℹ と同じ形）に出す（押すと枠、
-/// カーソルを乗せると同じ字）。チェックを押すと、その画面は人の選びを保つ（[`Aligns::set`]）。
+/// そろえられる軸が無い時は、状態の 1 行を盤に出さず、題の横の ℹ（[`info_mark`]。欄の ℹ と同じ形で、押すと枠）に出す。チェックを押すと、その画面は人の選びを保つ（[`Aligns::set`]）。
 fn align_box(ui: &mut egui::Ui, screen: Screen, align: &mut Aligns, view: &View, axes: &[Axis]) {
     ui.add_space(4.0);
     let now = align.resolve(view, axes);
@@ -2957,8 +2949,7 @@ fn align_box(ui: &mut egui::Ui, screen: Screen, align: &mut Aligns, view: &View,
             info_mark(ui, &title, popup, |ui| {
                 ui.label(RichText::new(&title).strong());
                 ui.add(egui::Label::new(RichText::new(&why).size(11.5)).wrap());
-            })
-            .on_hover_text(&why);
+            });
         }
     });
     let can = align::eligible(view, axes);
