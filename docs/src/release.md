@@ -1,22 +1,5 @@
 # release を出す
 
-image は public で、だれでも取って中を見られる。**出すのは release の workflow（`.github/workflows/release.yml`）だけ**で、手元から `push` しない（手元の build には、commit していない file と、自分の home の path が入りうる）。heptascope に CLI は無いので、release に付ける file も無い。
-
-1. `Cargo.toml` の `[workspace.package]` の `version` を上げ（`Cargo.lock` の `heptascope`・`heptascope-app`・`heptascope-core` の版も替わる）、`CHANGELOG.md` に `## <version>` の節を足す PR を merge する（tag は打ち直さないので、tag の前に替える）。節には、データソースの側に要る事（例: castlist をデータソースにするなら、要る castlist の版）が変われば書く。
-2. main のその commit に tag を打って push する: `git tag v<version>` の後に `git push origin v<version>`。
-3. workflow の `check`（書き込みの権限が無い）が、tag が `Cargo.toml` の初めの `version = "…"` と合い CHANGELOG.md にその節があるか（`ci/check-release-version.sh`）・tag が main の上にあるか・image の中身の一覧・設定・秘密の走査（下の「image に入る物」）・動くか（`ci/smoke-image.sh`）を見る。**1 つでも落ちれば、`push` は動かず、image は出ない。**
-4. `push`（`packages: write` と、release を書くための `contents: write`）が、確かめたその image（作り直さない）を `ghcr.io/uraitakahito/heptascope:v<version>` に置き、release に digest と中身の一覧を書く。置くのは、同じ tag が ghcr.io に無いと確かに分かった時だけ（`ci/check-image-absent.sh`）。もうあれば止め、あるか無いかを聞けない時も、3 度聞いてから何も置かずに止める。「在るか無いかを決められない」で落ちた時は、ghcr.io が戻ってから、`gh run rerun <release の run の id> --failed` で落ちた job から流し直す。置くのは `ci/push-image.sh` で、ghcr.io が受けた層を「unknown blob」と答えて断った時などは、同じ image を 5 分ほどまで置き直す（置き直す前に、同じ tag が無いかを確かめ直さない。同じ image を同じ tag へ置き直すだけ）。置いた後に digest で取り直して見る所も、`ci/pull-image.sh` で、切れたら取り直す。置き直しても置けずに落ちた時も、落ちた job から流し直す。流し直した回が「もうある」で止まったら、前の回の置きが ghcr.io に届いていて、release を書く前に落ちた形。その tag は置き直さず、版を上げて出し直す。その後、job `latest` が、いちばん新しい版（rc でなく、repo の `v<数>.<数>.<数>` の tag で版がいちばん大きい物。置く直前に `ci/is-newest-release.sh` で判じる）なら、置いた image に名 `latest` も付け、取り直して同じ digest かを見る（[動かす](run.md) の「起こす」が `latest` を取る）。rc と、新しい版の tag がもう在る時（前の版の直しなど）は付けない。job `latest` が落ちても、版の image と release はもう出ている。その job だけを流し直す（Actions の画面の「Re-run failed jobs」。手元から `latest` を置かない）。
-5. release の中身の一覧が「`heptascope-server` と `licenses`（file 6 つ。下の「image に入る物」）だけ」であることを見る（この時、image はもう public。違っていたら、すぐ下の「機微な物が出てしまった時」をする）。
-6. 同じ tag の push で、docs の workflow（`.github/workflows/docs.yml`）が本を GitHub Pages（https://uraitakahito.github.io/heptascope/）に出す。出たのを見る。release を待たずに main の本を出す時は、この workflow を main で手で起こす（Actions の画面の「Run workflow」）。
-7. 動かしている所で、[動かす](run.md) の「版を上げる」をする。データソースの側も上げる release なら、先にデータソースを上げてから heptascope を上げる（データソースが frame の口を持たない間は、`/api/frame` が 502 になる）。
-
-- 出した tag は打ち直さない（digest が変わり、書き留めた値と合わなくなる）。直す時は、次の版を出す。
-- **rc**: tag に `-rc.` の付く物（`v<版>-rc.<n>`。`Cargo.toml` の版も `CHANGELOG.md` の節も `<版>-rc.<n>`）は、GitHub の pre-release にする。作り方と確かめは、ほかの tag と同じ。
-- image は `Containerfile` で作る（build の段で、画面を WebAssembly にし（`ci/build-web.sh`）、それを埋め込んだ server の crate `crates/server`（package `heptascope`）の binary `heptascope-server` を作って、`/heptascope-server` に置く）。確かめは `ci/smoke-image.sh <image>`。
-- **戻す時**: 前の版の image で起こし直すだけ（data を持たないので、戻す物は無い）。0.4.0 以前（前の名 usagescope の版）へ戻す時は、[動かす](run.md) の「戻す」の、前の名で起こす手順による。
-- **機微な物が出てしまった時**: GitHub の package の画面で、その版を消す。秘密なら、すぐ替える（消しても、pull した人の手元には残る前提で動く）。直して次の版を出し、`ci/` の決まりに、同じ物を止める形を足す。
-- **置いた時から public**: この repo は public で、image に repo を指す label を付けて置くので、package は初めの release から、だれでも pull できる見込み（castlist・pagetray・callboard はそうだった）。人が見られるのは、tag を打つ前だけ。だから、3 の確かめを push の前に置いてあり、決まりを緩める PR（`ci/` の file・`.dockerignore`・`Containerfile`）は、よく見てから merge する。
-
 ## GitHub の側で 1 度だけ要る設定
 
 初めの release の前に、repo の設定を見る（workflow の file だけでは決まらない物）。
