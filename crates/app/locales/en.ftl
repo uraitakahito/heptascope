@@ -140,6 +140,8 @@ legend-size-far = Farther points are drawn smaller
 ## 名の無い印
 
 name-none = (none)
+# Added when a long value is cut in the right panel ({ $n } is the original length).
+shown-whole = { " " }(of { $n } characters)
 
 ## 散布図
 

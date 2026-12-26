@@ -25,6 +25,7 @@ mod light;
 mod meter;
 mod pace;
 mod panes;
+pub mod shown;
 mod space;
 pub mod state;
 mod strip;

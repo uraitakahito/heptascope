@@ -6379,3 +6379,122 @@ fn 狭い窓では_描く速さの板を右下の_1_行に縮める() {
     idle(&mut harness);
     assert!(shown(&harness, "idle · GPU (points) 10.5 ms · Fine (auto)"));
 }
+
+// ---- 見えない字（HEPTASCOPE-13）: データソースから来た字は、描く前に印 `[U+XXXX]` に替える ----
+
+/// 画面から消える字の見本（幅の無い字・向きの字・tag の字）。
+const HIDDEN: &str = "\u{200B}\u{202E}\u{E0041}";
+/// [`HIDDEN`] を描いた印。
+const MARKS: &str = "[U+200B][U+202E][U+E0041]";
+
+/// 見せる字の欄のみな（題・列の見出し・説明・link の名・値の解説・通貨・字の値）に [`HIDDEN`] を入れた frame（`asOf` は芯が時刻として
+/// 確かめるので入れられない）。
+fn hidden_frame() -> Frame {
+    let h = HIDDEN;
+    stub_frame(json!({
+        "protocol": "heptascope/1",
+        "source": {"name": STUB, "title": {"ja": format!("題{h}"), "en": format!("Title{h}")}},
+        "from": "2026-10-28T12:34:56Z",
+        "to": "2026-11-28T12:34:56Z",
+        "asOf": "2026-11-28T12:30:00.000Z",
+        "fields": [
+            {"name": "time", "type": "datetime", "role": "time"},
+            {"name": "who", "type": "string", "role": "dimension", "key": true,
+             "label": {"ja": format!("名{h}"), "en": format!("Who{h}")},
+             "description": {"ja": format!("説明{h}"), "en": format!("About{h}")},
+             "links": [{"url": "https://records.example/{who}", "label": {"ja": format!("記録{h}"), "en": format!("Record{h}")}}],
+             "valueNotes": {"items": {
+                 format!("a{h}1"): {"text": {"ja": format!("解説{h}"), "en": format!("Note{h}")}}
+             }}},
+            {"name": "cost", "type": "number", "role": "measure", "currency": format!("US{h}D"),
+             "label": {"ja": "額", "en": "Cost"}}
+        ],
+        "values": [
+            ["2026-11-27T09:00:00Z", "2026-11-27T10:00:00Z", "2026-11-28T09:00:00Z"],
+            [format!("a{h}1"), format!("b{h}2"), "c3"],
+            [1.5, 4.0, 30.0]
+        ],
+        "hints": {
+            "defaults": {
+                "scatter": {"x": "cost", "y": "who", "color": "cost", "size": "cost"},
+                "space": {"x": "cost", "y": "who", "z": "time", "color": "cost", "size": "cost"}
+            },
+            "views": ["scatter", "space"]
+        }
+    }))
+}
+
+/// 今の画面の、描いた形の字（[`drawn_texts`]。表の升・目盛り・吹き出しのように、部品の木に載らない字も）と、部品の木の名と値
+/// （読み上げの名）。
+fn drawn_and_named(harness: &Harness<'_, App>) -> Vec<String> {
+    let mut out = drawn_texts(harness);
+    for node in harness.query_all_by(|_| true) {
+        let node = node.accesskit_node();
+        out.extend(node.label());
+        out.extend(node.value());
+    }
+    out
+}
+
+/// 描いた字と部品の名のどこにも、画面から消える字が無いことを見る（`what` は今の画面の名。改行は、画面が行を分けるのに使うので除く）。印が 1 つは描かれていることも見る。
+fn no_hidden(harness: &Harness<'_, App>, what: &str) {
+    let texts = drawn_and_named(harness);
+    for text in &texts {
+        assert!(
+            !text
+                .chars()
+                .any(|c| c != '\n' && heptascope_app::shown::hidden(c)),
+            "{what}: 消える字が残る: {text:?}"
+        );
+    }
+    assert!(
+        texts.iter().any(|t| t.contains(MARKS)),
+        "{what}: 印 {MARKS} が描かれている"
+    );
+}
+
+#[test]
+fn データソースから来た字は_どの画面でも_消える字を印にして描く() {
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&hidden_frame());
+    let mut harness = harness(app);
+    // 散布図: 凡例（色・大きさ）・軸の名・目盛り・左の盤の欄の名。
+    no_hidden(&harness, "散布図");
+    // 表。
+    open_sheet(&mut harness);
+    no_hidden(&harness, "表");
+    // 空間: 目盛り・軸の矢印の名。点に指を乗せる（吹き出し）・押す（右の盤: 値・値の解説・link の名）。
+    press(&mut harness, "空間");
+    no_hidden(&harness, "空間");
+    let at = spot(&harness, 0);
+    harness.hover_at(at);
+    harness.run();
+    no_hidden(&harness, "吹き出し");
+    click_at(&mut harness, at);
+    no_hidden(&harness, "右の盤");
+}
+
+#[test]
+fn 印に替えても_frame_の値と_data_の欄は替えない() {
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&hidden_frame());
+    let mut harness = harness(app);
+    press(&mut harness, "空間");
+    // 幅の無い字を含む値の点（a…1・b…2）を押し、選んだ点の鍵（`data-selected`）と link の URL（`data-links`）が、
+    // 元の字（幅の無い字を `%` の形に逃がした物）から作られ、印の字が入らないことを見る。
+    let mut seen = 0;
+    for i in 0..3 {
+        let at = spot(&harness, i);
+        click_at(&mut harness, at);
+        let status = harness.state().status();
+        assert!(!status.selected.contains("[U+"), "{}", status.selected);
+        assert!(!status.links.contains("[U+"), "{}", status.links);
+        if status.selected.contains("%E2%80%8B") {
+            assert!(status.links.contains("%E2%80%8B"), "{}", status.links);
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 2, "幅の無い字を含む値の点は 2 つ");
+}
