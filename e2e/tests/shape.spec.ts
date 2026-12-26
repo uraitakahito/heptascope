@@ -1,7 +1,7 @@
 // 点の形（docs/src/ui.md の「点の形」）。ブラウザで本当に描かれるかを見る。
 // 左の盤の選びは canvas の中で DOM から押せないので、入口の URL の `#shape` で開く。
 import { expect, test } from '@playwright/test';
-import { SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColor, probeColors, probeLegend, settled } from './helpers';
+import { SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColors, probeNearLegend, settled } from './helpers';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -27,9 +27,10 @@ test('#shape で開くと、点を段の形で GPU が描き、窓の外の点�
   const bright = around.reduce((a, b) => (colorGap(b, SPACE_BG) > colorGap(a, SPACE_BG) ? b : a));
   expect(colorGap(bright, SPACE_BG), '窓の外の点のいちばん明るい画素と、地の色の差').toBeGreaterThan(30);
   expect(Math.max(...bright) - Math.min(...bright), '窓の外の点のいちばん明るい画素の色み').toBeLessThan(60);
-  // 窓の内の点の中心の画素は、凡例の色に近い。
-  const legend = await probeLegend(page);
-  expect(colorGap(await probeColor(page), legend), `窓の内の点の画素と、凡例の色 ${legend} の差`).toBeLessThan(60);
+  // 窓の内の点の中心の画素は地の色でなく、中心の周り（17×17 の画素）に、凡例の色に近い画素が在る（灯りを映す面は白へ寄るので、
+  // 色は中心の 1 画素では見ない）。
+  const { seen, legend, at } = await probeNearLegend(page, 8);
+  expect(colorGap(seen, legend), `窓の内の点の、凡例の色 ${legend} にいちばん近い画素 ${seen}（中心から ${at}）との差`).toBeLessThan(60);
   expect(problems).toEqual([]);
 });
 

@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import {
-  SAMPLE, SPACE_BG, body, collectProblems, colorGap, colorsAt, openReady, probeAt, probeColor, probeColors, probeLegend, settled,
+  SAMPLE, SPACE_BG, body, collectProblems, colorGap, colorsAt, openReady, probeAt, probeColor, probeColors, probeLegend, probeNearLegend, settled,
 } from './helpers';
 
 const HOUR = 3_600_000;
@@ -20,17 +20,20 @@ for (const [draw, name, shape] of [
   ['full', '玉', ''],
   ['full', '形', '&shape=outputTokens'],
 ]) {
-  test(`#draw=${draw} で開くと、${name}の点を描き、点の中心は凡例の色に近い（console の誤りと CSP の違反は 0）`, async ({ page }) => {
+  test(`#draw=${draw} で開くと、${name}の点を描き、点は凡例の色に近い（玉は中心・形は中心の周りの画素。console の誤りと CSP の違反は 0）`, async ({ page }) => {
     const problems = collectProblems(page);
     await openReady(page, `/#view=space&draw=${draw}${shape}`);
     await expect(body(page)).toHaveAttribute('data-renderer', 'gpu');
     await expect(body(page)).toHaveAttribute('data-draw', draw);
     await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points));
-    // 段のどれかが描けなければ地の色のまま、光が 1 を越えれば白、影や陰が掛かりすぎれば黒に寄る。立体は、中心に見える面が
-    // 目に向いていないので、玉より少し離れてよい。
+    // 段のどれかが描けなければ地の色のまま、光が 1 を越えれば白、影や陰が掛かりすぎれば黒に寄る。玉は中心の画素で見る。
+    // 立体は、中心の 1 画素に灯りを映す面（白へ寄る）が掛かりうるので、中心の画素が地の色でないことを見た上で、中心の周り
+    // （17×17 の画素）でいちばん近い画素で見て、目に向いていない面の分だけ、玉より少し離れてよい。
     await settled(page);
-    const legend = await probeLegend(page);
-    expect(colorGap(await probeColor(page), legend), `点の中心の画素と、凡例の色 ${legend} の差`).toBeLessThan(shape ? 60 : 30);
+    const { seen, legend, at } = shape
+      ? await probeNearLegend(page, 8)
+      : { seen: await probeColor(page), legend: await probeLegend(page), at: '0,0' };
+    expect(colorGap(seen, legend), `点の画素 ${seen}（中心から ${at}）と、凡例の色 ${legend} の差`).toBeLessThan(shape ? 60 : 30);
     expect(problems).toEqual([]);
   });
 }
