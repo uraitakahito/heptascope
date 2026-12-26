@@ -20,6 +20,7 @@ use crate::form;
 use crate::i18n::{self, t, t_args};
 use crate::meter::{self, Meter};
 use crate::pace::{Look, Pace, SLOW_MS};
+use crate::shown::Cap;
 use crate::state::{Chosen, SpaceSlots, Style};
 use crate::theme::{
     self, ACCENT, BAND, DIVIDER, DIVIDER_WIDTH, FG, LINE, MUTE, OUTSIDE, OUTSIDE_FADE,
@@ -720,7 +721,8 @@ impl Room {
                                 ui.vertical(|ui| {
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(i18n::field(view, column, i)).size(12.0),
+                                            RichText::new(i18n::field_whole(view, column, i))
+                                                .size(12.0),
                                         )
                                         .wrap(),
                                     );
@@ -1391,8 +1393,11 @@ fn scaffold(
             if tick.text.is_empty() {
                 continue;
             }
-            let galley =
-                painter.layout_no_wrap(i18n::name(&tick.text), FontId::proportional(TICK_FONT), FG);
+            let galley = painter.layout_no_wrap(
+                i18n::name_in(&tick.text, Cap::Axis),
+                FontId::proportional(TICK_FONT),
+                FG,
+            );
             let size = galley.size();
             // 字の枠の中心: X・Y は線の端の下、Z は箱の外の側（画面の上で、箱の中心から離れる側）。
             let at = to(anchor).map(|at| match k {
@@ -1455,7 +1460,7 @@ fn raw_rows(ui: &mut egui::Ui, raw: &[Raw]) {
                     "point-hover-line",
                     &[
                         ("name", name.as_str().into()),
-                        ("value", value.as_str().into()),
+                        ("value", i18n::shown(value, Cap::Whole).into()),
                     ],
                 );
                 ui.add(egui::Label::new(RichText::new(text).size(12.0)).wrap());

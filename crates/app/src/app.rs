@@ -28,6 +28,7 @@ use crate::form;
 use crate::i18n::{self, Lang, t, t_args};
 use crate::pace::Look;
 use crate::panes::{Layout, Pane};
+use crate::shown::Cap;
 use crate::space::{Lens, Raw, Renderer, Room, Timing, least};
 use crate::state::{
     Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request, Screen,
@@ -154,13 +155,13 @@ fn cut_of(frame: &Frame) -> Option<Cut> {
 /// 結びの表 `item` の、画面に出す名（`<データソースの名>/<表の名>`。既定の表はデータソースの名だけ）。読めなかった表にも使うので、frame でなく
 /// 結びの字から作る。
 fn item_name(joined: &Joined, table: usize) -> String {
-    joined
-        .tables
-        .get(table)
-        .map_or_else(String::new, |item| match &item.table {
+    joined.tables.get(table).map_or_else(String::new, |item| {
+        let name = match &item.table {
             Some(name) => format!("{}/{name}", item.source),
             None => item.source.clone(),
-        })
+        };
+        i18n::shown(&name, Cap::Name)
+    })
 }
 
 /// 左の盤のデータソースの下の 1 行: 1 点が何を束ねた物か（時刻の列の枠 `bucket_ms` と、束ねる鍵の列 `key` から。frame の字だけで決まる）。
@@ -2186,7 +2187,7 @@ impl App {
                 Measure::Primary(p) => {
                     let field = &frame.fields[p];
                     (
-                        Box::new(move |x| number_text(field, x)),
+                        Box::new(move |x| i18n::shown(&number_text(field, x), Cap::Name)),
                         t_args(
                             "side-unmatched-sum",
                             &[("field", i18n::field_label(field).into())],
@@ -2559,8 +2560,8 @@ pub(crate) fn link_text(text: &str) -> RichText {
 fn clock(as_of: Option<&str>) -> String {
     match as_of {
         Some(t) => match (t.get(..10), t.get(11..16)) {
-            (Some(day), Some(minute)) => format!("{day} {minute} UTC"),
-            _ => t.to_owned(),
+            (Some(day), Some(minute)) => i18n::shown(&format!("{day} {minute} UTC"), Cap::Name),
+            _ => i18n::shown(t, Cap::Name),
         },
         None => "—".to_owned(),
     }
@@ -3050,6 +3051,10 @@ fn color_legend(ui: &mut egui::Ui, view: &View, column: usize) {
             );
         }
         let (low, high) = view.ends(column);
+        let (low, high) = (
+            i18n::shown(&low, Cap::Value),
+            i18n::shown(&high, Cap::Value),
+        );
         ui.label(mute(&t_args(
             "legend-range",
             &[("low", low.into()), ("high", high.into())],
@@ -3069,12 +3074,16 @@ fn shape_legend(ui: &mut egui::Ui, view: &View, column: &str, levels: &Levels) {
     }
     let texts = level_texts(field, &levels.steps);
     for (k, (step, text)) in levels.steps.iter().zip(texts).enumerate() {
+        let low = i18n::shown(&text.low, Cap::Value);
         let range = match text.high {
             Some(high) => t_args(
                 "legend-range",
-                &[("low", text.low.into()), ("high", high.into())],
+                &[
+                    ("low", low.into()),
+                    ("high", i18n::shown(&high, Cap::Value).into()),
+                ],
             ),
-            None => text.low,
+            None => low,
         };
         shape_row(ui, k, &range, step.count);
     }
@@ -3114,6 +3123,10 @@ fn size_legend(ui: &mut egui::Ui, screen: Screen, view: &View, column: usize, le
         ui.label(mute(&note));
     }
     let (low, high) = view.ends(column);
+    let (low, high) = (
+        i18n::shown(&low, Cap::Value),
+        i18n::shown(&high, Cap::Value),
+    );
     for (radius, text) in [(least, low), (RADIUS_MAX, high)] {
         ui.horizontal(|ui| {
             let (rect, _) =
@@ -3167,7 +3180,7 @@ fn label(
     if view.labelled(axis, mark.value, *range.start(), *range.end()) {
         // 等間隔の数は、目盛りの刻みを書き分けられる細かさまで書く。
         // カテゴリの名の無い印は、その言語の字にする（数・時刻の字は、そのまま）。
-        i18n::name(&view.tick_by(axis, mark.value, mark.step_size))
+        i18n::name_in(&view.tick_by(axis, mark.value, mark.step_size), Cap::Axis)
     } else {
         String::new()
     }
@@ -3276,7 +3289,10 @@ pub(crate) fn unit(view: &View, axis: Axis, lo: f64, hi: f64, even: Option<f64>)
         Some(Kind::Number) if view.log(axis) => {
             (hi - lo >= 1.0 && view.marks(axis, lo, hi).is_some()).then(|| t("unit-tenfold"))
         }
-        Some(Kind::Number) => even.map(|step| view.tick_by(axis, step, step)),
+        // 通貨の印（データソースの字）が乗るので、描く字にする。
+        Some(Kind::Number) => {
+            even.map(|step| i18n::shown(&view.tick_by(axis, step, step), Cap::Name))
+        }
     }
 }
 
@@ -3700,7 +3716,7 @@ fn hover_lines(view: &View, i: usize, used: &[usize]) -> Vec<(usize, String)> {
 /// 値の解説の 1 行: データソースの書いた解説か、解説の付く列で解説の無い値の「解説なし」。どちらも薄字で出す
 /// （押せない字。0.36.1 までは解説を青で出していて、link に見えた）。
 pub(crate) fn note_line(note: Option<&ValueNote>) -> String {
-    note.and_then(|note| i18n::pick(&note.text))
+    note.and_then(|note| i18n::pick_prose(&note.text))
         .unwrap_or_else(|| t("note-none"))
 }
 

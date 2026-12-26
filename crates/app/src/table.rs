@@ -14,6 +14,7 @@ use egui_table::{CellInfo, Column, HeaderCellInfo, HeaderRow, Table, TableDelega
 use heptascope_core::{Kind, View, Window};
 
 use crate::i18n::{self, t, t_args};
+use crate::shown::Cap;
 use crate::state::Chosen;
 use crate::theme::{ACCENT, FG, MUTE};
 
@@ -374,8 +375,9 @@ impl TableDelegate for Cells<'_> {
         );
         let view = self.view;
         response.widget_info(|| {
+            // 鍵の字（`%` の形。ASCII だけ）は長さに上限が無いので、描く字にする（`data-selected` の字は替えない）。
             let key = Chosen::of(view, i)
-                .map(|key| key.text())
+                .map(|key| i18n::shown(&key.text(), Cap::Value))
                 .unwrap_or_default();
             egui::WidgetInfo::selected(egui::Role::Button, true, chosen, key)
         });

@@ -21,6 +21,8 @@ use heptascope_core::align::Unaligned;
 use heptascope_core::frame::{Field, Text};
 use heptascope_core::{ColumnRef, Frame, NO_NAME, Spacing, View};
 
+use crate::shown::Cap;
+
 /// 日本語の訳の file。
 pub const JA: &str = include_str!("../locales/ja.ftl");
 /// 英語の訳の file。
@@ -163,13 +165,30 @@ pub fn field_label(field: &Field) -> String {
     pick(&field.label).unwrap_or_else(|| field.name.clone())
 }
 
-/// データソースの書いた見せる字の、今の言語の字（無ければ、ほかの言語の字。どちらも無ければ無い）。
+/// データソースの書いた見せる字（題・見出し・link の名など）の、今の言語の字（無ければ、ほかの言語の字。どちらも無ければ無い）。
+/// 描く字にして返す（[`shown`] の [`Cap::Name`]）。
 pub fn pick(text: &Text) -> Option<String> {
+    pick_raw(text).map(|text| shown(text, Cap::Name))
+}
+
+/// [`pick`] の、複数行の文（列の説明・値の解説）の形（[`Cap::Prose`]。改行を残す）。
+pub fn pick_prose(text: &Text) -> Option<String> {
+    pick_raw(text).map(|text| shown(text, Cap::Prose))
+}
+
+/// 今の言語の字（無ければ、ほかの言語の字）。描く前に [`shown`] を通す。
+fn pick_raw(text: &Text) -> Option<&str> {
     let (here, other) = match lang() {
         Lang::Ja => (&text.ja, &text.en),
         Lang::En => (&text.en, &text.ja),
     };
-    here.clone().or_else(|| other.clone())
+    here.as_deref().or(other.as_deref())
+}
+
+/// データソースから来た字を、画面に描く字にする: 消える字を印 `[U+200B]` に替え、`room` の上限で切る（[`crate::shown`]）。
+/// 右の盤（[`Cap::Whole`]）で切った時は、元の字数を今の言語で添える。
+pub fn shown(text: &str, room: Cap) -> String {
+    crate::shown::shown(text, room, |n| t_args("shown-whole", &[("n", n.into())]))
 }
 
 /// `f` を、言語 `lang` で字を引いて流す（流した後、前の言語に戻す）。
@@ -184,7 +203,14 @@ fn within<T>(lang: Lang, f: impl FnOnce() -> T) -> T {
 /// 表の名（結んだ点の欄の名・結べなかった物の注・右の盤の素の行に出す）: 表の frame のデータソースの見せる名（無ければデータソースの名）。
 /// データソースの既定でない表（frame の `table` が在る）は、見せる名に表の名を添える（同じデータソースの 2 つの表を見分ける）。
 pub fn table_name(frame: &Frame) -> String {
-    let title = pick(&frame.source.title).unwrap_or_else(|| frame.source.name.clone());
+    shown(&table_name_raw(frame), Cap::Name)
+}
+
+/// [`table_name`] の、描く前の字（[`shown`] を通していない字。ほかの字とつないでから 1 度だけ通すため）。
+fn table_name_raw(frame: &Frame) -> String {
+    let title = pick_raw(&frame.source.title)
+        .unwrap_or(&frame.source.name)
+        .to_owned();
     match &frame.table {
         Some(table) => t_args(
             "joined-table",
@@ -196,14 +222,16 @@ pub fn table_name(frame: &Frame) -> String {
 
 /// 結んだ点の列の見せる名（日本語と英語）: 表 `table` の列 `field` の名（[`field_label`]）に、表の名（[`table_name`]）を
 /// 添える。結んだ表の列の記述に持たせる（どちらの言語の字も持つので、言語を替えても、描く時に今の言語の字を引く）。
+/// 描く時に [`pick`] が 1 度だけ [`shown`] を通すので、ここでは元の字のままつなぐ（2 度通すと、2 度めが印を字と見て、印の途中で切る）。
 pub fn joined_label(field: &Field, table: &Frame) -> Text {
     let text = |lang| {
         within(lang, || {
+            let label = pick_raw(&field.label).unwrap_or(&field.name);
             t_args(
                 "joined-column",
                 &[
-                    ("label", field_label(field).into()),
-                    ("table", table_name(table).into()),
+                    ("label", label.into()),
+                    ("table", table_name_raw(table).into()),
                 ],
             )
         })
@@ -217,7 +245,7 @@ pub fn joined_label(field: &Field, table: &Frame) -> Text {
 /// 列の 1 行の説明（データソースが frame の列の `description` に書いた物）。引く順: 今の言語の字・ほかの言語の字。無ければ `None`
 /// （訳の file には説明を持たない。意味を書くのはデータソース）。
 pub fn description(view: &View, column: impl ColumnRef) -> Option<String> {
-    pick(&view.field(column)?.description)
+    pick_prose(&view.field(column)?.description)
 }
 
 /// 刻み方の名。
@@ -244,12 +272,29 @@ pub fn field(view: &View, column: impl ColumnRef, i: usize) -> String {
     name(&view.text(column, i))
 }
 
-/// 名（カテゴリの欄の値）を画面に出す字。名の無い印（[`NO_NAME`]。答えの値）だけを、その言語の字にする。
+/// 右の盤（選んだ点の欄）に出す、点 `i` の列 `column` の字。[`field`] と同じだが、長い値も [`Cap::Whole`] まで出す。
+pub fn field_whole(view: &View, column: impl ColumnRef, i: usize) -> String {
+    let text = view.text(column, i);
+    if text == NO_NAME {
+        t("name-none")
+    } else {
+        shown(&text, Cap::Whole)
+    }
+}
+
+/// 名（カテゴリの欄の値）を画面に出す字。名の無い印（[`NO_NAME`]。答えの値）は、その言語の字にする。ほかは描く字にする
+/// （[`shown`] の [`Cap::Value`]）。
 pub fn name(name: &str) -> String {
+    name_in(name, Cap::Value)
+}
+
+/// [`name`] の、上限を `room` にした形（軸の目盛りは [`Cap::Axis`]）。元の字に 1 度だけ [`shown`] を通す（[`name`] の返りを
+/// もう 1 度通すと、2 度めが印を字と見て、印の途中で切る）。
+pub fn name_in(name: &str, room: Cap) -> String {
     if name == NO_NAME {
         t("name-none")
     } else {
-        name.to_owned()
+        shown(name, room)
     }
 }
 
