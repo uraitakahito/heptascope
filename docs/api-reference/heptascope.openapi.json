@@ -1114,10 +1114,7 @@
             }
           }
         },
-        "summary": "データソースが返す受け渡しの frame（`heptascope/1`）を中継する。",
-        "tags": [
-          "crate::rows"
-        ]
+        "summary": "データソースが返す受け渡しの frame（`heptascope/1`）を中継する。"
       }
     },
     "/api/sources": {
@@ -1321,10 +1318,7 @@
             }
           }
         },
-        "summary": "データソースの一覧。",
-        "tags": [
-          "crate::sources"
-        ]
+        "summary": "データソースの一覧。"
       }
     },
     "/healthz": {
@@ -1520,10 +1514,7 @@
             }
           }
         },
-        "summary": "heptascope 自身が生きているか。",
-        "tags": [
-          "crate"
-        ]
+        "summary": "heptascope 自身が生きているか。"
       }
     },
     "/licenses/{name}": {
@@ -1743,10 +1734,7 @@
             }
           }
         },
-        "summary": "画面と一緒に browser へ配る物（画面の wasm に入る crate と Rust の std）の許しの文。",
-        "tags": [
-          "crate::licenses"
-        ]
+        "summary": "画面と一緒に browser へ配る物（画面の wasm に入る crate と Rust の std）の許しの文。"
       }
     }
   }

@@ -171,6 +171,10 @@ fn 口の_operation_id_は_本の_link_が指す名() {
     let got: BTreeMap<&str, &str> = operations(&doc)
         .map(|(path, operation)| (path.as_str(), operation["operationId"].as_str().unwrap()))
         .collect();
+    // tag が在ると、Redoc の anchor が #tag/<tag>/operation/<id> になる。
+    for (path, operation) in operations(&doc) {
+        assert!(operation.get("tags").is_none(), "{path}: {operation}");
+    }
     assert_eq!(
         got,
         BTreeMap::from([

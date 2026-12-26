@@ -44,9 +44,23 @@ const FRAME_SCHEMA: &str = include_str!("../../../docs/src/protocol/heptascope-1
         crate::licenses::serve,
     ),
     components(schemas(ErrorBody, Values)),
-    modifiers(&Errors, &LicenseNames),
+    modifiers(&Untagged, &Errors, &LicenseNames),
 )]
 struct Doc;
+
+/// 口に tag を付けない（utoipa は、注の無い口に handler の module の path（`crate::rows` など）を tag として付ける）。口は 4 つなので
+/// 分けずに並べ、Redoc の口の anchor を `#operation/<operationId>` にする（本の link が、この形で指す）。
+struct Untagged;
+
+impl utoipa::Modify for Untagged {
+    fn modify(&self, openapi: &mut Document) {
+        for item in openapi.paths.paths.values_mut() {
+            if let Some(operation) = item.get.as_mut() {
+                operation.tags = None;
+            }
+        }
+    }
+}
 
 /// 誤りの応答を、誤りの表から足す: どの口にもアクセス制御の層の誤り、`/api/frame` には中継の誤り。状態ごとに 1 つの応答にまとめ、
 /// 型の名（header `X-Amzn-Errortype`）と、鍵ごとの例を書く。
