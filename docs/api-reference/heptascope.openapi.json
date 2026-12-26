@@ -1,0 +1,1585 @@
+{
+  "components": {
+    "schemas": {
+      "ErrorBody": {
+        "description": "誤りの答えの本文（restJson1 の形）。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。",
+        "properties": {
+          "code": {
+            "description": "字の鍵（`errors.rows.missing` など）。画面は、この鍵で自分の言語の字を引く。",
+            "type": "string"
+          },
+          "message": {
+            "description": "日本語の字。",
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/Values",
+            "description": "字に差し込む値（無ければ空の object）。"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "values"
+        ],
+        "type": "object"
+      },
+      "Frame": {
+        "additionalProperties": true,
+        "description": "heptascope の受け渡しの形（docs/src/protocol.md）。知らない欄は許す（読む側が捨てる）。列の数と values の数・各列の長さが揃うことは、JSON Schema では書けないので heptascope が確かめる。 列の type・role・aggregate の語は今の版の語で閉じてある（読む側は、知らない語の列だけを捨てる）。 列のまとめ方の前の名 agg（0.40.0 で aggregate に替えた）は受けない（読む側も誤りにする）。 列の entity と手がかりの joined（表と結び）も、今の版の形で閉じてある（読む側は、形の違う結びだけを捨てる）。",
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "additionalProperties": true,
+              "if": {
+                "required": [
+                  "entity"
+                ]
+              },
+              "not": {
+                "required": [
+                  "unit",
+                  "currency"
+                ]
+              },
+              "properties": {
+                "agg": false,
+                "aggregate": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "sum",
+                        "max",
+                        "min",
+                        "latest",
+                        "median"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "ratio": {
+                          "items": {
+                            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "minItems": 2,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "ratio"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "bucket": {
+                  "pattern": "^P",
+                  "type": "string"
+                },
+                "currency": {
+                  "pattern": "^[A-Z]{3}$",
+                  "type": "string"
+                },
+                "decimals": {
+                  "oneOf": [
+                    {
+                      "maximum": 12,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    {
+                      "properties": {
+                        "max": {
+                          "maximum": 12,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "min": {
+                          "maximum": 12,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "min",
+                        "max"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "description": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "en": {
+                      "type": "string"
+                    },
+                    "ja": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "entity": {
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "type": "string"
+                },
+                "floor": {
+                  "exclusiveMinimum": 0,
+                  "type": "number"
+                },
+                "hidden": {
+                  "type": "boolean"
+                },
+                "key": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "en": {
+                      "type": "string"
+                    },
+                    "ja": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "links": {
+                  "items": {
+                    "properties": {
+                      "except": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 16,
+                        "type": "array"
+                      },
+                      "label": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "en": {
+                            "type": "string"
+                          },
+                          "ja": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "url": {
+                        "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#](?:[^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF{}]|\\{[A-Za-z][A-Za-z0-9_]*\\})*)?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 4,
+                  "type": "array"
+                },
+                "log": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                  "type": "string"
+                },
+                "role": {
+                  "enum": [
+                    "time",
+                    "dimension",
+                    "measure"
+                  ]
+                },
+                "term": {
+                  "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]*)?$",
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "datetime",
+                    "string",
+                    "integer",
+                    "number"
+                  ]
+                },
+                "unit": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "valueNotes": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "items": {
+                      "additionalProperties": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "text": {
+                            "additionalProperties": true,
+                            "minProperties": 1,
+                            "properties": {
+                              "en": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "ja": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "url": {
+                            "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]*)?$",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "text"
+                        ],
+                        "type": "object"
+                      },
+                      "maxProperties": 500,
+                      "type": "object"
+                    },
+                    "page": {
+                      "pattern": "^https?://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F\\\\\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]*)?$",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "role"
+              ],
+              "then": {
+                "properties": {
+                  "role": {
+                    "const": "dimension"
+                  },
+                  "type": {
+                    "enum": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hints": {
+            "additionalProperties": true,
+            "properties": {
+              "defaults": {
+                "additionalProperties": true,
+                "properties": {
+                  "scatter": {
+                    "additionalProperties": {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                      "type": "string"
+                    },
+                    "type": "object"
+                  },
+                  "space": {
+                    "additionalProperties": {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                      "type": "string"
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "joined": {
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "pattern": "^[a-z][a-z0-9-]*$",
+                      "type": "string"
+                    },
+                    "label": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "en": {
+                          "type": "string"
+                        },
+                        "ja": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "on": {
+                      "pattern": "^[a-z][a-z0-9-]*$",
+                      "type": "string"
+                    },
+                    "require": {
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "all",
+                            "any"
+                          ]
+                        },
+                        {
+                          "properties": {
+                            "left": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "left"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "tables": {
+                      "items": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "source": {
+                            "pattern": "^[a-z0-9][a-z0-9-]*$",
+                            "type": "string"
+                          },
+                          "table": {
+                            "pattern": "^[a-z0-9][a-z0-9-]*$",
+                            "type": "string"
+                          },
+                          "within": {
+                            "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "source"
+                        ],
+                        "type": "object"
+                      },
+                      "minItems": 2,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tables",
+                    "on"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "primary": {
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "tables": {
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "label": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "en": {
+                          "type": "string"
+                        },
+                        "ja": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "name": {
+                      "pattern": "^[a-z0-9][a-z0-9-]*$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "views": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocol": {
+            "const": "heptascope/1"
+          },
+          "source": {
+            "additionalProperties": true,
+            "properties": {
+              "name": {
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "type": "string"
+              },
+              "title": {
+                "additionalProperties": true,
+                "properties": {
+                  "en": {
+                    "type": "string"
+                  },
+                  "ja": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "table": {
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "truncatedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "values": {
+            "items": {
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "protocol",
+          "source",
+          "from",
+          "to",
+          "fields",
+          "values"
+        ],
+        "title": "heptascope/1 の frame",
+        "type": "object"
+      },
+      "Health": {
+        "description": "`/healthz` の答え。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。",
+        "properties": {
+          "now": {
+            "description": "今の時刻（RFC 3339、UTC）。",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "いつも `ok`。"
+          },
+          "version": {
+            "description": "heptascope の版。",
+            "type": "string"
+          },
+          "web": {
+            "description": "埋め込んだ画面が、build した物（`built`）か、代わりの物（`placeholder`）か。",
+            "example": "built",
+            "type": "string"
+          }
+        },
+        "required": [
+          "now",
+          "status",
+          "version",
+          "web"
+        ],
+        "type": "object"
+      },
+      "Label": {
+        "description": "言語ごとの字（在る言語だけを書く）。",
+        "properties": {
+          "en": {
+            "description": "英語。",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ja": {
+            "description": "日本語。",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "SourceItem": {
+        "description": "一覧のデータソース 1 つ。",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SourceKind",
+            "description": "いつも `external`（外のデータソース）。"
+          },
+          "name": {
+            "description": "データソースの名（`/api/frame` の `source` に書く字）。",
+            "type": "string"
+          },
+          "tables": {
+            "description": "最後に読めた frame が手がかりの `tables` で述べた表の一覧（初めが既定の表）。述べた frame をまだ読めていなければ書かない。",
+            "items": {
+              "$ref": "#/components/schemas/TableItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label",
+                "description": "最後に読めた frame の題（在る言語だけ）。まだ読めていなければ書かない。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SourceKind": {
+        "description": "データソースの種類。",
+        "enum": [
+          "external"
+        ],
+        "type": "string"
+      },
+      "SourceList": {
+        "description": "データソースの一覧（`/api/sources` の答え）。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。",
+        "properties": {
+          "aliases": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "前の名から今の名へ（設定 `HEPTASCOPE_SOURCE_ALIASES`。前の名の字の順）。前の名を読み替えるのは画面で、中継は今の名だけを受ける。\n設定が無ければ書かない。",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "default": {
+            "description": "既定のデータソースの名（`/api/frame` に `source` が無い時に読む物）。",
+            "type": "string"
+          },
+          "sources": {
+            "description": "データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。",
+            "items": {
+              "$ref": "#/components/schemas/SourceItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "default",
+          "sources"
+        ],
+        "type": "object"
+      },
+      "Status": {
+        "description": "`/healthz` の `status`。",
+        "enum": [
+          "ok"
+        ],
+        "type": "string"
+      },
+      "TableItem": {
+        "description": "表 1 つ。",
+        "properties": {
+          "label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Label",
+                "description": "見せる名（在る言語だけ）。無ければ書かない。"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "表の名（`/api/frame` の `table` に書く字）。",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "Values": {
+        "description": "字に差し込む値。",
+        "properties": {
+          "n": {
+            "description": "字の `{{n}}` に入る数。",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "heptascope の server の口。\n\nどの口も `GET` と `HEAD` だけを受ける。ほかの method の問いは、どの口でも次の誤りで断る（header `Origin` があれば 403、無ければ 405。本文の形は `ErrorBody`）:\n\n- 403 `errors.origin`（`Forbidden`）: browser の中のページからは書けない\n- 405 `errors.method`（`MethodNotAllowed`）: GET と HEAD だけを受ける\n",
+    "license": {
+      "identifier": "MIT",
+      "name": "MIT"
+    },
+    "title": "heptascope",
+    "version": "1"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/frame": {
+      "get": {
+        "description": "データソースに聞き、返った frame を確かめてから、字を変えずに返す（ページが続けば、列ごとに継いで 1 つの frame にする）。\n何も覚えない（控えも cache も持たない）。",
+        "operationId": "frame",
+        "parameters": [
+          {
+            "description": "期間の始め（含む。RFC 3339 の時刻。`+` は `%2B` と書く）。",
+            "example": "2026-12-01T00:00:00Z",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "期間の終わり（含まない。RFC 3339 の時刻）。`to - from` は 366 日まで。",
+            "example": "2026-12-08T00:00:00Z",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース。",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "表の名（英小文字・数字・`-` だけで、英小文字か数字で始まる）。データソースにそのまま渡す。無ければデータソースの既定の表。",
+            "in": "query",
+            "name": "table",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ページの印（データソースが前の答えの `next` に書いた字）。データソースにそのまま渡す。ふつうは画面が書かない（heptascope が辿る）。",
+            "in": "query",
+            "name": "next",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Frame"
+                }
+              }
+            },
+            "description": "受け渡しの frame（`heptascope/1`）",
+            "headers": {
+              "Cache-Control": {
+                "description": "いつも `no-store`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.rows.missing": {
+                    "summary": "errors.rows.missing",
+                    "value": {
+                      "code": "errors.rows.missing",
+                      "message": "from と to がどちらも要る（RFC 3339 の時刻）",
+                      "values": {}
+                    }
+                  },
+                  "errors.rows.time": {
+                    "summary": "errors.rows.time",
+                    "value": {
+                      "code": "errors.rows.time",
+                      "message": "from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）",
+                      "values": {}
+                    }
+                  },
+                  "errors.rows.tooLong": {
+                    "summary": "errors.rows.tooLong",
+                    "value": {
+                      "code": "errors.rows.tooLong",
+                      "message": "期間は 366 日まで",
+                      "values": {
+                        "n": 366
+                      }
+                    }
+                  },
+                  "errors.source.table": {
+                    "summary": "errors.source.table",
+                    "value": {
+                      "code": "errors.source.table",
+                      "message": "table は 英小文字・数字・- だけで、英小文字か数字で始まる名",
+                      "values": {}
+                    }
+                  },
+                  "errors.unreadableBody": {
+                    "summary": "errors.unreadableBody",
+                    "value": {
+                      "code": "errors.unreadableBody",
+                      "message": "本文を読めない",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない\n- `errors.rows.missing`（`ValidationException`）: from と to がどちらも要る（RFC 3339 の時刻）\n- `errors.rows.time`（`ValidationException`）: from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）\n- `errors.rows.tooLong` + `values.n`（`ValidationException`）: 期間は {{n}} 日まで\n- `errors.source.table`（`ValidationException`）: table は 英小文字・数字・- だけで、英小文字か数字で始まる名",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "SerializationException",
+                    "ValidationException"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.host": {
+                    "summary": "errors.host",
+                    "value": {
+                      "code": "errors.host",
+                      "message": "Host は 127.0.0.1 か localhost だけを受ける",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Forbidden"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.source.unknown": {
+                    "summary": "errors.source.unknown",
+                    "value": {
+                      "code": "errors.source.unknown",
+                      "message": "知らないデータソースの名",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.source.unknown`（`NotFound`）: 知らないデータソースの名",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "NotFound"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooLarge": {
+                    "summary": "errors.tooLarge",
+                    "value": {
+                      "code": "errors.tooLarge",
+                      "message": "本文は 2 MiB まで",
+                      "values": {
+                        "n": 2
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooLarge` + `values.n`（`PayloadTooLarge`）: 本文は {{n}} MiB まで",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "PayloadTooLarge"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.source.invalid": {
+                    "summary": "errors.source.invalid",
+                    "value": {
+                      "code": "errors.source.invalid",
+                      "message": "データソースの答えが受け渡しの形（heptascope/1）でない",
+                      "values": {}
+                    }
+                  },
+                  "errors.source.mismatch": {
+                    "summary": "errors.source.mismatch",
+                    "value": {
+                      "code": "errors.source.mismatch",
+                      "message": "データソースの答えが問いと合わない（データソースの名・期間・表のどれか）",
+                      "values": {}
+                    }
+                  },
+                  "errors.source.refused": {
+                    "summary": "errors.source.refused",
+                    "value": {
+                      "code": "errors.source.refused",
+                      "message": "データソースが問いを断った（422）",
+                      "values": {
+                        "n": 422
+                      }
+                    }
+                  },
+                  "errors.source.tooLarge": {
+                    "summary": "errors.source.tooLarge",
+                    "value": {
+                      "code": "errors.source.tooLarge",
+                      "message": "データソースの答えが 4 MiB を超えた",
+                      "values": {
+                        "n": 4
+                      }
+                    }
+                  },
+                  "errors.source.type": {
+                    "summary": "errors.source.type",
+                    "value": {
+                      "code": "errors.source.type",
+                      "message": "データソースの答えの型が application/json でない",
+                      "values": {}
+                    }
+                  },
+                  "errors.source.upstream": {
+                    "summary": "errors.source.upstream",
+                    "value": {
+                      "code": "errors.source.upstream",
+                      "message": "データソースに聞けない",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.source.upstream`（`BadGateway`）: データソースに聞けない\n- `errors.source.refused` + `values.n`（`BadGateway`）: データソースが問いを断った（{{n}}）\n- `errors.source.tooLarge` + `values.n`（`BadGateway`）: データソースの答えが {{n}} MiB を超えた\n- `errors.source.invalid`（`BadGateway`）: データソースの答えが受け渡しの形（heptascope/1）でない\n- `errors.source.type`（`BadGateway`）: データソースの答えの型が application/json でない\n- `errors.source.mismatch`（`BadGateway`）: データソースの答えが問いと合わない（データソースの名・期間・表のどれか）",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "BadGateway"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.source.busy": {
+                    "summary": "errors.source.busy",
+                    "value": {
+                      "code": "errors.source.busy",
+                      "message": "データソースを読む問いが並びすぎている。少し待ってから送り直す",
+                      "values": {}
+                    }
+                  },
+                  "errors.source.waited": {
+                    "summary": "errors.source.waited",
+                    "value": {
+                      "code": "errors.source.waited",
+                      "message": "データソースを読む順が、期限までに回ってこなかったか、回ったのが期限の間際だった。少し待ってから送り直す",
+                      "values": {}
+                    }
+                  },
+                  "errors.tooSlow.ms": {
+                    "summary": "errors.tooSlow.ms",
+                    "value": {
+                      "code": "errors.tooSlow.ms",
+                      "message": "時間がかかりすぎた（1500 ms）。少し待ってから送り直す",
+                      "values": {
+                        "n": 1500
+                      }
+                    }
+                  },
+                  "errors.tooSlow.seconds": {
+                    "summary": "errors.tooSlow.seconds",
+                    "value": {
+                      "code": "errors.tooSlow.seconds",
+                      "message": "時間がかかりすぎた（20 秒）。少し待ってから送り直す",
+                      "values": {
+                        "n": 20
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooSlow.seconds` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す\n- `errors.tooSlow.ms` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す\n- `errors.source.busy`（`Unavailable`）: データソースを読む問いが並びすぎている。少し待ってから送り直す\n- `errors.source.waited`（`Unavailable`）: データソースを読む順が、期限までに回ってこなかったか、回ったのが期限の間際だった。少し待ってから送り直す",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Unavailable"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "データソースが返す受け渡しの frame（`heptascope/1`）を中継する。"
+      }
+    },
+    "/api/sources": {
+      "get": {
+        "description": "聞く先の URL は出さない（画面はデータソースを直に読まないので要らず、中の host と port を外に見せない）。\n表の一覧 `tables` と題 `title` は設定に書かず、データソースが frame で述べた物を、一度読めた後に覚えて出す（起こし直すと消える）。",
+        "operationId": "sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            },
+            "description": "データソースの一覧",
+            "headers": {
+              "Cache-Control": {
+                "description": "いつも `no-store`",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.unreadableBody": {
+                    "summary": "errors.unreadableBody",
+                    "value": {
+                      "code": "errors.unreadableBody",
+                      "message": "本文を読めない",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "SerializationException"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.host": {
+                    "summary": "errors.host",
+                    "value": {
+                      "code": "errors.host",
+                      "message": "Host は 127.0.0.1 か localhost だけを受ける",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Forbidden"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooLarge": {
+                    "summary": "errors.tooLarge",
+                    "value": {
+                      "code": "errors.tooLarge",
+                      "message": "本文は 2 MiB まで",
+                      "values": {
+                        "n": 2
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooLarge` + `values.n`（`PayloadTooLarge`）: 本文は {{n}} MiB まで",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "PayloadTooLarge"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooSlow.ms": {
+                    "summary": "errors.tooSlow.ms",
+                    "value": {
+                      "code": "errors.tooSlow.ms",
+                      "message": "時間がかかりすぎた（1500 ms）。少し待ってから送り直す",
+                      "values": {
+                        "n": 1500
+                      }
+                    }
+                  },
+                  "errors.tooSlow.seconds": {
+                    "summary": "errors.tooSlow.seconds",
+                    "value": {
+                      "code": "errors.tooSlow.seconds",
+                      "message": "時間がかかりすぎた（5 秒）。少し待ってから送り直す",
+                      "values": {
+                        "n": 5
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooSlow.seconds` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す\n- `errors.tooSlow.ms` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Unavailable"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "データソースの一覧。"
+      }
+    },
+    "/healthz": {
+      "get": {
+        "description": "呼ぶ先（データソース）には依らない。",
+        "operationId": "healthz",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "生きている"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.unreadableBody": {
+                    "summary": "errors.unreadableBody",
+                    "value": {
+                      "code": "errors.unreadableBody",
+                      "message": "本文を読めない",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "SerializationException"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.host": {
+                    "summary": "errors.host",
+                    "value": {
+                      "code": "errors.host",
+                      "message": "Host は 127.0.0.1 か localhost だけを受ける",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Forbidden"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooLarge": {
+                    "summary": "errors.tooLarge",
+                    "value": {
+                      "code": "errors.tooLarge",
+                      "message": "本文は 2 MiB まで",
+                      "values": {
+                        "n": 2
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooLarge` + `values.n`（`PayloadTooLarge`）: 本文は {{n}} MiB まで",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "PayloadTooLarge"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooSlow.ms": {
+                    "summary": "errors.tooSlow.ms",
+                    "value": {
+                      "code": "errors.tooSlow.ms",
+                      "message": "時間がかかりすぎた（1500 ms）。少し待ってから送り直す",
+                      "values": {
+                        "n": 1500
+                      }
+                    }
+                  },
+                  "errors.tooSlow.seconds": {
+                    "summary": "errors.tooSlow.seconds",
+                    "value": {
+                      "code": "errors.tooSlow.seconds",
+                      "message": "時間がかかりすぎた（5 秒）。少し待ってから送り直す",
+                      "values": {
+                        "n": 5
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooSlow.seconds` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す\n- `errors.tooSlow.ms` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Unavailable"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "heptascope 自身が生きているか。"
+      }
+    },
+    "/licenses/{name}": {
+      "get": {
+        "description": "image の中でだけ在る（手元の `cargo run` などでは 404）。",
+        "operationId": "licenses",
+        "parameters": [
+          {
+            "description": "file の名",
+            "example": "heptascope-web.third-party.txt",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "enum": [
+                "heptascope-web.third-party.txt",
+                "rust-std-COPYRIGHT.html"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "許しの文"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.unreadableBody": {
+                    "summary": "errors.unreadableBody",
+                    "value": {
+                      "code": "errors.unreadableBody",
+                      "message": "本文を読めない",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "SerializationException"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.host": {
+                    "summary": "errors.host",
+                    "value": {
+                      "code": "errors.host",
+                      "message": "Host は 127.0.0.1 か localhost だけを受ける",
+                      "values": {}
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.host`（`Forbidden`）: Host は 127.0.0.1 か localhost だけを受ける",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Forbidden"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "知らない名か、file が無い（本文は空）"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooLarge": {
+                    "summary": "errors.tooLarge",
+                    "value": {
+                      "code": "errors.tooLarge",
+                      "message": "本文は 2 MiB まで",
+                      "values": {
+                        "n": 2
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooLarge` + `values.n`（`PayloadTooLarge`）: 本文は {{n}} MiB まで",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "PayloadTooLarge"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "errors.tooSlow.ms": {
+                    "summary": "errors.tooSlow.ms",
+                    "value": {
+                      "code": "errors.tooSlow.ms",
+                      "message": "時間がかかりすぎた（1500 ms）。少し待ってから送り直す",
+                      "values": {
+                        "n": 1500
+                      }
+                    }
+                  },
+                  "errors.tooSlow.seconds": {
+                    "summary": "errors.tooSlow.seconds",
+                    "value": {
+                      "code": "errors.tooSlow.seconds",
+                      "message": "時間がかかりすぎた（5 秒）。少し待ってから送り直す",
+                      "values": {
+                        "n": 5
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "誤り。\n\n- `errors.tooSlow.seconds` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} 秒）。少し待ってから送り直す\n- `errors.tooSlow.ms` + `values.n`（`Unavailable`）: 時間がかかりすぎた（{{n}} ms）。少し待ってから送り直す",
+            "headers": {
+              "X-Amzn-Errortype": {
+                "description": "型の名",
+                "schema": {
+                  "enum": [
+                    "Unavailable"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "画面と一緒に browser へ配る物（画面の wasm に入る crate と Rust の std）の許しの文。"
+      }
+    }
+  }
+}

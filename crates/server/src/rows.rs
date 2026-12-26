@@ -11,7 +11,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use time::format_description::well_known::Rfc3339;
@@ -21,7 +21,7 @@ use tokio::time::Instant;
 
 use crate::Config;
 use crate::config::Settings;
-use crate::errors::{Text, reply};
+use crate::errors::{self, Text, reply};
 use crate::sources::Sources;
 
 /// frame のパス。
@@ -102,17 +102,24 @@ impl Relay {
 }
 
 /// 引数。`source` が無ければ既定のデータソース。`table`・`next` は、データソースにそのまま渡す。
+/// `from`・`to` は要るが、型は `Option` のまま（無い時に、決まった字の 400 `errors.rows.missing` で返すため）。
 #[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
+#[cfg_attr(feature = "openapi", into_params(parameter_in = Query))]
 pub(crate) struct Params {
+    /// 期間の始め（含む。RFC 3339 の時刻。`+` は `%2B` と書く）。
+    #[cfg_attr(feature = "openapi", param(required = true, value_type = String, format = DateTime, example = "2026-12-01T00:00:00Z"))]
     from: Option<String>,
+    /// 期間の終わり（含まない。RFC 3339 の時刻）。`to - from` は 366 日まで。
+    #[cfg_attr(feature = "openapi", param(required = true, value_type = String, format = DateTime, example = "2026-12-08T00:00:00Z"))]
     to: Option<String>,
+    /// データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース。
     source: Option<String>,
+    /// 表の名（英小文字・数字・`-` だけで、英小文字か数字で始まる）。データソースにそのまま渡す。無ければデータソースの既定の表。
+    #[cfg_attr(feature = "openapi", param(pattern = "^[a-z0-9][a-z0-9-]*$"))]
     pub(crate) table: Option<String>,
+    /// ページの印（データソースが前の答えの `next` に書いた字）。データソースにそのまま渡す。ふつうは画面が書かない（heptascope が辿る）。
     pub(crate) next: Option<String>,
-}
-
-pub(crate) fn invalid(message: &Text) -> Response {
-    reply(StatusCode::BAD_REQUEST, "ValidationException", message)
 }
 
 /// 引数の時刻を読み、UTC のミリ秒にそろえる。読めない字・UTC に直せない時刻・RFC 3339 の字にできない年（0 より前・9999 より後）は `None`。
@@ -135,13 +142,28 @@ pub(crate) fn utc(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
 }
 
-/// `GET /api/frame`。
+/// データソースが返す受け渡しの frame（`heptascope/1`）を中継する。
+///
+/// データソースに聞き、返った frame を確かめてから、字を変えずに返す（ページが続けば、列ごとに継いで 1 つの frame にする）。
+/// 何も覚えない（控えも cache も持たない）。
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    operation_id = "frame",
+    path = PATH,
+    params(Params),
+    responses((
+        status = 200,
+        description = "受け渡しの frame（`heptascope/1`）",
+        content_type = "application/json",
+        headers(("Cache-Control" = String, description = "いつも `no-store`")),
+    )),
+))]
 pub(crate) async fn frame(
     State(relay): State<Arc<Relay>>,
     params: Result<Query<Params>, QueryRejection>,
 ) -> Response {
     let Ok(Query(params)) = params else {
-        return invalid(&Text::new("errors.rows.time"));
+        return reply(&Text::new(&errors::ROWS_TIME));
     };
     let name = params.source.as_deref().unwrap_or(&relay.default);
     relay.sources.relay(name, &params).await
@@ -162,14 +184,14 @@ pub(crate) fn json(body: impl Into<Body>) -> Response {
 /// 引数の期間 `[from, to)` を確かめ、UTC のミリ秒にそろえる。断る時は、その答え（400。大きいので箱に入れる）。
 pub(crate) fn window(params: &Params) -> Result<(OffsetDateTime, OffsetDateTime), Box<Response>> {
     let (Some(from), Some(to)) = (params.from.as_deref(), params.to.as_deref()) else {
-        return Err(Box::new(invalid(&Text::new("errors.rows.missing"))));
+        return Err(Box::new(reply(&Text::new(&errors::ROWS_MISSING))));
     };
     let (Some(from), Some(to)) = (settle(from), settle(to)) else {
-        return Err(Box::new(invalid(&Text::new("errors.rows.time"))));
+        return Err(Box::new(reply(&Text::new(&errors::ROWS_TIME))));
     };
     if to - from > time::Duration::days(MAX_RANGE_DAYS) {
-        return Err(Box::new(invalid(
-            &Text::new("errors.rows.tooLong").with_n(MAX_RANGE_DAYS.unsigned_abs()),
+        return Err(Box::new(reply(
+            &Text::new(&errors::ROWS_TOO_LONG).with_n(MAX_RANGE_DAYS.unsigned_abs()),
         )));
     }
     Ok((from, to))

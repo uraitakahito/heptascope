@@ -70,7 +70,7 @@ GET <データソースのパス>?from=…&to=…[&table=…][&next=…]
 | 状態 | `code` | 当たる時 |
 |---|---|---|
 | 404 `NotFound` | `errors.source.unknown` | 知らないデータソースの名。設定 `HEPTASCOPE_SOURCE_ALIASES` の前の名も、知らない名 |
-| 400 `ValidationException` | | 引数の誤り: `from`・`to` が無い・RFC 3339 として読めない・UTC に直すと年が 0〜9999 に収まらない・366 日を超える（下の「上限」） |
+| 400 `ValidationException` | `errors.rows.missing`・`errors.rows.time`・`errors.rows.tooLong` | 引数の誤り: `from`・`to` が無い・RFC 3339 として読めない・UTC に直すと年が 0〜9999 に収まらない・366 日を超える（下の「上限」） |
 | 400 | `errors.source.table` | `table` が英小文字・数字・`-` の名でない |
 | 502 `BadGateway` | `errors.source.upstream` | データソースに聞けない: つながらない・期限までに読み終えない・`200` でない答え（404・410・401・403・429 などの 4xx も） |
 | 502 | `errors.source.refused` | データソースが、問いの中身を断る番号（400・413・414・422）で答えた |

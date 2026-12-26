@@ -43,7 +43,28 @@ const FILES: [File; 2] = [
     },
 ];
 
-/// `GET /licenses/<名>`。
+/// 返す file の名（OpenAPI の docs が、引数の名をこれに閉じる）。
+#[cfg(feature = "openapi")]
+pub(crate) fn names() -> Vec<&'static str> {
+    FILES.iter().map(|file| file.name).collect()
+}
+
+/// 画面と一緒に browser へ配る物（画面の wasm に入る crate と Rust の std）の許しの文。
+///
+/// image の中でだけ在る（手元の `cargo run` などでは 404）。
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    operation_id = "licenses",
+    path = PATH,
+    params(("name" = String, Path, description = "file の名", example = "heptascope-web.third-party.txt")),
+    responses(
+        (status = 200, description = "許しの文", content(
+            (String = "text/plain; charset=utf-8"),
+            (String = "text/html; charset=utf-8"),
+        )),
+        (status = 404, description = "知らない名か、file が無い（本文は空）"),
+    ),
+))]
 pub(crate) async fn serve(dir: &Path, name: &str) -> Response {
     let Some(file) = FILES.iter().find(|file| file.name == name) else {
         return StatusCode::NOT_FOUND.into_response();

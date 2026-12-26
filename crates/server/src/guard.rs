@@ -15,13 +15,13 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderValue, Method, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 
 use crate::BODY_LIMIT;
-use crate::errors::{Text, reply};
+use crate::errors::{self, Text, reply};
 
 /// host（heptascope を動かす環境）の中からの、読む要求だけを受ける。
 /// - `Host` が 127.0.0.1・localhost でなければ断る（外の site が名前を付け替えて届ける要求を防ぐ）。
@@ -37,27 +37,15 @@ pub async fn guard(mut request: Request, next: Next) -> Response {
         .map(|v| v.rsplit_once(':').map_or(v, |(name, _port)| name));
     if !matches!(host, Some("127.0.0.1" | "localhost")) {
         refused("host", &request);
-        return reply(
-            StatusCode::FORBIDDEN,
-            "Forbidden",
-            &Text::new("errors.host"),
-        );
+        return reply(&Text::new(&errors::HOST));
     }
     if request.method() != Method::GET && request.method() != Method::HEAD {
         if request.headers().contains_key(header::ORIGIN) {
             refused("origin", &request);
-            return reply(
-                StatusCode::FORBIDDEN,
-                "Forbidden",
-                &Text::new("errors.origin"),
-            );
+            return reply(&Text::new(&errors::ORIGIN));
         }
         refused("method", &request);
-        let mut response = reply(
-            StatusCode::METHOD_NOT_ALLOWED,
-            "MethodNotAllowed",
-            &Text::new("errors.method"),
-        );
+        let mut response = reply(&Text::new(&errors::METHOD));
         response
             .headers_mut()
             .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
@@ -162,20 +150,16 @@ pub async fn timeout(State(limits): State<Timeouts>, request: Request, next: Nex
     let limit = limits.of(request.uri().path());
     match tokio::time::timeout(limit, next.run(request)).await {
         Ok(response) => response,
-        Err(_) => reply(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Unavailable",
-            &too_slow(limit),
-        ),
+        Err(_) => reply(&too_slow(limit)),
     }
 }
 
 /// 時間切れの訳。長さは、秒で割り切れれば秒、ほかは ms（単位が違うので、鍵を分ける）。
 fn too_slow(d: Duration) -> Text {
     if d.subsec_nanos() == 0 {
-        Text::new("errors.tooSlow.seconds").with_n(d.as_secs())
+        Text::new(&errors::TOO_SLOW_SECONDS).with_n(d.as_secs())
     } else {
-        Text::new("errors.tooSlow.ms").with_n(u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        Text::new(&errors::TOO_SLOW_MS).with_n(u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
     }
 }
 
@@ -187,19 +171,13 @@ pub async fn limit(request: Request, next: Next) -> Response {
             next.run(Request::from_parts(parts, Body::from(body.to_bytes())))
                 .await
         }
-        Err(e) if e.is::<LengthLimitError>() => reply(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "PayloadTooLarge",
-            &Text::new("errors.tooLarge").with_n((BODY_LIMIT / (1024 * 1024)) as u64),
-        ),
+        Err(e) if e.is::<LengthLimitError>() => {
+            reply(&Text::new(&errors::TOO_LARGE).with_n((BODY_LIMIT / (1024 * 1024)) as u64))
+        }
         // 送り手が途中で切った、など。読めない本文の型で返す。
         Err(e) => {
             tracing::info!(error = %e, "本文を読めない");
-            reply(
-                StatusCode::BAD_REQUEST,
-                "SerializationException",
-                &Text::new("errors.unreadableBody"),
-            )
+            reply(&Text::new(&errors::UNREADABLE_BODY))
         }
     }
 }
