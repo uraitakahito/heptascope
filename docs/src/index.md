@@ -10,7 +10,6 @@ heptascope の hepta は 7。3D の空間で 1 つの点に同時に乗る 7 つ
 ブラウザ（画面） ──GET /api/frame──▶ heptascope のサーバー ──GET <データソースのパス>──▶ データソース
 ```
 
-- 画面は Rust と WebAssembly で作り、heptascope のサーバーが配る。
 - データは、設定に書いたデータソースから読む。データソースは、受け渡しの frame を返す口（作り方は [データソースを作る](sources.md)。実際の例は [例: castlist の使用量を見る](example-castlist.md)）。
 - heptascope が初めから持つデータソースは無い。設定に 1 つは書く（[動かす](run.md) の「設定」）。
 - heptascope は data を持たない（DB も volume も無い）。止めても、起こし直しても、失う物は無い。
