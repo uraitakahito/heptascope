@@ -181,6 +181,17 @@ fn press_source(harness: &mut Harness<'_, App>, name: &str) {
     press(harness, label);
 }
 
+/// 上の帯の言語の選び箱を開いて、`name` の言語を選ぶ（箱の読み上げの名は、今の言語の字の「言語」）。
+fn choose_lang(harness: &mut Harness<'_, App>, name: &str) {
+    let label = match harness.state().lang() {
+        Lang::Ja => "言語",
+        Lang::En => "Language",
+    };
+    harness.get_by_role_and_label(Role::ComboBox, label).click();
+    harness.run();
+    press(harness, name);
+}
+
 /// その名の部品（上の帯の切り替えなど）を押す。
 fn press(harness: &mut Harness<'_, App>, label: &str) {
     assert!(shown(harness, label), "「{label}」が在る");
@@ -5601,7 +5612,7 @@ fn url_の字は_初めの答えの後に決まり_開いた字を元にし_見�
         url(&harness),
         "#days=90&view=space&scatter.y=apiRequestCount"
     );
-    press(&mut harness, "English");
+    choose_lang(&mut harness, "English");
     assert_eq!(
         url(&harness),
         "#days=90&view=space&scatter.y=apiRequestCount&lang=en"
@@ -5686,14 +5697,14 @@ fn データソースを替えると見る人の選んだ欄の印は外れ_読�
 #[test]
 fn 今の言語と今の図を押し直しても_url_の字は替わらず_答えの前なら元も保つ() {
     let mut opened = started("");
-    press(&mut opened, "日本語");
+    choose_lang(&mut opened, "日本語");
     press(&mut opened, "散布図");
     assert_eq!(url(&opened), "");
     // 答えの前に押し直しても、見る人が替えたとはみなさない（開いた字を元にする）。
     let mut app = App::starting("#x=model&play=0");
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
-    press(&mut harness, "日本語");
+    choose_lang(&mut harness, "日本語");
     press(&mut harness, "散布図");
     harness.state_mut().loaded(&answer(sample()));
     harness.run();
@@ -6375,7 +6386,7 @@ fn 狭い窓では_描く速さの板を右下の_1_行に縮める() {
         "止まっている・GPU（点） 10.5 ms・きれい（自動）"
     ));
     // 英語の画面。
-    press(&mut harness, "English");
+    choose_lang(&mut harness, "English");
     idle(&mut harness);
     assert!(shown(&harness, "idle · GPU (points) 10.5 ms · Fine (auto)"));
 }

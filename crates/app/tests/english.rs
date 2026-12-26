@@ -1,4 +1,4 @@
-//! 英語の画面の試験。上の帯の切り替え・数え上げの複数形・名の無い印・英語の字のはみ出し。
+//! 英語の画面の試験。上の帯の言語の選び箱・数え上げの複数形・名の無い印・英語の字のはみ出し。
 //!
 //! はみ出しは、部品の枠（egui_kittest の `rect()`。部品が取った場所）で見る。試験の font は egui の既定の物で、英字は
 //! 本番と同じ font なので、英語の字の幅は本番と同じに量れる（日本語の字は試験の font に無いので、日本語の幅は量れない）。
@@ -117,15 +117,22 @@ fn anywhere(harness: &Harness<'_, App>, text: &str) -> bool {
         .is_some()
 }
 
+/// 上の帯の言語の選び箱を開いて、`name` の言語を選ぶ（`label` は選び箱の読み上げの名。今の言語の字）。
+fn choose_lang(harness: &mut Harness<'_, App>, label: &str, name: &str) {
+    harness.get_by_role_and_label(Role::ComboBox, label).click();
+    harness.run();
+    harness.get_by_label(name).click();
+    harness.run();
+}
+
 #[test]
-fn 上の帯の切り替えで_英語と日本語を行き来し_割り当てと選びは保つ() {
+fn 上の帯の選び箱で_英語と日本語を行き来し_割り当てと選びは保つ() {
     let mut harness = shown_with(App::starting("#color=role"), sample(), 1280.0);
     assert_eq!(harness.state().lang(), Lang::Ja);
     assert!(has(&harness, "読み直す"));
     assert_eq!(harness.state().status().lang, "ja");
 
-    harness.get_by_label("English").click();
-    harness.run();
+    choose_lang(&mut harness, "言語", "English");
     assert_eq!(harness.state().lang(), Lang::En);
     assert_eq!(harness.state().status().lang, "en");
     for text in [
@@ -147,8 +154,7 @@ fn 上の帯の切り替えで_英語と日本語を行き来し_割り当てと
     // 割り当ては替わらない（色 = 役割のまま）。
     assert_eq!(harness.state().status().color, "role");
 
-    harness.get_by_label("日本語").click();
-    harness.run();
+    choose_lang(&mut harness, "Language", "日本語");
     assert_eq!(harness.state().lang(), Lang::Ja);
     assert!(has(&harness, "読み直す"));
     assert_eq!(harness.state().status().color, "role");
@@ -283,7 +289,7 @@ fn 英語の字は_左の盤と上の帯からはみ出さない() {
 
 #[test]
 fn 上の帯は_狭い窓でも重ならず_入らない時刻と数を落とす() {
-    // 言語の切り替えを足した分、狭い窓では読めた時刻と数が「読み直す」に重なりうる。入りきる字だけを出す。
+    // 言語の選び箱を置く分、狭い窓では読めた時刻と数が「読み直す」に重なりうる。入りきる字だけを出す。
     // 量れるのは英語だけ（日本語の字は試験の font に無く、代わりの印の幅になる）。日本語の上の帯は写しで見る。
     for width in [1280.0, 900.0, 800.0, 700.0, 680.0, 640.0] {
         let harness = english("", sample(), width);
@@ -301,17 +307,7 @@ fn 上の帯は_狭い窓でも重ならず_入らない時刻と数を落とす
 }
 
 #[test]
-fn 狭い窓では_言語の切り替えを今の言語でない名だけにし_名を落とし_それも入らなければ左の部品の後ろに並べる()
- {
-    // 上の帯の「日本語」「English」の部品の名（左から）。
-    let names = |harness: &Harness<'_, App>| -> Vec<String> {
-        let mut items: Vec<_> = top_items(harness)
-            .into_iter()
-            .filter(|(name, _)| name == "日本語" || name == "English")
-            .collect();
-        items.sort_by(|a, b| a.1.min.x.total_cmp(&b.1.min.x));
-        items.into_iter().map(|(name, _)| name).collect()
-    };
+fn 狭い窓では_名を落とし_それも入らなければ言語の選び箱を左の部品の後ろに置く() {
     let named =
         |harness: &Harness<'_, App>| top_items(harness).iter().any(|(n, _)| n == "heptascope");
     let at = |harness: &Harness<'_, App>, name: &str| {
@@ -321,44 +317,71 @@ fn 狭い窓では_言語の切り替えを今の言語でない名だけにし_
             .unwrap()
             .1
     };
-    // 右の端に寄せた「日本語」が、窓の右の端の近くで、「Reload」の右に在り、どの部品にも重ならない。
+    // 右の端に寄せた選び箱（読み上げの名「Language」）が、窓の右の端の近くで、「Reload」の右に在り、どの部品にも
+    // 重ならない。
     let at_right = |harness: &Harness<'_, App>, width: f32| {
-        let japanese = at(harness, "日本語");
+        let chooser = at(harness, "Language");
         assert!(
-            (japanese.max.x - width).abs() < 20.0,
-            "{width}: 右の端に寄せる（{japanese:?}）"
+            (chooser.max.x - width).abs() < 20.0,
+            "{width}: 右の端に寄せる（{chooser:?}）"
         );
-        assert!(japanese.min.x > at(harness, "Reload").max.x);
+        assert!(chooser.min.x > at(harness, "Reload").max.x);
         apart(&top_items(harness), &format!("英語・{width}・上の帯"));
     };
-    // 広い窓: 名と、両方の言語の名。
-    let wide = english("", sample(), 900.0);
-    assert_eq!(names(&wide), ["日本語", "English"]);
-    assert!(named(&wide));
-    // 両方は入らない窓（英語の名から「Reload」までは 590 ほど。両方の言語の名は 750 ほどまで）: 今の言語でない
-    // 「日本語」だけを右の端に。名は残す。
-    let mut narrow = english("", sample(), 720.0);
-    assert_eq!(names(&narrow), ["日本語"]);
-    assert!(named(&narrow));
-    at_right(&narrow, 720.0);
-    // 押すと、その言語になる（日本語の上の帯の幅は試験の font で量れないので、そちらの形は写しで見る）。
-    narrow.get_by_label("日本語").click();
-    narrow.run();
-    narrow.run();
-    assert_eq!(narrow.state().status().lang, "ja");
-    // 名を置くと「日本語」も入らない窓: 名を落とし、「日本語」を右の端に。
-    let nameless = english("", sample(), 640.0);
+    // 広い窓: 名と、右の端の選び箱（英語の名から「Reload」までは 610 ほど。選び箱は区切り込みで 100 ほど）。
+    for width in [900.0, 750.0] {
+        let wide = english("", sample(), width);
+        assert!(named(&wide), "{width}: 名を残す");
+        at_right(&wide, width);
+    }
+    // 名を置くと選び箱が入らない窓: 名を落とし、選び箱を右の端に。
+    let nameless = english("", sample(), 680.0);
     assert!(!named(&nameless));
-    assert_eq!(names(&nameless), ["日本語"]);
-    at_right(&nameless, 640.0);
-    // それも入らない窓: 右に寄せず「Reload」の後ろに並べる（重ねない。窓の外へ出る分は切れる）。
-    let tight = english("", sample(), 450.0);
-    apart(&top_items(&tight), "英語・450・上の帯");
-    let (japanese, reload) = (at(&tight, "日本語"), at(&tight, "Reload"));
-    assert!(
-        japanese.min.x > reload.max.x && japanese.min.x - reload.max.x < 40.0,
-        "「Reload」のすぐ後ろ（{japanese:?}・{reload:?}）"
-    );
+    at_right(&nameless, 680.0);
+    // それも入らない窓: 右に寄せず「Reload」の後ろに置く（重ねない。窓の外へ出る分は切れる）。
+    for width in [640.0, 450.0] {
+        let tight = english("", sample(), width);
+        apart(&top_items(&tight), &format!("英語・{width}・上の帯"));
+        let (chooser, reload) = (at(&tight, "Language"), at(&tight, "Reload"));
+        assert!(
+            chooser.min.x > reload.max.x && chooser.min.x - reload.max.x < 40.0,
+            "{width}: 「Reload」のすぐ後ろ（{chooser:?}・{reload:?}）"
+        );
+    }
+    // その形でも、箱が窓に収まれば選べる。
+    let mut tight = english("", sample(), 640.0);
+    choose_lang(&mut tight, "Language", "日本語");
+    assert_eq!(tight.state().status().lang, "ja");
+}
+
+#[test]
+fn 言語の選び箱は_言語をみなその言語の名で並べ_言語を替えても幅が動かない() {
+    let mut harness = english("", sample(), 1280.0);
+    let width = |harness: &Harness<'_, App>, label: &str| {
+        harness
+            .get_by_role_and_label(Role::ComboBox, label)
+            .rect()
+            .width()
+    };
+    let english_width = width(&harness, "Language");
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Language")
+        .click();
+    harness.run();
+    for lang in Lang::ALL {
+        assert!(
+            has(&harness, lang.name()),
+            "一覧に「{}」が在る",
+            lang.name()
+        );
+    }
+    harness.get_by_label("日本語").click();
+    harness.run();
+    assert_eq!(harness.state().lang(), Lang::Ja);
+    // 選んだら一覧は閉じ、画面の鍵（Space・Esc）を取れる（選び箱に focus も popup も残らない）。
+    assert!(!egui::Popup::is_any_open(&harness.ctx));
+    assert_eq!(harness.ctx.memory(|m| m.focused()), None);
+    assert_eq!(width(&harness, "言語"), english_width);
 }
 
 #[test]
@@ -646,4 +669,38 @@ fn 英語の空間でも_原点には丸だけを描き_字は添えない_軸�
         !texts.iter().any(|t| t == "Origin"),
         "原点に字を添えない: {texts:?}"
     );
+}
+
+#[test]
+fn 言語の選び箱は_鍵盤で開いて選べ_選ぶと閉じて画面の鍵を返す() {
+    let mut harness = english("", sample(), 1280.0);
+    harness
+        .get_by_role_and_label(Role::ComboBox, "Language")
+        .focus();
+    harness.run();
+    // Space で開き、↓ で一覧の初めの「日本語」に目を移し、Enter で選ぶ。
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert!(egui::Popup::is_any_open(&harness.ctx), "Space で開く");
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    harness.run();
+    assert_eq!(harness.state().lang(), Lang::Ja);
+    assert!(!egui::Popup::is_any_open(&harness.ctx), "選ぶと閉じる");
+    harness.run();
+    // 選んだ名の部品は一覧と一緒に消え、focus も残らない（画面の鍵を取れる）。
+    assert_eq!(harness.ctx.memory(|m| m.focused()), None);
+    // 開いて Esc なら、選ばずに閉じる。
+    harness
+        .get_by_role_and_label(Role::ComboBox, "言語")
+        .focus();
+    harness.run();
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(!egui::Popup::is_any_open(&harness.ctx), "Esc で閉じる");
+    assert_eq!(harness.state().lang(), Lang::Ja);
 }

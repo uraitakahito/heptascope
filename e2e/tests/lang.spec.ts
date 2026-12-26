@@ -1,5 +1,5 @@
 // 画面の言語（docs/src/ui.md の「言語」）。決めは入口の boot.js の 1 か所: URL の #lang があればそれ、無ければブラウザの
-// 言語（ja で始まれば日本語、ほかは英語）。画面はそれを <html lang> から読み、data-lang に書く。
+// 言語の頭の言語の字（ja-JP の ja）が画面の言語に在ればその言語、無ければ英語。画面はそれを <html lang> から読み、data-lang に書く。
 // 画面の字は canvas に描くので DOM から読めない。ここでは言語の選びを見る（英語の字のはみ出しは crates/app/tests/english.rs）。
 import { expect, test } from '@playwright/test';
 import { body, collectProblems, openReady } from './helpers';
