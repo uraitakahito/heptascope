@@ -1,6 +1,7 @@
 //! 受け渡しの frame（`heptascope/1`。`docs/src/protocol.md`）を読み、確かめて、型のある値にする純な計算と、その値を書く物。
 //!
-//! データソース（データの持ち主）が返す JSON の frame 1 つを、[`Frame::parse`] で読む。書くのは [`Frame`] の `Serialize`（server の `/api/frame`）。
+//! データソース（データの持ち主）が返す JSON の frame 1 つを、[`Frame::parse`] で読む。[`Frame`] の `Serialize` は、読んだ値を frame の字に書き戻す
+//! （試験が、書いた字を読み直して突き合わせる）。server の `/api/frame` は、データソースの字を確かめた後、書き直さずにそのまま返す。
 //! 外に触らず、async でもない。
 //! server（データソースに聞く側）と、画面（WebAssembly）の両方が使う。
 //!

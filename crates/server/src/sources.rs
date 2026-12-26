@@ -30,7 +30,7 @@
 //! - ページ 1 つの本文は、読みながら数え、上限（[`crate::SOURCE_MAX_BYTES`]）を越えれば切って 502。
 //! - 200 でない答え（4xx は `errors.source.refused`、ほかは `errors.source.upstream`）・型が `application/json` でない答え・読めない frame・問いと合わない frame（データソースの名・`from`・`to`・問いに
 //!   書いた `table`）は 502。訳は記録（stdout）に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
@@ -46,63 +46,122 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use tokio::time::Instant;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::config::{Settings, Source};
-use crate::errors::{Text, reply};
+use crate::errors::{self, Text, reply};
 use crate::rows::{Params, Queue, Refusal, Turn, json, utc, window};
 use crate::{Config, SOURCE_MAX_WAITING};
 
 /// データソースの一覧のパス。
 pub(crate) const PATH: &str = "/api/sources";
 
-/// `GET /api/sources` の答え: `{"sources": [{"name": …, "kind": "external"}, …], "default": "<既定のデータソースの名>"}`。
-/// `sources` は設定に書いた順。聞く先の URL は出さない（画面はデータソースを直に読まないので要らず、中の host と port を外に見せない）。
-/// 表の一覧 `tables`（`[{"name": …, "label": {"ja": …, "en": …}}, …]`。初めが既定の表）は設定に書かず、データソースが frame の
-/// 手がかり `tables` で述べる: 一度読めた後は、最後に読めた frame が述べた表の一覧を持つ（述べないデータソースは、書かないまま）。
-/// 一度読めた後は、その frame の題 `title`（`{"ja": …, "en": …}`。在る言語だけ）も持つ。
-/// 前の名（設定 `HEPTASCOPE_SOURCE_ALIASES`）があれば、`aliases`（`{"前の名": "今の名", …}`）も書く。`title`・`tables`・`aliases` は任意の欄。
-pub(crate) fn list(settings: &Settings, sources: &Sources) -> Response {
-    let sources: Vec<_> = sources
-        .list
-        .iter()
-        .map(|upstream| {
-            let mut item = serde_json::json!({
-                "name": upstream.source.name,
-                "kind": "external",
-            });
-            if let Some(title) = upstream.title() {
-                item["title"] = title;
-            }
-            if let Some(tables) = upstream.tables() {
-                item["tables"] = tables;
-            }
-            item
+/// データソースの一覧（`/api/sources` の答え）。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。
+#[derive(Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub(crate) struct SourceList {
+    /// 前の名から今の名へ（設定 `HEPTASCOPE_SOURCE_ALIASES`。前の名の字の順）。前の名を読み替えるのは画面で、中継は今の名だけを受ける。
+    /// 設定が無ければ書かない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    aliases: Option<BTreeMap<String, String>>,
+    /// 既定のデータソースの名（`/api/frame` に `source` が無い時に読む物）。
+    default: String,
+    /// データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。
+    sources: Vec<SourceItem>,
+}
+
+/// 一覧のデータソース 1 つ。
+#[derive(Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub(crate) struct SourceItem {
+    /// いつも `external`（外のデータソース）。
+    kind: SourceKind,
+    /// データソースの名（`/api/frame` の `source` に書く字）。
+    name: String,
+    /// 最後に読めた frame が手がかりの `tables` で述べた表の一覧（初めが既定の表）。述べた frame をまだ読めていなければ書かない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tables: Option<Vec<TableItem>>,
+    /// 最後に読めた frame の題（在る言語だけ）。まだ読めていなければ書かない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<Label>,
+}
+
+/// データソースの種類。
+#[derive(Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum SourceKind {
+    External,
+}
+
+/// 表 1 つ。
+#[derive(Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub(crate) struct TableItem {
+    /// 見せる名（在る言語だけ）。無ければ書かない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<Label>,
+    /// 表の名（`/api/frame` の `table` に書く字）。
+    name: String,
+}
+
+/// 言語ごとの字（在る言語だけを書く）。
+#[derive(Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub(crate) struct Label {
+    /// 英語。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    en: Option<String>,
+    /// 日本語。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ja: Option<String>,
+}
+
+impl Label {
+    fn of(text: &Title) -> Option<Self> {
+        (!text.is_empty()).then(|| Self {
+            en: text.en.clone(),
+            ja: text.ja.clone(),
         })
-        .collect();
-    let mut answer = serde_json::json!({
-        "sources": sources,
-        "default": settings.default_source,
-    });
-    if !settings.aliases.is_empty() {
-        answer["aliases"] = settings
-            .aliases
-            .iter()
-            .map(|(alias, target)| (alias.clone(), serde_json::Value::from(target.as_str())))
-            .collect::<serde_json::Map<_, _>>()
-            .into();
     }
-    json(answer.to_string())
+}
+
+/// データソースの一覧。
+///
+/// 聞く先の URL は出さない（画面はデータソースを直に読まないので要らず、中の host と port を外に見せない）。
+/// 表の一覧 `tables` と題 `title` は設定に書かず、データソースが frame で述べた物を、一度読めた後に覚えて出す（起こし直すと消える）。
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = PATH,
+    responses((
+        status = 200,
+        description = "データソースの一覧",
+        body = SourceList,
+        headers(("Cache-Control" = String, description = "いつも `no-store`")),
+    )),
+))]
+pub(crate) fn list(settings: &Settings, sources: &Sources) -> Response {
+    let answer = SourceList {
+        aliases: (!settings.aliases.is_empty()).then(|| settings.aliases.iter().cloned().collect()),
+        default: settings.default_source.clone(),
+        sources: sources
+            .list
+            .iter()
+            .map(|upstream| SourceItem {
+                kind: SourceKind::External,
+                name: upstream.source.name.clone(),
+                tables: upstream.tables(),
+                title: upstream.title(),
+            })
+            .collect(),
+    };
+    json(serde_json::to_string(&answer).unwrap_or_default())
 }
 
 /// 知らないデータソースの名への答え（404）。
 pub(crate) fn unknown() -> Response {
-    reply(
-        StatusCode::NOT_FOUND,
-        "NotFound",
-        &Text::new("errors.source.unknown"),
-    )
+    reply(&Text::new(&errors::SOURCE_UNKNOWN))
 }
 
 /// 外のデータソースみな（設定に書いた順）と、それらを読む順（データソースみなで 1 つ）。
@@ -205,18 +264,14 @@ impl Upstream {
         };
         let table = params.table.as_deref();
         if table.is_some_and(|table| !slug(table)) {
-            return reply(
-                StatusCode::BAD_REQUEST,
-                "ValidationException",
-                &Text::new("errors.source.table"),
-            );
+            return reply(&Text::new(&errors::SOURCE_TABLE));
         }
         // 読む順は、ページをみな読み、確かめ終えるまで握る（読む内のページと frame を、同時に 2 つの問いの分は持たない）。
         // 継いだ答えは、本文を流し終えるまで（長くても [`SOURCE_DRAIN`](crate::SOURCE_DRAIN)）握る（下）。
         let turn = match queue.enter(deadline).await {
             Ok(turn) => turn,
-            Err(Refusal::Busy) => return self.unavailable("errors.source.busy"),
-            Err(Refusal::Waited) => return self.unavailable("errors.source.waited"),
+            Err(Refusal::Busy) => return self.unavailable(&errors::SOURCE_BUSY),
+            Err(Refusal::Waited) => return self.unavailable(&errors::SOURCE_WAITED),
         };
         let entered = Instant::now();
         // 読めたページの本文。
@@ -246,7 +301,7 @@ impl Upstream {
                             read = ?read,
                             "データソースに聞けない（期限の多くを並びで使った）"
                         );
-                        self.unavailable("errors.source.waited")
+                        self.unavailable(&errors::SOURCE_WAITED)
                     } else {
                         self.failed(&Fault::Slow)
                     };
@@ -348,7 +403,7 @@ impl Upstream {
             error,
             "データソースの答えが問いと合わない"
         );
-        bad_gateway(&Text::new("errors.source.mismatch"))
+        reply(&Text::new(&errors::SOURCE_MISMATCH))
     }
 
     /// frame として読めない答え: 記録に 1 行残し、決まった字の 502 を返す。
@@ -359,31 +414,29 @@ impl Upstream {
             error,
             "データソースの答えを frame として読めない"
         );
-        bad_gateway(&Text::new("errors.source.invalid"))
+        reply(&Text::new(&errors::SOURCE_INVALID))
     }
 
     /// 最後に読めた frame の題（`{"ja": …, "en": …}`。在る言語だけ）。まだ読めていなければ `None`。
-    fn title(&self) -> Option<serde_json::Value> {
-        let title = self.title.lock().unwrap_or_else(|e| e.into_inner());
-        if title.is_empty() {
-            return None;
-        }
-        let mut out = serde_json::Map::new();
-        for (lang, text) in [("ja", &title.ja), ("en", &title.en)] {
-            if let Some(text) = text {
-                out.insert(lang.to_owned(), text.clone().into());
-            }
-        }
-        Some(out.into())
+    fn title(&self) -> Option<Label> {
+        Label::of(&self.title.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// 最後に読めた frame が述べた表の一覧（`[{"name": …, "label": {…}}, …]`）。述べた frame をまだ読めていなければ `None`。
-    fn tables(&self) -> Option<serde_json::Value> {
+    /// 最後に読めた frame が述べた表の一覧。述べた frame をまだ読めていなければ `None`。
+    fn tables(&self) -> Option<Vec<TableItem>> {
         let tables = self.tables.lock().unwrap_or_else(|e| e.into_inner());
         if tables.is_empty() {
             return None;
         }
-        Some(tables.iter().map(SourceTable::json).collect())
+        Some(
+            tables
+                .iter()
+                .map(|table| TableItem {
+                    label: Label::of(&table.label),
+                    name: table.name.clone(),
+                })
+                .collect(),
+        )
     }
 
     /// 読んだ frame が問いと合わない所（無ければ `None`）: データソースの名が設定の名と違う・`from`・`to` が問いと違う時刻
@@ -482,35 +535,27 @@ impl Upstream {
             "データソースに聞けない"
         );
         match fault {
-            Fault::TooLarge => bad_gateway(
-                &Text::new("errors.source.tooLarge")
+            Fault::TooLarge => reply(
+                &Text::new(&errors::SOURCE_TOO_LARGE)
                     .with_n((self.max_bytes / (1024 * 1024)) as u64),
             ),
-            Fault::Type(_) => bad_gateway(&Text::new("errors.source.type")),
+            Fault::Type(_) => reply(&Text::new(&errors::SOURCE_TYPE)),
             // 問いの中身を断る番号（400・413・414・422）は、届いたデータソースが問いを断った（長い期間を断るデータソースがある）。
             // 状態の番号だけを渡す（字は出さない）。404・410（パスが無い。設定の URL が古い）・401・403（アクセス制御）・429（混み）などは、
             // 短い期間では直らないので、聞けない（upstream）のまま。
             Fault::Status(status) if refuses_query(*status) => {
-                bad_gateway(&Text::new("errors.source.refused").with_n(u64::from(status.as_u16())))
+                reply(&Text::new(&errors::SOURCE_REFUSED).with_n(u64::from(status.as_u16())))
             }
             Fault::Http(_) | Fault::Status(_) | Fault::Slow => {
-                bad_gateway(&Text::new("errors.source.upstream"))
+                reply(&Text::new(&errors::SOURCE_UPSTREAM))
             }
         }
     }
 
-    fn unavailable(&self, key: &'static str) -> Response {
-        tracing::info!(reason = key, source = self.source.name, "refused");
-        reply(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Unavailable",
-            &Text::new(key),
-        )
+    fn unavailable(&self, reason: &'static errors::Reason) -> Response {
+        tracing::info!(reason = reason.key, source = self.source.name, "refused");
+        reply(&Text::new(reason))
     }
-}
-
-fn bad_gateway(message: &Text) -> Response {
-    reply(StatusCode::BAD_GATEWAY, "BadGateway", message)
 }
 
 /// ページを辿り終えた訳。

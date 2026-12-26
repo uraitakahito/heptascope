@@ -76,6 +76,12 @@ jobs:
       - run: ci/test-is-newest-release.sh
       # PR が文書だけを変えたかの判じ（ci/docs-only.sh。job changes が使う）の試験。
       - run: ci/test-docs-only.sh
+      # 口の OpenAPI の docs（docs/api-reference/heptascope.openapi.json）が、server の code（feature openapi）から作った物と同じか。
+      # 違えば、ci/gen-openapi.sh を流して commit する。文書だけの PR でも流す（json を手で直しても落ちる）。
+      - run: cargo clippy --locked -p heptascope --all-targets --features openapi -- -D warnings
+      - run: cargo test --locked -p heptascope --features openapi --test openapi
+      - run: ci/gen-openapi.sh --check
+      - run: ci/test-gen-openapi.sh
   web:
     needs: changes
     # 文書だけの PR では飛ばす（job changes）。job changes が落ちた時は、飛ばさない。
@@ -209,9 +215,10 @@ jobs:
           echo "$HOME/deny-tools/bin" >> "$GITHUB_PATH"
       # 弱点と、crate の license（MIT の heptascope と一緒に配れる物か）。
       # workspace の member をみな見る（root は仮想の workspace）。
-      # features の旗は付けない。見るのは、CI で build する
-      # 既定の features の依存だけ、と決めた（build しない features の依存は見ない。callboard と同じ）。
+      # 見るのは、CI で build する features の依存だけ、と決めた（build しない features の依存は見ない。callboard と同じ）。
+      # 既定の features と、job test が build する server の feature openapi（口の docs を作る utoipa。出す binary には入らない）の 2 回。
       - run: cargo deny --workspace check advisories licenses
+      - run: cargo deny --workspace --features heptascope/openapi check advisories licenses
       # 画面のブラウザの試験（e2e/）の Node の依存の弱点。lock だけを見る（入れない）。
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:

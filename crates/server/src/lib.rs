@@ -9,6 +9,8 @@ pub mod config;
 mod errors;
 mod guard;
 mod licenses;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 mod rows;
 mod sources;
 mod web;
@@ -126,7 +128,7 @@ pub fn app_with(settings: &Settings, config: Config) -> Router {
     let list_settings = Arc::new(settings.clone());
     let list_relay = relay.clone();
     let mut router = Router::new()
-        .route("/healthz", get(healthz))
+        .route(HEALTHZ_PATH, get(healthz))
         .route(rows::PATH, get(rows::frame))
         .route(
             sources::PATH,
@@ -159,21 +161,53 @@ pub fn app_with(settings: &Settings, config: Config) -> Router {
         .layer(middleware::from_fn(guard::stamp))
 }
 
-/// `GET /healthz`: heptascope 自身が生きているか。呼ぶ先には依らない。
+/// `/healthz` のパス。
+pub(crate) const HEALTHZ_PATH: &str = "/healthz";
+
+/// `/healthz` の答え。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub(crate) struct Health {
+    /// 今の時刻（RFC 3339、UTC）。
+    now: String,
+    /// いつも `ok`。
+    status: Status,
+    /// heptascope の版。
+    version: &'static str,
+    /// 埋め込んだ画面が、build した物（`built`）か、代わりの物（`placeholder`）か。
+    #[cfg_attr(feature = "openapi", schema(value_type = String, example = "built"))]
+    web: &'static str,
+}
+
+/// `/healthz` の `status`。
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Status {
+    Ok,
+}
+
+/// heptascope 自身が生きているか。
+///
+/// 呼ぶ先（データソース）には依らない。
+#[cfg_attr(feature = "openapi", utoipa::path(
+    get,
+    path = HEALTHZ_PATH,
+    responses((status = 200, description = "生きている", body = Health)),
+))]
 async fn healthz() -> Response {
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
-    let body = serde_json::json!({
-        "status": "ok",
-        "version": env!("CARGO_PKG_VERSION"),
-        "now": now,
-        // 埋め込んだ画面が、build した物（built）か、代わりの物（placeholder）か。
-        "web": web::KIND,
-    });
+    let body = Health {
+        now,
+        status: Status::Ok,
+        version: env!("CARGO_PKG_VERSION"),
+        web: web::KIND,
+    };
     (
         [(header::CONTENT_TYPE, "application/json")],
-        body.to_string(),
+        serde_json::to_string(&body).unwrap_or_default(),
     )
         .into_response()
 }

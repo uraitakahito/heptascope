@@ -24,14 +24,14 @@
 #   （example-castlist.md）とその frame の例（example-usage.json）は見ない。
 # - 前の版の設定の名のように、要って残す行は「check-wording: off」と「check-wording: on」の行で囲む（囲みの内は見ない）。
 # - CHANGELOG.md とブラウザの試験（*.ts）は見ない。
-# 使い方: ci/check-wording.sh [path…]（既定は README.md・CHANGELOG.md・docs/src・crates/server/src・crates/core/src・
+# 使い方: ci/check-wording.sh [path…]（既定は README.md・CHANGELOG.md・docs/src・docs/api-reference・crates/server/src・crates/core/src・
 # crates/app/src・crates/app/locales・crates/server/web-src・e2e/tests）
-# build した画面（crates/server/web。git は無視）は見ない。
+# build した画面（crates/server/web。git は無視）と、同梱した外の物（docs/api-reference/redoc/。Redoc の束と許しの文）は見ない。
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
   root=$(cd "$(dirname "$0")/.." && pwd)
-  set -- "$root/README.md" "$root/CHANGELOG.md" "$root/docs/src" "$root/crates/server/src" "$root/crates/core/src" \
+  set -- "$root/README.md" "$root/CHANGELOG.md" "$root/docs/src" "$root/docs/api-reference" "$root/crates/server/src" "$root/crates/core/src" \
     "$root/crates/app/src" "$root/crates/app/locales" "$root/crates/server/web-src" "$root/e2e/tests"
 fi
 
@@ -39,7 +39,7 @@ fi
 files=()
 while IFS= read -r -d '' f; do
   files+=("$f")
-done < <(find "$@" -type f -print0 | LC_ALL=C sort -z)
+done < <(find "$@" -type f -not -path '*/docs/api-reference/redoc/*' -print0 | LC_ALL=C sort -z)
 if [ "${#files[@]}" -eq 0 ]; then
   echo "NG: 見る file が無い: $*" >&2
   exit 1

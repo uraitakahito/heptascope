@@ -45,6 +45,11 @@
         "run": ["ci/test-is-newest-release.sh"],
       },
       {
+        // 口の OpenAPI の docs が code と同じか（server の feature openapi の build。target が空の時 25 秒・2 回目 1 秒未満。2026-12-27）。
+        "name": "gen-openapi",
+        "run": ["ci/gen-openapi.sh", "--check"],
+      },
+      {
         "name": "docs-only",
         "run": ["ci/test-docs-only.sh"],
       },

@@ -1,0 +1,165 @@
+//! 口の OpenAPI の docs（feature `openapi`）が、router と誤りの表と受け渡しの JSON Schema に合うか。
+//! repo に置いた json と code が同じかは `ci/gen-openapi.sh --check` が見る。ここは、作る物の中身が code と合うかを見る。
+#![cfg(feature = "openapi")]
+// 試験の folder を、同期の道具で作って片付ける（clippy.toml の頭のとおり、試験の file の頭で断りを外す）。
+#![allow(clippy::disallowed_methods)]
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use axum::http::StatusCode;
+use common::{get, send};
+use heptascope::openapi::{PATHS, document, reasons};
+use serde_json::Value;
+
+fn operations(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
+    doc["paths"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(path, item)| (path, &item["get"]))
+}
+
+#[test]
+fn docs_の口は_載せると決めた口と同じ() {
+    let doc = document();
+    let got: BTreeSet<&str> = doc["paths"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(got, PATHS.into_iter().collect());
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        let methods: Vec<&String> = item.as_object().unwrap().keys().collect();
+        assert_eq!(methods, ["get"], "{path}");
+    }
+}
+
+#[tokio::test]
+async fn docs_の口は_どれも_router_が答える() {
+    let dir = std::env::temp_dir().join(format!("heptascope-openapi-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("heptascope-web.third-party.txt"), "x").unwrap();
+    let app = common::app_with(heptascope::Config {
+        licenses_dir: dir.clone(),
+        ..heptascope::Config::default()
+    });
+    for path in PATHS {
+        let path = match path {
+            "/licenses/{name}" => "/licenses/heptascope-web.third-party.txt".to_owned(),
+            // 引数の無い問いは 400 で答える（在る口なら 404 にならない）。
+            other => other.to_owned(),
+        };
+        let (status, _, body) = send(&app, get(&path)).await;
+        assert_ne!(status, StatusCode::NOT_FOUND, "{path}: {body}");
+    }
+    // 載せていない path は 404（上の確かめが、何でも答える router で通っていないこと）。
+    let (status, _, _) = send(&app, get("/api/nothing")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// docs の誤りの応答の例から、鍵ごとの（状態, 型の名）を集める。型の名は、その状態の header の enum に在るか見る。
+fn documented(operation: &Value) -> BTreeMap<String, (u16, Vec<String>)> {
+    let mut out = BTreeMap::new();
+    for (status, response) in operation["responses"].as_object().unwrap() {
+        let Some(examples) = response["content"]["application/json"]["examples"].as_object() else {
+            continue;
+        };
+        let kinds: Vec<String> = response["headers"]["X-Amzn-Errortype"]["schema"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| k.as_str().unwrap().to_owned())
+            .collect();
+        for (key, example) in examples {
+            assert_eq!(example["value"]["code"], key.as_str());
+            out.insert(key.clone(), (status.parse().unwrap(), kinds.clone()));
+        }
+    }
+    out
+}
+
+#[test]
+fn 誤りの応答は_誤りの表と両向きで合う() {
+    let doc = document();
+    let table: BTreeMap<&str, (u16, &str)> = reasons().map(|(k, s, kind)| (k, (s, kind))).collect();
+    let mut seen = BTreeSet::new();
+    for (path, operation) in operations(&doc) {
+        for (key, (status, kinds)) in documented(operation) {
+            let (want_status, want_kind) = table
+                .get(key.as_str())
+                .unwrap_or_else(|| panic!("{path}: 表に無い鍵 {key}"));
+            assert_eq!(status, *want_status, "{path}: {key}");
+            assert!(
+                kinds.iter().any(|k| k == want_kind),
+                "{path}: {key}: {kinds:?}"
+            );
+            seen.insert(key);
+        }
+    }
+    let all: BTreeSet<String> = table.keys().map(|k| (*k).to_owned()).collect();
+    assert_eq!(seen, all, "表の鍵がみな docs に在る");
+    // アクセス制御の層の誤りは、どの口にも在る。
+    for (path, operation) in operations(&doc) {
+        let got = documented(operation);
+        for key in ["errors.host", "errors.method", "errors.tooSlow.seconds"] {
+            assert!(got.contains_key(key), "{path}: {key}");
+        }
+    }
+}
+
+#[test]
+fn frame_の本文の形は_受け渡しの_json_schema() {
+    let doc = document();
+    let mut schema: Value = serde_json::from_str(include_str!(
+        "../../../docs/src/protocol/heptascope-1.schema.json"
+    ))
+    .unwrap();
+    let schema = schema.as_object_mut().unwrap();
+    schema.remove("$id");
+    schema.remove("$schema");
+    assert_eq!(
+        doc["components"]["schemas"]["Frame"],
+        Value::Object(schema.clone())
+    );
+    assert_eq!(
+        doc["paths"]["/api/frame"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+            ["$ref"],
+        "#/components/schemas/Frame"
+    );
+}
+
+#[test]
+fn from_と_to_は要る引数() {
+    let doc = document();
+    let params = doc["paths"]["/api/frame"]["get"]["parameters"]
+        .as_array()
+        .unwrap();
+    let required: BTreeMap<&str, bool> = params
+        .iter()
+        .map(|p| {
+            (
+                p["name"].as_str().unwrap(),
+                p["required"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        required,
+        BTreeMap::from([
+            ("from", true),
+            ("next", false),
+            ("source", false),
+            ("table", false),
+            ("to", true),
+        ])
+    );
+}
+
+#[test]
+fn api_の版は_受け渡しの形の版() {
+    assert_eq!(document()["info"]["version"], "1");
+}

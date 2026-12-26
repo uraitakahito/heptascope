@@ -25,7 +25,10 @@ ci/test-push-image.sh                                              # release の
 ci/test-pull-image.sh                                              # release で置いた image の取りのやり直し（ci/pull-image.sh）の試験（偽の docker で打つ）
 ci/test-is-newest-release.sh                                       # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験
 ci/test-docs-only.sh                                               # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
+ci/gen-openapi.sh                                                  # 口の OpenAPI の docs（docs/api-reference/heptascope.openapi.json）を server の code から作り直す（--check で、置いた物と同じかを見る。CI の job test）
+ci/test-gen-openapi.sh                                             # 上の --check が、違う物で落ちるか
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
+cargo deny --workspace --features heptascope/openapi check advisories licenses   # 口の docs を作る feature の依存（utoipa）も
 ci/build-web.sh                                                    # 画面を WebAssembly にして、server が埋め込む置き場に置く（下の「画面を build する」）
 (cd e2e && pnpm test)                                              # 画面を、データソースの代わり（e2e/frame-stub.mjs）を相手に、本物のブラウザで見る（先に ci/build-web.sh。下の「ブラウザの試験」）
 HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin heptascope-server   # 手元で起こす（止めるのは Ctrl-C。データソースは読むだけ。例は、手元の castlist の frame の口）
@@ -65,7 +68,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
 | `docs/` | この本（mdBook。日本語だけ） |
 
 ## 画面を build する
@@ -194,6 +197,19 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 - 週の回（月曜 00:00 UTC）は、今までどおり `advisories` だけを流す（`changes` も流れ、「文書だけでない」と出す）。
 - `web`・`e2e`・`image`・`advisories` は `changes` を待ってから始まるので、文書だけでない PR では、始まりがその分（checkout 1 つと `git diff`）だけ遅れる。
 - **どの job にも時間の上限（`timeout-minutes`）を付ける**: 付けないと、runner が固まった job は落ちず、GitHub の既定の 6 時間まで「動いている」と出続ける。値は、ふだんの長さに余裕を足して決める。step でなく job に付ける（step の上限は runner が数えるので、runner ごと固まると効かない）。
+
+## 口の OpenAPI
+
+server の口の OpenAPI 3.1 の docs（`docs/api-reference/heptascope.openapi.json`）は、手で書かずに code から作る（utoipa）。作るのは server の feature `openapi` の時だけで、出す binary・image・許しの文には入らない。
+
+| docs の所 | 元 |
+|---|---|
+| 口の path・引数・答えの型と説明 | handler の注（`utoipa::path`）と、答えを書き出す型（`ToSchema`）と、それらの doc の注 |
+| 誤りの応答（状態・`X-Amzn-Errortype`・`code`） | 誤りの表（`crates/server/src/errors.rs` の `REASONS`。答えも同じ表から返す） |
+| `/api/frame` の本文の形 | 受け渡しの JSON Schema（`docs/src/protocol/heptascope-1.schema.json`）を `components.schemas.Frame` に写す |
+| `info.version` | `"1"`（受け渡しの形 `heptascope/1` の版。heptascope の版とは結ばない） |
+
+どれかを替えたら `ci/gen-openapi.sh` を流し、作り直した json を同じ commit に入れる（CI の job `test` が `--check` で落とす）。口を足す時は、handler に注を付け、`crates/server/src/openapi.rs` の `PATHS` と `paths(…)` に足す（`tests/openapi.rs` が、docs の口と `PATHS` が同じで、どれも router が答えることを見る）。`/healthz`・`/api/sources`・誤りの答えの型の欄は、字の順に並べる（答えの字を変えないため。`tests/wire.rs` が字そのものを見る）。
 
 ## 試験を先に書く
 

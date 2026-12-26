@@ -42,6 +42,16 @@ tower-http = { version = "0.7", default-features = false, features = ["compressi
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # 時刻つきの記録（stdout）。
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "registry"] }
+# 口の OpenAPI の docs を code から作る（feature `openapi` の時だけ。出す binary には入らない）。作るのは `ci/gen-openapi.sh`。
+utoipa = { version = "6", optional = true }
+
+[features]
+# 口の OpenAPI の docs（`docs/api-reference/heptascope.openapi.json`）を書き出す（`examples/openapi.rs`・`tests/openapi.rs`）。
+openapi = ["dep:utoipa"]
+
+[[example]]
+name = "openapi"
+required-features = ["openapi"]
 
 [dev-dependencies]
 # gzip で返った答えを、試験が開いて中身を比べる（tests/web.rs）。lock に前からある版。
