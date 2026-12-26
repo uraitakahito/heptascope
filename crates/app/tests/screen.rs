@@ -830,7 +830,7 @@ fn 読んでいる間は_読み直すを_2_度打てない() {
 const SPACE_AXES: [&str; 3] = ["X: モデル", "Y: 役割", "Z: 出力トークン"];
 /// 選んだ点の盤の題と、選んでいない時の字。
 const CHOSEN: &str = "選んだ点";
-const CHOOSE_HINT: &str = "点を押すと、ここに中身を出す";
+const CHOOSE_HINT: &str = "点をクリックすると、ここに中身を出す";
 
 /// 見本の点 2（`tpm.1`・2026-11-28 09:00・claude-opus-5-5・main。行 3 の 1 行だけ）の鍵の字と、盤に出る中身の字。
 const KEY_2: &str = "2993094/claude-opus-5-5/tpm.1/main";
