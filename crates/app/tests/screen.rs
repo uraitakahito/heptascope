@@ -3481,7 +3481,7 @@ fn hosts() -> String {
             {"name": "host", "type": "string", "role": "dimension",
              "label": {"ja": "ホスト", "en": "Host"}},
             {"name": "hostId", "type": "string", "role": "dimension", "key": true, "hidden": true},
-            {"name": "latency", "type": "number", "role": "measure", "unit": "ms", "agg": "max",
+            {"name": "latency", "type": "number", "role": "measure", "unit": "ms", "aggregate": "max",
              "label": {"ja": "待ち時間", "en": "Latency"}},
             {"name": "bytes", "type": "integer", "role": "measure", "unit": "By", "log": true},
             {"name": "spend", "type": "number", "role": "measure", "currency": "USD"}

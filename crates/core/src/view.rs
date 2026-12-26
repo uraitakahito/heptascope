@@ -2662,8 +2662,8 @@ mod tests {
                  "floor": 0.01, "decimals": {"min": 2, "max": 6}},
                 {"name": "runs", "type": "integer", "role": "measure", "unit": "{run}", "log": true},
                 {"name": "perRun", "type": "number", "role": "measure", "currency": "USD", "log": true,
-                 "floor": 0.001, "decimals": 3, "agg": {"ratio": ["cost", "runs"]}},
-                {"name": "minutes", "type": "number", "role": "measure", "unit": "min", "decimals": 1, "agg": "max"}
+                 "floor": 0.001, "decimals": 3, "aggregate": {"ratio": ["cost", "runs"]}},
+                {"name": "minutes", "type": "number", "role": "measure", "unit": "min", "decimals": 1, "aggregate": "max"}
             ],
             "values": [
                 ["2026-12-01T09:10:00Z", "2026-12-01T09:40:00Z", "2026-12-01T10:05:00Z", "2026-12-01T10:30:00Z"],
@@ -2790,7 +2790,7 @@ mod tests {
                 {"name": "host", "type": "string", "role": "dimension",
                  "label": {"ja": "ホスト", "en": "Host"}},
                 {"name": "hostId", "type": "string", "role": "dimension", "key": true, "hidden": true},
-                {"name": "latency", "type": "number", "role": "measure", "unit": "ms", "agg": "max",
+                {"name": "latency", "type": "number", "role": "measure", "unit": "ms", "aggregate": "max",
                  "label": {"ja": "待ち時間", "en": "Latency"}},
                 {"name": "bytes", "type": "integer", "role": "measure", "unit": "By", "log": true},
                 {"name": "spend", "type": "number", "role": "measure", "currency": "USD"}

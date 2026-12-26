@@ -40,7 +40,7 @@
         "ja": "役割",
         "en": "Role"
       },
-      "agg": "latest"
+      "aggregate": "latest"
     },
     {
       "name": "key",
@@ -50,7 +50,7 @@
         "ja": "課題",
         "en": "Task"
       },
-      "agg": "latest"
+      "aggregate": "latest"
     },
     {
       "name": "compactWindow",
@@ -64,7 +64,7 @@
         "ja": "セッションのラベル tpm.compact-window の字（文脈を圧縮する窓の設定）。ラベルの無いセッションは（無し）",
         "en": "The session's label tpm.compact-window (the window setting for context compaction). （無し） when the session has no such label"
       },
-      "agg": "latest"
+      "aggregate": "latest"
     },
     {
       "name": "session",
@@ -74,7 +74,7 @@
         "ja": "セッション",
         "en": "Session"
       },
-      "agg": "latest"
+      "aggregate": "latest"
     },
     {
       "name": "sessionId",
@@ -119,7 +119,7 @@
         "en": "Cost (USD)"
       },
       "currency": "USD",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "floor": 0.001,
       "decimals": {
@@ -136,7 +136,7 @@
         "en": "Cost/request (USD)"
       },
       "currency": "USD",
-      "agg": {
+      "aggregate": {
         "ratio": [
           "cost",
           "apiRequestCount"
@@ -162,7 +162,7 @@
         "en": "Cache read cost (USD)"
       },
       "currency": "USD",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "floor": 1e-06,
       "decimals": {
@@ -179,7 +179,7 @@
         "en": "Cache write cost (USD)"
       },
       "currency": "USD",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "floor": 1e-06,
       "decimals": {
@@ -196,7 +196,7 @@
         "en": "Output cost (USD)"
       },
       "currency": "USD",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "floor": 1e-06,
       "decimals": {
@@ -213,7 +213,7 @@
         "en": "Input cost (USD)"
       },
       "currency": "USD",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "floor": 1e-06,
       "decimals": {
@@ -230,7 +230,7 @@
         "en": "Input tokens"
       },
       "unit": "{token}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true
     },
     {
@@ -242,7 +242,7 @@
         "en": "Output tokens"
       },
       "unit": "{token}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true
     },
     {
@@ -254,7 +254,7 @@
         "en": "Cache read tokens"
       },
       "unit": "{token}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true
     },
     {
@@ -266,7 +266,7 @@
         "en": "Cache write tokens"
       },
       "unit": "{token}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true
     },
     {
@@ -278,7 +278,7 @@
         "en": "Requests"
       },
       "unit": "{request}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "description": {
         "ja": "API リクエストの数（model に送った頼みの数。人のプロンプトの数ではない）",
@@ -294,7 +294,7 @@
         "en": "Max total input tokens"
       },
       "unit": "{token}",
-      "agg": "max",
+      "aggregate": "max",
       "description": {
         "ja": "点の中で最も大きい、1 つの API リクエストの total input tokens（入力 ＋ cache 読み ＋ cache 書き。そのリクエストで送った量）。足した値ではなく、金額に沿うとは限らない（金額はリクエスト数にも依る）",
         "en": "The largest total input tokens of a single API request in the point (input + cache read + cache write: what that request sent). Not a sum, and not necessarily in line with the cost (the cost also depends on the number of requests)"
@@ -309,7 +309,7 @@
         "en": "Sum of total input tokens"
       },
       "unit": "{token}",
-      "agg": "sum",
+      "aggregate": "sum",
       "log": true,
       "description": {
         "ja": "点の中の API リクエストの total input tokens（入力 ＋ cache 読み ＋ cache 書き）の和。値は castlist が出す（castlist 2.4.0 から。前の castlist では空）",
@@ -325,7 +325,7 @@
         "en": "Total input tokens per request"
       },
       "unit": "{token}",
-      "agg": {
+      "aggregate": {
         "ratio": [
           "totalInputTokens",
           "apiRequestCount"

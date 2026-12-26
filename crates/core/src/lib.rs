@@ -4,7 +4,7 @@
 //! - [`frame`]: 受け渡しの frame（`heptascope/1`。どのデータソースの行も同じ形で受ける）を読んで確かめ、型のある列にする（[`Frame`]）。
 //! - [`join`]: 名を付けた結び（手がかりの `joined`）で、いくつかの表の frame を、鍵ごとに束ねてから結ぶ（[`join::join`]）。
 //!   結んだ表は 1 つの [`Frame`] で、画面の計算は [`View::from_join`] で作る。
-//! - [`points`]: frame の行を、列の印（`bucket`・`key`・`agg`）のとおりに束ねて点にする、一般のまとめ方（[`points::merge`]・[`Merged`]）。
+//! - [`points`]: frame の行を、列の印（`bucket`・`key`・`aggregate`）のとおりに束ねて点にする、一般のまとめ方（[`points::merge`]・[`Merged`]）。
 //! - [`dim`] は、欄（frame の列）の画面の上の扱いの決まり: 種類（[`Kind`]）・単位（[`Unit`]）・軸の刻み方（[`Spacing`]）と、
 //!   軸 1 本（[`Axis`]）。
 //! - [`align`] は、同じ単位・同じ刻み方の軸を、1 単位が同じ長さになるようにそろえる選び（[`align::eligible`] など）。

@@ -2,6 +2,14 @@
 
 版ごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。
 
+## 0.40.0
+
+受け渡しの列のまとめ方の欄の名を、略さない `aggregate` に替えた版（t-57ru）。画面の振る舞い・`/api/frame`・`/api/sources`・設定・口（8080）・受け渡しの版（`heptascope/1`）は 0.39.1 と同じ。**castlist をデータソースにするなら、列のまとめ方を `aggregate` で書く版（6.5.2 より後）から**。
+
+- **受け渡し**: 列のまとめ方は `aggregate` で書く（語と意味は前の `agg` と同じ: `sum`・`max`・`min`・`latest`・`median`・`{"ratio": [分子, 分母]}`）。前の名 `agg` は読まない。`agg` を書いた列があると、そのデータソースだけを「読めない」にする（`/api/frame` は 502。誤りの字は「列 X の agg は、heptascope 0.40.0 で aggregate に替わった」）。知らない欄として捨てると、最大・比の列が黙って足してまとめられ、違う値が出るため。両方を読む期間は置かない（本の「受け渡し」の「版」）。
+- **JSON Schema**: 列の `aggregate` を受け、`agg` を断る（`heptascope-1.schema.json`）。
+- **動かし方**: image の版を替えて起こし直す（`ghcr.io/uraitakahito/heptascope:v0.40.0` か `:latest`）。設定は 0.39.1 と同じ。**castlist（6.5.2 まで）は `agg` で書くので、castlist が `aggregate` で書く版に替わるまで、castlist のデータソースは「読めません」になる**（先に castlist を替えると、替わるまでの間、0.39.x は最大・比の列を足してまとめ、違う値を出す）。heptascope と castlist の当て直しは間を空けずに続けて打つ（本の「動かす」の「0.39.x 以前から上げる」）。**開いている画面は読み込み直す**（画面が frame を読むので、0.39.x の画面を開いたままにすると、その画面は新しい名を知らずに、最大・比の列を足してまとめる）。戻すなら 0.39.1 の image で起こし直す（castlist も `agg` で書く版に戻す）。
+
 ## 0.39.1
 
 空間（3D）の床に、点を映すのをやめた版（t-k9xa）。server・`/api/frame`・`/api/sources`・設定・口（8080）・受け渡しの形（`heptascope/1`）・データソースの要る版は 0.39.0 と同じ。

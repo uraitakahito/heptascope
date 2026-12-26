@@ -170,7 +170,7 @@ const money = (name, floor, min, max, more = {}) => ({
   ...more,
 });
 /** 分子 ÷ 分母（束ねた後に、足した分子と分母から出す）。 */
-const ratio = (numerator, denominator) => ({ agg: { ratio: [numerator, denominator] } });
+const ratio = (numerator, denominator) => ({ aggregate: { ratio: [numerator, denominator] } });
 
 const TIME = { name: 'time', type: 'datetime', role: 'time', bucket: 'PT10M' };
 /** セッションの id（結ぶ鍵。画面には名の列 session を出すので、隠す）。 */
@@ -230,7 +230,7 @@ const USAGE_FIELDS = labeled([
     description: both('API リクエストの数（model に送った頼みの数。人のプロンプトの数ではない）', 'Number of API requests sent to the model (not the number of prompts)'),
   }),
   count('peakTotalInputTokens', '{token}', {
-    agg: 'max',
+    aggregate: 'max',
     description: both(
       '点の中で最も大きい、1 つの API リクエストの total input tokens（入力 ＋ cache 読み ＋ cache 書き）。足した値ではない',
       'The largest total input tokens of a single API request in the point (input + cache read + cache write). Not a sum',

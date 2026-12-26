@@ -3125,7 +3125,7 @@ fn size_legend(ui: &mut egui::Ui, screen: Screen, view: &View, column: usize, le
     }
 }
 
-/// 大きさの凡例の注: 束ねた点の値が足した値でない時（データソースの `agg` が最大・最小）は、そのことを書く（大きい点ほど量が多い、
+/// 大きさの凡例の注: 束ねた点の値が足した値でない時（データソースの `aggregate` が最大・最小）は、そのことを書く（大きい点ほど量が多い、
 /// と読み違えないように）。空間では、遠近で遠い点が小さく見えることも書く。
 fn size_notes(screen: Screen, agg: Option<&Agg>) -> Vec<String> {
     let mut notes = Vec::new();
