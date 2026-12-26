@@ -21,6 +21,8 @@ ci/check-wording.sh                                                # 公開す�
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
 ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
 ci/test-check-image-absent.sh                                      # 同じ tag の image が無いかの確かめの試験（偽の docker で打つ）
+ci/test-push-image.sh                                              # release の image の置きのやり直し（ci/push-image.sh）の試験（偽の docker で打つ）
+ci/test-pull-image.sh                                              # release で置いた image の取りのやり直し（ci/pull-image.sh）の試験（偽の docker で打つ）
 ci/test-is-newest-release.sh                                       # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験
 ci/test-docs-only.sh                                               # PR が文書だけを変えたかの判じ（ci/docs-only.sh。CI の job changes が使う）の試験
 cargo deny check advisories licenses                               # 依存の弱点と license（cargo-deny が要る。CI の job advisories）
@@ -63,7 +65,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
 | `docs/` | この本（mdBook。日本語だけ） |
 
 ## 画面を build する
@@ -209,6 +211,7 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 | memory の測り | 偽のデータソースに向けて、本物の binary の `/api/frame` を呼び、memory の山（peak RSS）を出す（答えの上限ちょうどの frame を続けて中継した時と、ページを上限まで辿った時）。CI では流さない（`#[ignore]`） | `crates/server/tests/rows_memory.rs` |
 | release の版 | tag と `Cargo.toml` の版・`CHANGELOG.md` の節の突き合わせを、通る形と落ちる形で打つ | `ci/test-check-release-version.sh`（CI の job `test`） |
 | 同じ tag の image が無いかの確かめ | release が image を置く前に使う `ci/check-image-absent.sh` を、偽の docker で打つ（無いと確かに分かった時だけ通り、もうある時と、あるか無いかを聞けない時は落ちる） | `ci/test-check-image-absent.sh`（CI の job `test`） |
+| image の置きと取り直しのやり直し | release が使う `ci/push-image.sh`・`ci/pull-image.sh` を、偽の docker で打つ（「unknown blob」・EOF・止まる時は待ってやり直し、許しが無い・login の断り・在らない・digest と違う時はすぐ落ちる） | `ci/test-push-image.sh`・`ci/test-pull-image.sh`（CI の job `test`） |
 | 文書だけの PR の判じ | 変わった file の path の並びを渡し、`README.md` と `docs/` の下だけの時に限って `true` が出るかを見る（code・workflow・lock・似た名・空・git が囲んだ path は `false`） | `ci/test-docs-only.sh`（CI の job `test`） |
 
 ### shader の試験

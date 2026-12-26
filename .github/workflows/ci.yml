@@ -69,6 +69,9 @@ jobs:
       - run: ci/test-check-release-version.sh
       # release の workflow が image を置く前に使う、同じ tag が無いかの確かめ（ci/check-image-absent.sh）の試験。
       - run: ci/test-check-image-absent.sh
+      # release の image の置きのやり直し（ci/push-image.sh）と、置いた物の取りのやり直し（ci/pull-image.sh）の試験。偽の docker で打つ。
+      - run: ci/test-push-image.sh
+      - run: ci/test-pull-image.sh
       # release が名 latest も付けるかの判じ（ci/is-newest-release.sh）の試験。
       - run: ci/test-is-newest-release.sh
       # PR が文書だけを変えたかの判じ（ci/docs-only.sh。job changes が使う）の試験。

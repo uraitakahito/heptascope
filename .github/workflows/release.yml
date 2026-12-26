@@ -77,15 +77,16 @@ jobs:
   push:
     needs: check
     runs-on: ubuntu-24.04-arm
-    # ふだんは 20 秒ほど（長くて 1 分）。
-    timeout-minutes: 10
+    # ふだんは 20 秒ほど（長くて 1 分）。ghcr.io が置きを断って置き直す時（ci/push-image.sh。7 分ほどまで）と、置いた物の取り直し
+    # （ci/pull-image.sh。この job では 4 分ほどまで）が重なっても、終わりの 1 回まで収まる長さにする。
+    timeout-minutes: 15
     permissions:
       contents: write # release を書く
       packages: write # image を置く
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      # 同じ tag が無いかを確かめる script（ci/check-image-absent.sh）だけを使う。image は作り直さない。
+      # 同じ tag が無いかを確かめる script（ci/check-image-absent.sh）・置く script（ci/push-image.sh）・置いた物を取り直す script（ci/pull-image.sh）だけを使う。image は作り直さない。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: ci
@@ -108,7 +109,8 @@ jobs:
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           ci/check-image-absent.sh "$IMAGE:$GITHUB_REF_NAME"
           docker tag heptascope:release "$IMAGE:$GITHUB_REF_NAME"
-          docker push "$IMAGE:$GITHUB_REF_NAME"
+          # ghcr.io は、受けた層を「unknown blob」と答えて断ることがある（v0.2.0 で落ちた。AI-115）。置き損ねたら、置くだけをやり直す。
+          ci/push-image.sh "$IMAGE:$GITHUB_REF_NAME"
           digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_REF_NAME" | grep -m1 "^$IMAGE@" | cut -d@ -f2)
           test -n "$digest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -117,7 +119,10 @@ jobs:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           docker rmi "$IMAGE:$GITHUB_REF_NAME" heptascope:release
-          docker pull "$IMAGE@$DIGEST"
+          # 置いた直後の取りも、ghcr.io の一時の不調で切れうる（AI-115）。切れたら、取りだけをやり直す（release を書く前に落ちると、
+          # tag だけが在って release が無い形になり、job の流し直しは「もうある」で止まる）。取りの長さは job の上限に合わせて縮める。
+          printf '%s\n' "$IMAGE@$DIGEST" > "$RUNNER_TEMP/pushed.txt"
+          PULL_IMAGE_TOTAL_SECONDS=120 ci/pull-image.sh "$RUNNER_TEMP/pushed.txt"
           docker logout ghcr.io
       - name: release を書く
         env:
