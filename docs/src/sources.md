@@ -36,10 +36,10 @@ heptascope に、新しいデータソースを見せたい人向けの手引き
 |---|---|
 | 時刻（窓に入れる時刻） | `"role": "time"`。行を枠で束ねたいなら `"bucket": "PT10M"` など |
 | 名（誰・何・どこ） | `"role": "dimension"`。束ねる時に分けたい名は `"key": true`、束ねた点で遅い行の名を出せばよい物は書かない（`latest`） |
-| 足せる数（金額・回数・時間の和） | `"role": "measure", "agg": "sum"`（既定） |
-| 最大・最小に意味がある数（いちばん長い待ち時間・最低の気温など） | `"agg": "max"`・`"min"` |
-| 比（1 個あたりの売り上げ・失敗率） | 分子と分母を足せる数の列で送り、比の列は `"agg": {"ratio": ["分子", "分母"]}`。比の列の値は送らない（`null`） |
-| 足せない数（中央値・分位） | `"agg": "median"`。heptascope は束ねが起きた点で値を出さないので、要る細かさでデータソースが出す |
+| 足せる数（金額・回数・時間の和） | `"role": "measure", "aggregate": "sum"`（既定） |
+| 最大・最小に意味がある数（いちばん長い待ち時間・最低の気温など） | `"aggregate": "max"`・`"min"` |
+| 比（1 個あたりの売り上げ・失敗率） | 分子と分母を足せる数の列で送り、比の列は `"aggregate": {"ratio": ["分子", "分母"]}`。比の列の値は送らない（`null`） |
+| 足せない数（中央値・分位） | `"aggregate": "median"`。heptascope は束ねが起きた点で値を出さないので、要る細かさでデータソースが出す |
 | 金額 | `"currency": "USD"`（`unit` は書かない） |
 | ほかの単位 | `"unit"` に UCUM の字（`h`・`min`・`By`・`{item}` など）。同じ字の数の軸どうしは、1 単位の長さをそろえられる |
 | 桁の幅が広い数 | `"log": true`（初めの軸を log に） |
@@ -116,7 +116,7 @@ heptascope に、新しいデータソースを見せたい人向けの手引き
     {"name": "sales", "type": "number", "role": "measure", "currency": "USD", "log": true, "label": {"ja": "売り上げ (USD)", "en": "Sales (USD)"}},
     {"name": "count", "type": "integer", "role": "measure", "unit": "{item}", "log": true, "label": {"ja": "個数", "en": "Items"}},
     {"name": "unitPrice", "type": "number", "role": "measure", "currency": "USD",
-     "agg": {"ratio": ["sales", "count"]},
+     "aggregate": {"ratio": ["sales", "count"]},
      "label": {"ja": "1 個あたりの売り上げ (USD)", "en": "Sales per item (USD)"},
      "description": {"ja": "売り上げ ÷ 個数", "en": "Sales ÷ items"}}
   ],

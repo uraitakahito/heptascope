@@ -2,7 +2,7 @@
 //!
 //! heptascope はデータを持たないので、結ぶのは、読んだ frame の上の計算だけ（結んだ物も覚えない）。順は定めのとおり:
 //! 1. 期間の絞り（`within`。その表の列の値が、その表の frame の窓 `[from, to)` に入る行だけ。`null` の行も外す）。
-//! 2. 表ごとに、`on` の `entity` の列の値（鍵）で束ねる（列ごとの `agg`。`latest` は表の時刻の列の遅い行、`median` は
+//! 2. 表ごとに、`on` の `entity` の列の値（鍵）で束ねる（列ごとの `aggregate`。`latest` は表の時刻の列の遅い行、`median` は
 //!    2 行以上で無い。表の `key` の列と `bucket` は使わない。鍵の無い行は束ねない）。
 //! 3. 鍵の等しさで結ぶ（字は字のまま、型の違う値は等しくない）。`require` で残した鍵ごとに 1 点。鍵の無い表の列は無い。
 //! 4. 結べなかった物を表ごとに数える（鍵の無い行・相手の無い鍵。表の主の量が足す列なら、その和。ほかは行の数）。
@@ -80,7 +80,7 @@ pub struct Unmatched {
 /// 結べなかった物の数え方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Measure {
-    /// 表の主の量（`agg` が `sum`）の和（その表の frame の列の番号）。
+    /// 表の主の量（`aggregate` が `sum`）の和（その表の frame の列の番号）。
     Primary(usize),
     /// 行の数。
     Rows,
@@ -866,7 +866,7 @@ mod tests {
             "a",
             json!([
                 {"name": "issue", "type": "string", "role": "dimension", "entity": "issue"},
-                {"name": "peak", "type": "number", "role": "measure", "agg": "max"}
+                {"name": "peak", "type": "number", "role": "measure", "aggregate": "max"}
             ]),
             json!([["a", null, null], [7.0, 8.0, 9.0]]),
             json!({"primary": "peak"}),
@@ -889,7 +889,7 @@ mod tests {
             "a",
             json!([
                 {"name": "issue", "type": "string", "role": "dimension", "entity": "issue"},
-                {"name": "p50", "type": "number", "role": "measure", "agg": "median"}
+                {"name": "p50", "type": "number", "role": "measure", "aggregate": "median"}
             ]),
             json!([["a", "a", "b"], [1.0, 2.0, 3.0]]),
             json!({}),
@@ -908,7 +908,7 @@ mod tests {
                 {"name": "issue", "type": "string", "role": "dimension", "entity": "issue"},
                 {"name": "cost", "type": "number", "role": "measure"},
                 {"name": "turns", "type": "integer", "role": "measure"},
-                {"name": "per", "type": "number", "role": "measure", "agg": {"ratio": ["cost", "turns"]}}
+                {"name": "per", "type": "number", "role": "measure", "aggregate": {"ratio": ["cost", "turns"]}}
             ]),
             json!([
                 ["a", "a", "b"],

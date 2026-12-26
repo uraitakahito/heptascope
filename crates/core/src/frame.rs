@@ -7,10 +7,11 @@
 //! 誤り（[`FrameError`]。そのデータソースだけを「読めない」にする）と、捨てる物を分ける:
 //! - 誤り: JSON の object でない・版が `heptascope/1` でない・要る欄の欠け・名の字の誤り・同じ列の名・
 //!   時刻の役の列が 2 つ以上・時刻の役の列が `datetime` でない・`unit` と `currency` の両方・正でない `floor`・
-//!   0 から 12 の桁でない `decimals`・時刻の列でない `bucket`・読めない `bucket`・`dimension` でない `key`・役に合わない `agg`・
+//!   0 から 12 の桁でない `decimals`・時刻の列でない `bucket`・読めない `bucket`・`dimension` でない `key`・役に合わない `aggregate`・
+//!   前の名 `agg`（0.40.0 で `aggregate` に替えた）・
 //!   形の崩れた比・無い列か `measure` でない列か自分か比の列を指す比・数の役（`measure`）の列が数の型でない・
 //!   `fields` と `values` の数の違い・列の長さの違い・列の型に合わない値。知っている欄の値の JSON の型が違う時も誤り。
-//! - 列ごと捨てる（frame は読む）: `type`・`role`・`agg` に知らない語のある列（後の版で足す語）と、捨てた列を指す比の列。知らない語の列は、名と values の長さのほかは見ない。
+//! - 列ごと捨てる（frame は読む）: `type`・`role`・`aggregate` に知らない語のある列（後の版で足す語）と、捨てた列を指す比の列。知らない語の列は、名と values の長さのほかは見ない。
 //!   捨てた列は [`Frame::fields`] にも [`Frame::columns`] にも残さない（列の番号は、残した列の中の位置）。
 //! - 捨てる: 知らない欄（後の版で足す欄）と、手がかり（`hints`）のうち、知らない語・無い列・役の合わない列を指す物。
 //!   列の `entity` のうち、名の欄でない列・字か整数でない列・形の違う名・同じ名の 2 つ目の物（`entity` だけ）。手がかりの `joined` の
@@ -553,15 +554,17 @@ pub enum FrameError {
     },
     /// `dimension` でない列に、真の `key` がある。
     KeyNotDimension(String),
-    /// `agg` の形が崩れている（字でも object でもない・比が 2 つの名の並びでない）。
+    /// `aggregate` の形が崩れている（字でも object でもない・比が 2 つの名の並びでない）。
     BadAgg(String),
-    /// `agg` が、列の役に使えない。
+    /// `aggregate` が、列の役に使えない。
     AggRole {
         /// 列の名。
         field: String,
         /// まとめ方の名。
         agg: &'static str,
     },
+    /// 列に、前の名 `agg`（0.39.x まで。0.40.0 で `aggregate` に替えた）がある。
+    OldAgg(String),
     /// 比の分子・分母が、無い列か、`measure` でない列か、自分か、比の列を指す。
     Ratio {
         /// 比の列の名。
@@ -633,10 +636,14 @@ impl fmt::Display for FrameError {
             Self::KeyNotDimension(name) => {
                 write!(f, "名の項目でない列 {name} が鍵（key）になっている")
             }
-            Self::BadAgg(name) => write!(f, "列 {name} の agg の形が崩れている"),
+            Self::BadAgg(name) => write!(f, "列 {name} の aggregate の形が崩れている"),
             Self::AggRole { field, agg } => {
                 write!(f, "列 {field} の役に、まとめ方 {agg} は使えない")
             }
+            Self::OldAgg(name) => write!(
+                f,
+                "列 {name} の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書く版にする）"
+            ),
             Self::Ratio { field, to } => write!(
                 f,
                 "比の列 {field} が、比にできない列を指す: {to}（数の役の、比でない、ほかの列だけを指せる）"
@@ -827,7 +834,7 @@ impl Frame {
 /// - 列は値の配列（列ごと）。時刻は UTC のミリ秒の RFC 3339（`2026-12-04T10:03:00.000Z`）、数は JSON の数（小数の無い値は
 ///   小数点を付けない）、無い値は `null`。比の列は、みな `null`。
 /// - 無い任意の欄（`table`・`asOf`・`truncatedBy`・空の見せる字・空の手がかり）は書かない。`next` は `null` でも書く。
-/// - 列の記述は、既定と同じ欄（偽の `log`・`key`・`hidden`、1 の `floor`、役の既定の `agg`）を書かない。
+/// - 列の記述は、既定と同じ欄（偽の `log`・`key`・`hidden`、1 の `floor`、役の既定の `aggregate`）を書かない。
 /// - `bucket` は日・時・分・秒の長さ（`PT10M`・`P1DT2H`）。秒で割り切れない長さは書けないので書かない（[`length`] は秒までしか読まない）。
 ///
 /// 値を 1 度 [`Value`] の木にせず、そのまま書き出す（行の多い frame でも、JSON の木の分の memory を持たない）。
@@ -995,7 +1002,7 @@ impl Serialize for FieldOut<'_> {
                 denominator,
             } => {
                 let pair = [name(numerator), name(denominator)];
-                map.serialize_entry("agg", &serde_json::json!({ "ratio": pair }))?;
+                map.serialize_entry("aggregate", &serde_json::json!({ "ratio": pair }))?;
             }
             // 役の既定（`measure` は足す、ほかは遅い行）は書かない。
             Agg::Sum if field.role == Role::Measure => {}
@@ -1009,7 +1016,7 @@ impl Serialize for FieldOut<'_> {
                     Agg::Median => "median",
                     Agg::Ratio { .. } => unreachable!("比は上で書いた"),
                 };
-                map.serialize_entry("agg", word)?;
+                map.serialize_entry("aggregate", word)?;
             }
         }
         if field.log {
@@ -1333,11 +1340,11 @@ struct Draft {
     field: Field,
     /// 比の分子と分母の名。
     ratio: Option<(String, String)>,
-    /// `type`・`role`・`agg` の語をみな知っているか（知らなければ、列ごと捨てる）。
+    /// `type`・`role`・`aggregate` の語をみな知っているか（知らなければ、列ごと捨てる）。
     known: bool,
 }
 
-/// `agg` の語。
+/// `aggregate` の語。
 enum AggWord {
     Absent,
     Named(&'static str, Agg),
@@ -1380,7 +1387,11 @@ fn drafts(fields: &[Value]) -> Result<Vec<Draft>, FrameError> {
             drafts.push(Draft::dropped(name));
             continue;
         };
-        let agg = agg_word(get(obj, "agg"), &name)?;
+        // 前の名 `agg` は読まない。知らない欄として捨てると、まとめ方が黙って既定（足す）になり、違う値を出すので誤りにする。
+        if obj.contains_key("agg") {
+            return Err(FrameError::OldAgg(name));
+        }
+        let agg = agg_word(get(obj, "aggregate"), &name)?;
         if matches!(agg, AggWord::Unknown) {
             drafts.push(Draft::dropped(name));
             continue;
@@ -1478,7 +1489,7 @@ fn drafts(fields: &[Value]) -> Result<Vec<Draft>, FrameError> {
                     agg: "ratio",
                 });
             }
-            (AggWord::Unknown, _) => unreachable!("知らない agg の列は上で捨てた"),
+            (AggWord::Unknown, _) => unreachable!("知らない aggregate の列は上で捨てた"),
         };
         drafts.push(Draft {
             field: Field {
@@ -1538,7 +1549,7 @@ impl Draft {
     }
 }
 
-/// `agg` の値を語にする。知らない名と、`ratio` でない object は、後の版の語として捨てる側に回す。
+/// `aggregate` の値を語にする。知らない名と、`ratio` でない object は、後の版の語として捨てる側に回す。
 fn agg_word(value: Option<&Value>, name: &str) -> Result<AggWord, FrameError> {
     let bad = || FrameError::BadAgg(name.into());
     Ok(match value {
@@ -2487,7 +2498,7 @@ mod tests {
         for word in [
             json!({"type": "boolean", "role": "measure"}),
             json!({"type": "number", "role": "label"}),
-            json!({"type": "number", "role": "measure", "agg": "count"}),
+            json!({"type": "number", "role": "measure", "aggregate": "count"}),
         ] {
             let mut field = json!({
                 "name": "b", "decimals": 20, "unit": "min", "currency": "USD", "floor": -1,
@@ -2553,6 +2564,24 @@ mod tests {
         "https://[]/",
         "https://[::1]x/",
     ];
+
+    #[test]
+    fn json_schema_のまとめ方は新しい名の語だけを受け_前の名を断る() {
+        let schema: Value = serde_json::from_str(include_str!(
+            "../../../docs/src/protocol/heptascope-1.schema.json"
+        ))
+        .unwrap();
+        let props = &schema["properties"]["fields"]["items"]["properties"];
+        // 前の名 `agg` は、読む側と同じく受けない（列は未宣言の欄を許すので、false で断る）。
+        assert_eq!(props["agg"], json!(false));
+        let words = &props["aggregate"]["oneOf"][0]["enum"];
+        assert_eq!(words, &json!(["sum", "max", "min", "latest", "median"]));
+        for word in words.as_array().unwrap() {
+            let mut v = minimal();
+            v["fields"][2]["aggregate"] = word.clone();
+            assert!(read(v).is_ok(), "{word}");
+        }
+    }
 
     #[test]
     fn json_schema_の_term_の型は_芯と同じ字を受け_断る() {
@@ -3595,7 +3624,7 @@ mod tests {
 
     #[test]
     fn 比の列は_送られた値を捨てる() {
-        let field = json!({"name": "per", "type": "number", "role": "measure", "agg": {"ratio": ["minutes", "minutes2"]}});
+        let field = json!({"name": "per", "type": "number", "role": "measure", "aggregate": {"ratio": ["minutes", "minutes2"]}});
         let mut v = with_field(
             json!({"name": "minutes2", "type": "number", "role": "measure"}),
             json!([1, 2]),
@@ -3922,8 +3951,8 @@ mod tests {
         for field in [
             json!({"name": "b", "type": "boolean", "role": "dimension"}),
             json!({"name": "b", "type": "string", "role": "label"}),
-            json!({"name": "b", "type": "number", "role": "measure", "agg": "count"}),
-            json!({"name": "b", "type": "number", "role": "measure", "agg": {"quantile": 0.9}}),
+            json!({"name": "b", "type": "number", "role": "measure", "aggregate": "count"}),
+            json!({"name": "b", "type": "number", "role": "measure", "aggregate": {"quantile": 0.9}}),
         ] {
             let mut v = minimal();
             v["fields"].as_array_mut().unwrap().insert(1, field.clone());
@@ -3962,16 +3991,15 @@ mod tests {
             json!([1, 2]),
         );
         v["fields"].as_array_mut().unwrap().push(
-            json!({"name": "per", "type": "number", "role": "measure", "agg": {"ratio": ["minutes", "runs"]}}),
+            json!({"name": "per", "type": "number", "role": "measure", "aggregate": {"ratio": ["minutes", "runs"]}}),
         );
         v["values"]
             .as_array_mut()
             .unwrap()
             .push(json!([null, null]));
-        v["fields"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({"name": "minutes2", "type": "number", "role": "measure", "agg": "max"}));
+        v["fields"].as_array_mut().unwrap().push(
+            json!({"name": "minutes2", "type": "number", "role": "measure", "aggregate": "max"}),
+        );
         v["values"].as_array_mut().unwrap().push(json!([1, 2]));
         let frame = read(v).unwrap();
         let names: Vec<&str> = frame.fields.iter().map(|f| f.name.as_str()).collect();
@@ -4138,7 +4166,7 @@ mod tests {
             (0, json!("sum")),
         ] {
             let mut v = minimal();
-            v["fields"][i]["agg"] = agg.clone();
+            v["fields"][i]["aggregate"] = agg.clone();
             assert!(matches!(err(v), FrameError::AggRole { .. }), "{i} {agg}");
         }
         for agg in [
@@ -4149,17 +4177,48 @@ mod tests {
             json!({"ratio": "minutes"}),
         ] {
             let mut v = minimal();
-            v["fields"][2]["agg"] = agg.clone();
+            v["fields"][2]["aggregate"] = agg.clone();
             assert_eq!(err(v), FrameError::BadAgg("minutes".into()), "{agg}");
         }
         // measure は、どのまとめ方も使え、名の欄は latest を使える。
         for agg in ["sum", "max", "min", "latest", "median"] {
             let mut v = minimal();
-            v["fields"][2]["agg"] = json!(agg);
+            v["fields"][2]["aggregate"] = json!(agg);
             assert!(read(v).is_ok(), "{agg}");
         }
         let mut v = minimal();
-        v["fields"][1]["agg"] = json!("latest");
+        v["fields"][1]["aggregate"] = json!("latest");
+        assert!(read(v).is_ok());
+    }
+
+    #[test]
+    fn 前の名のまとめ方は誤り() {
+        // 前の名だけ・両方・知らない語でも、前の名があれば誤り（黙って既定の足すでまとめない）。
+        for (i, agg) in [
+            (2, json!("max")),
+            (2, json!({"ratio": ["minutes", "minutes"]})),
+            (2, json!("count")),
+            (1, json!("latest")),
+        ] {
+            let mut v = minimal();
+            v["fields"][i]["agg"] = agg.clone();
+            let name = v["fields"][i]["name"].as_str().unwrap().to_owned();
+            assert_eq!(
+                err(v.clone()),
+                FrameError::OldAgg(name.clone()),
+                "{i} {agg}"
+            );
+            v["fields"][i]["aggregate"] = json!("latest");
+            assert_eq!(err(v), FrameError::OldAgg(name), "{i} {agg} と aggregate");
+        }
+        assert_eq!(
+            FrameError::OldAgg("minutes".into()).to_string(),
+            "列 minutes の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書く版にする）"
+        );
+        // 知らない type・role の列は、ほかの欄を見ずに捨てる（前の名があっても同じ）。
+        let mut v = minimal();
+        v["fields"][2]["role"] = json!("weight");
+        v["fields"][2]["agg"] = json!("max");
         assert!(read(v).is_ok());
     }
 
@@ -4167,7 +4226,7 @@ mod tests {
     fn 比の誤り() {
         let ratio = |num: &str, den: &str| {
             with_field(
-                json!({"name": "per", "type": "number", "role": "measure", "agg": {"ratio": [num, den]}}),
+                json!({"name": "per", "type": "number", "role": "measure", "aggregate": {"ratio": [num, den]}}),
                 json!([null, null]),
             )
         };
@@ -4187,7 +4246,7 @@ mod tests {
         // 比を指す比も読まない（値を持たない列で割れない）。
         let mut v = ratio("minutes", "minutes");
         v["fields"].as_array_mut().unwrap().push(
-            json!({"name": "per2", "type": "number", "role": "measure", "agg": {"ratio": ["per", "minutes"]}}),
+            json!({"name": "per2", "type": "number", "role": "measure", "aggregate": {"ratio": ["per", "minutes"]}}),
         );
         v["values"]
             .as_array_mut()
@@ -4327,7 +4386,7 @@ mod tests {
             })
         );
         assert_eq!(
-            field("costPerResponse")["agg"],
+            field("costPerResponse")["aggregate"],
             json!({"ratio": ["cost", "apiRequestCount"]})
         );
         // 説明（`description`）は、言語ごとの字の object で書く。
@@ -4339,7 +4398,7 @@ mod tests {
         assert!(description["ja"].is_string() && description["en"].is_string());
         assert_eq!(
             peak_total_input_tokens,
-            json!({"name": "peakTotalInputTokens", "type": "integer", "role": "measure", "label": {"ja": "最大の total input tokens", "en": "Max total input tokens"}, "unit": "{token}", "agg": "max"})
+            json!({"name": "peakTotalInputTokens", "type": "integer", "role": "measure", "label": {"ja": "最大の total input tokens", "en": "Max total input tokens"}, "unit": "{token}", "aggregate": "max"})
         );
         assert_eq!(
             values("time"),

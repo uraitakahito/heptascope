@@ -1,7 +1,7 @@
-//! frame（[`Frame`]）の行を、列の印（`bucket`・`key`・`agg`）のとおりに束ねて点にする、一般のまとめ方。
+//! frame（[`Frame`]）の行を、列の印（`bucket`・`key`・`aggregate`）のとおりに束ねて点にする、一般のまとめ方。
 //!
 //! 決まりは `docs/src/protocol.md` の「まとめ方」: `bucket` の枠（UTC の 1970-01-01 から数える）と `key` の列がみな同じ行を
-//! 1 つの点にし（どちらも無ければ行ごとに 1 点）、列ごとに `agg` でまとめる。点の時刻は、束ねた行のうち遅い時刻。
+//! 1 つの点にし（どちらも無ければ行ごとに 1 点）、列ごとに `aggregate` でまとめる。点の時刻は、束ねた行のうち遅い時刻。
 //! 点の並びは、鍵が初めて出た順。
 //!
 //! 時刻の列を持つ frame で、時刻の無い（`null` の）行は捨てる（時の軸に置けず、どの枠にも入らない。今の画面のまとめ方が、
@@ -312,12 +312,12 @@ mod tests {
                 {"name": "model", "type": "string", "role": "dimension", "key": true},
                 {"name": "role", "type": "string", "role": "dimension"},
                 {"name": "cost", "type": "number", "role": "measure"},
-                {"name": "turns", "type": "integer", "role": "measure", "agg": "sum"},
-                {"name": "peak", "type": "integer", "role": "measure", "agg": "max"},
-                {"name": "low", "type": "number", "role": "measure", "agg": "min"},
-                {"name": "last", "type": "number", "role": "measure", "agg": "latest"},
-                {"name": "p50", "type": "number", "role": "measure", "agg": "median"},
-                {"name": "per", "type": "number", "role": "measure", "agg": {"ratio": ["cost", "turns"]}}
+                {"name": "turns", "type": "integer", "role": "measure", "aggregate": "sum"},
+                {"name": "peak", "type": "integer", "role": "measure", "aggregate": "max"},
+                {"name": "low", "type": "number", "role": "measure", "aggregate": "min"},
+                {"name": "last", "type": "number", "role": "measure", "aggregate": "latest"},
+                {"name": "p50", "type": "number", "role": "measure", "aggregate": "median"},
+                {"name": "per", "type": "number", "role": "measure", "aggregate": {"ratio": ["cost", "turns"]}}
             ]),
             values,
         )
@@ -465,7 +465,7 @@ mod tests {
             json!([
                 {"name": "time", "type": "datetime", "role": "time"},
                 {"name": "repo", "type": "string", "role": "dimension"},
-                {"name": "minutes", "type": "number", "role": "measure", "agg": "median"}
+                {"name": "minutes", "type": "number", "role": "measure", "aggregate": "median"}
             ]),
             json!([
                 ["2026-12-01T09:00:00Z", null, "2026-12-01T09:00:00Z"],
