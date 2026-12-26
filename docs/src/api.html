@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- 前の「サーバーの API」のページ（api.html）の道。今のページ（api-reference/index.html。Redoc）へ送る。
+     前の見出しの anchor は、今のページの同じ節へ送り替える（表に無い anchor と、anchor の無い時は、ページの頭）。
+     script が動かない時も、meta refresh と下の link で、ページの頭へは行ける。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url=api-reference/index.html">
+<meta name="robots" content="noindex">
+<title>サーバーの API - heptascope</title>
+<script>
+(function () {
+  var to = {
+    "apiframe": "operation/frame",
+    "apisources": "operation/sources",
+    "上限": "section/上限",
+    "ページを辿る": "section/ページを辿る",
+    "頁を辿る": "section/ページを辿る"
+  };
+  var hash = decodeURIComponent(location.hash.slice(1));
+  var target = Object.prototype.hasOwnProperty.call(to, hash) ? "#" + to[hash] : "";
+  location.replace("api-reference/index.html" + target);
+})();
+</script>
+</head>
+<body>
+<p>このページは <a href="api-reference/index.html">サーバーの API</a> に移った。</p>
+</body>
+</html>

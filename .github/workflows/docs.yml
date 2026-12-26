@@ -25,7 +25,8 @@ env:
 jobs:
   docs:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 本の試験（Playwright と Chromium を入れる）を流すので、20 分。
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: mdbook を入れる（版と checksum を固定）
@@ -36,8 +37,41 @@ jobs:
           echo "${MDBOOK_SHA256}  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$HOME/docs-tools/bin"
           echo "$HOME/docs-tools/bin" >> "$GITHUB_PATH"
+      # mdbook build と、「サーバーの API」のページ（Redoc。docs/api-reference/）を本に置く。同梱の Redoc の版も見る。
       - name: 本を作る
-        run: mdbook build docs
+        run: ci/docs-build.sh
+      # 本の「サーバーの API」のページを、本物のブラウザで見る（e2e/docs-tests。描ける・外へ出ない・前の api.html の送り）。
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: e2e/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: e2e/.node-version
+          cache: pnpm
+          cache-dependency-path: e2e/pnpm-lock.yaml
+      - name: Node の依存を、lock のとおりに入れる
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+      - name: Chromium の cache（版は lock の Playwright の版で決まる）
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/pnpm-lock.yaml') }}
+      - name: Chromium と、それが要る library を入れる
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: 本の試験
+        working-directory: e2e
+        run: pnpm test:docs
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-report
+          path: |
+            e2e/playwright-report/docs/
+            e2e/test-results/docs/
+          retention-days: 7
+          if-no-files-found: ignore
       - if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

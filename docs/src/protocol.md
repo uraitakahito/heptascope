@@ -18,10 +18,10 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 ```
 
 - `from`・`to`: 時刻の窓 `[from, to)`（始めは含み、終わりは含まない）。heptascope は UTC のミリ秒にそろえて送る。データソースは、その窓に入る行を返す（どの時刻の列で窓に入れるかはデータソースが決め、`time` の役の列に書く）。
-- `next`: 前の答えの `next`（ページの印）。中身はデータソースが決め、heptascope は読まずにそのまま返す。答えに `next` があれば、heptascope は同じ `from`・`to`・`table` に `next` を付けて続きを聞き、列ごとに継ぐ（[サーバーの API](api.md) の「[ページを辿る](api.md#ページを辿る)」）。
+- `next`: 前の答えの `next`（ページの印）。中身はデータソースが決め、heptascope は読まずにそのまま返す。答えに `next` があれば、heptascope は同じ `from`・`to`・`table` に `next` を付けて続きを聞き、列ごとに継ぐ（[サーバーの API](api-reference/index.md) の「[ページを辿る](api-reference/index.md#section/ページを辿る)」）。
 - `table`: データソースが表をいくつか持つ時の、表の名。無ければデータソースの既定の表。答えの frame の `table` で名乗る（下の「表と結び」）。
 - 答え: `200` と `Content-Type: application/json`（引数 `; charset=…` は可）の frame 1 つ。誤りは `2xx` でない答え（本文は問わない。heptascope は `200` のほかの答えと、型の違う答えを、みな読めないとする）。frame は問いに合わせる: `source.name` は設定のデータソースの名、`from`・`to` は問いの `from`・`to` と同じ時刻（字はデータソースがそろえてよい）、問いに `table` があれば frame の `table` も同じ名。合わなければ、heptascope はその答えを読めないとする。heptascope は `GET` しか送らず、`Origin` と browser から来た header は渡さない。`Host` は、設定に書いた聞く先の `<host>:<port>` のまま。
-- 守り（heptascope の側）: 時間・同時に読む数（データソースみなで 1 つ）・答えの大きさ（データソースごと）の上限を持ち、超えればそのデータソースだけを「読めない」（502・503）にする。データソースの 1 ページの答えは 1 度で読み切り、ページの途中では切らない。答えに `next` があればページを辿り、ページの数・行の数・継いだ大きさ・時間の上限で、ページの境で止める（`truncated` と `truncatedBy` の `pages`・`size`・`time`、止めた所の `next` で知らせる）。データソースが自分で切った時は、データソースが `truncated` で知らせる。上限の数は [サーバーの API](api.md) の「[上限](api.md#上限)」。
+- 守り（heptascope の側）: 時間・同時に読む数（データソースみなで 1 つ）・答えの大きさ（データソースごと）の上限を持ち、超えればそのデータソースだけを「読めない」（502・503）にする。データソースの 1 ページの答えは 1 度で読み切り、ページの途中では切らない。答えに `next` があればページを辿り、ページの数・行の数・継いだ大きさ・時間の上限で、ページの境で止める（`truncated` と `truncatedBy` の `pages`・`size`・`time`、止めた所の `next` で知らせる）。データソースが自分で切った時は、データソースが `truncated` で知らせる。上限の数は [サーバーの API](api-reference/index.md) の「[上限](api-reference/index.md#section/上限)」。
 
 ## frame
 
@@ -173,7 +173,7 @@ heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの
   ```
 
   画面は、届いた frame の `tables` を、その場でそのデータソースの表の一覧として使う。
-- heptascope の server は、データソースの表の一覧を、`GET /api/sources` の答えのデータソースごとの任意の欄 `tables` でも画面に渡す（開いたばかりの画面が、frame を読む前から知るため。server が、そのデータソースから最後に読めた、表の一覧を述べた frame の物。まだ読めていなければ書かない。答えの形は [サーバーの API](api.md) の「[`/api/sources`](api.md#apisources)」）:
+- heptascope の server は、データソースの表の一覧を、`GET /api/sources` の答えのデータソースごとの任意の欄 `tables` でも画面に渡す（開いたばかりの画面が、frame を読む前から知るため。server が、そのデータソースから最後に読めた、表の一覧を述べた frame の物。まだ読めていなければ書かない。答えの形は [サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」）:
 
   ```json
   {"sources": [
@@ -182,7 +182,7 @@ heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの
   ], "default": "shops"}
   ```
 
-  `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、heptascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api.md) の「[`/api/sources`](api.md#apisources)」）。
+  `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、heptascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」）。
 - 版は `heptascope/1` のまま（データソースの答えの頭の形は替わらない。1 つの答えに frame をいくつも入れる形は `heptascope/2`。下の「版」）。
 
 ### 結び

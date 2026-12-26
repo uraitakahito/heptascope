@@ -32,7 +32,9 @@ cargo deny --workspace --features heptascope/openapi check advisories licenses  
 ci/build-web.sh                                                    # 画面を WebAssembly にして、server が埋め込む置き場に置く（下の「画面を build する」）
 (cd e2e && pnpm test)                                              # 画面を、データソースの代わり（e2e/frame-stub.mjs）を相手に、本物のブラウザで見る（先に ci/build-web.sh。下の「ブラウザの試験」）
 HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8802/api/frames/usage cargo run --bin heptascope-server   # 手元で起こす（止めるのは Ctrl-C。データソースは読むだけ。例は、手元の castlist の frame の口）
-mdbook build docs                                                  # この本を作る
+ci/docs-build.sh                                                   # この本を作る（mdbook と、「サーバーの API」のページ（Redoc）を docs/book に置く）
+(cd e2e && pnpm test:docs)                                         # 作った本の「サーバーの API」のページを、本物のブラウザで見る（先に ci/docs-build.sh。下の「ブラウザの試験」）
+ci/docs-redoc.sh                                                   # 本に同梱する Redoc を、決めた版で置き直す（版を上げる時だけ。--check で、置いた物が決めた版の物かを見る）
 uvx --from check-jsonschema check-jsonschema --schemafile docs/src/protocol/heptascope-1.schema.json docs/src/protocol/example-*.json   # 受け渡しの例を JSON Schema でみな確かめる（CI では流さない。CI の frame.rs の試験は、Schema の pattern・型・語の一覧だけを例と照らす）
 shellcheck ci/*.sh                                                 # ci/ の script の書き方
 cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山   # /api/frame が上限ちょうどの frame を中継した時の memory の山を測る（CI では流さない）
@@ -69,7 +71,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
 | `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、本の「サーバーの API」の置き場 `docs/api-reference`（同梱の Redoc の `redoc/` は除く）と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
-| `docs/` | この本（mdBook。日本語だけ） |
+| `docs/` | この本（mdBook。日本語だけ）。`docs/api-reference/` は「サーバーの API」のページ（Redoc と、手で書いた決まり `guide.md` と、server の code から作った OpenAPI。`ci/docs-build.sh` が本に置く） |
 
 ## 画面を build する
 
@@ -142,6 +144,7 @@ pnpm test
 | `HEPTASCOPE_E2E_SERVER` | 起こす heptascope-server の binary。無ければ、`cargo build --locked --bin heptascope-server` してから `target/debug/heptascope-server` を起こす |
 | `HEPTASCOPE_E2E_CHANNEL` | Playwright の Chromium の代わりに、その環境に入っているブラウザを使う時の名（`chrome` など） |
 
+- **本の試験**（`e2e/playwright.docs.config.ts`・`e2e/docs-tests/`。`pnpm test:docs`）: 先に `ci/docs-build.sh` で作った本（`docs/book`）を `127.0.0.1` で配り、「サーバーの API」のページ（Redoc）が口と手で書いた決まりを描くか・外へ取りに行かないか・前の `api.html` の道と見出しの anchor が今のページの節へ送られるかを見る。CI では docs の workflow が流す。配る port は環境変数 `HEPTASCOPE_E2E_DOCS_PORT`（既定 18804）。
 - **起こす物**（`e2e/playwright.config.ts`。port は、流すたびに空いた物を取る）: データソースの代わり（`e2e/frame-stub.mjs`）と、heptascope を 5 つ。試験が終われば、どれも止まる。動いているサービスには触らない。
 - **データソースの代わり**（`e2e/frame-stub.mjs`。待ち受ける所は環境変数 `FRAME_STUB_LISTEN`。既定は `127.0.0.1:0`）は、パスごとにデータソースを 3 つ返す。知らないパス・知らない表・読めない `from` と `to` は 404。
   <!-- check-wording: off -->
@@ -202,7 +205,7 @@ PR と main への push で、`ci.yml` の job `test`・`web`・`e2e`・`image`�
 
 ## 口の OpenAPI
 
-server の口の OpenAPI 3.1 の docs（`docs/api-reference/heptascope.openapi.json`）は、手で書かずに code から作る（utoipa）。作るのは server の feature `openapi` の時だけで、出す binary・image・許しの文には入らない。
+server の口の OpenAPI 3.1 の docs（`docs/api-reference/heptascope.openapi.json`）は、手で書かずに code から作る（utoipa）。本では「[サーバーの API](api-reference/index.md)」のページで、手で書いた決まり（`docs/api-reference/guide.md`。OpenAPI の形で書けない、データソースとの受け渡し・上限・ページの辿り方）と一緒に Redoc が描く（`ci/docs-build.sh` が本に置く）。作るのは server の feature `openapi` の時だけで、出す binary・image・許しの文には入らない。
 
 | docs の所 | 元 |
 |---|---|
