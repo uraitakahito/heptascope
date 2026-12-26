@@ -237,11 +237,20 @@ export async function probeLegend(page: Page): Promise<[number, number, number]>
  * crates/app/src/light/lamp.wgsl の「色を読み違えない決まり」）。中心の 1 画素にどの面が掛かるかは点の画面の位置で替わり、
  * 位置は見本の行を置いた時（frame-stub.mjs が起きた時の UTC の時）からの散らしで決まるので、中心の 1 画素だけを見ると、
  * 流した時で落ちる（HEPTASCOPE-14）。周りの画素には灯りを映さない面も入るので、その面の色で見る。
+ * 周りが点より広いと、隣の点の画素を選びうるので、中心の 1 画素が地の色でない（見ている点が中心を覆う）ことも、ここで見る。
+ * `at` は、選んだ画素の中心からのずれ（`dx,dy`。誤りの字に出す）。
  */
-export async function probeNearLegend(page: Page, reach: number): Promise<{ seen: [number, number, number]; legend: [number, number, number] }> {
+export async function probeNearLegend(
+  page: Page,
+  reach: number,
+): Promise<{ seen: [number, number, number]; legend: [number, number, number]; at: string }> {
   const legend = await probeLegend(page);
-  const seen = (await probeColors(page, 'data-probe', reach)).reduce((a, b) => (colorGap(b, legend) < colorGap(a, legend) ? b : a));
-  return { seen, legend };
+  const pixels = await probeColors(page, 'data-probe', reach);
+  const side = 2 * reach + 1;
+  const center = pixels[reach * side + reach];
+  expect(colorGap(center, SPACE_BG), `点の中心の画素 ${center} と、地の色の差`).toBeGreaterThan(30);
+  const k = pixels.reduce((best, c, i) => (colorGap(c, legend) < colorGap(pixels[best], legend) ? i : best), 0);
+  return { seen: pixels[k], legend, at: `${(k % side) - reach},${Math.floor(k / side) - reach}` };
 }
 
 /** 2 つの色の、成分ごとの差のいちばん大きい物。 */

@@ -27,9 +27,10 @@ test('#shape で開くと、点を段の形で GPU が描き、窓の外の点�
   const bright = around.reduce((a, b) => (colorGap(b, SPACE_BG) > colorGap(a, SPACE_BG) ? b : a));
   expect(colorGap(bright, SPACE_BG), '窓の外の点のいちばん明るい画素と、地の色の差').toBeGreaterThan(30);
   expect(Math.max(...bright) - Math.min(...bright), '窓の外の点のいちばん明るい画素の色み').toBeLessThan(60);
-  // 窓の内の点の中心の周り（17×17 の画素）に、凡例の色に近い画素が在る（灯りを映す面は白へ寄るので、中心の 1 画素では見ない）。
-  const { seen, legend } = await probeNearLegend(page, 8);
-  expect(colorGap(seen, legend), `窓の内の点の、凡例の色 ${legend} にいちばん近い画素 ${seen} との差`).toBeLessThan(60);
+  // 窓の内の点の中心の画素は地の色でなく、中心の周り（17×17 の画素）に、凡例の色に近い画素が在る（灯りを映す面は白へ寄るので、
+  // 色は中心の 1 画素では見ない）。
+  const { seen, legend, at } = await probeNearLegend(page, 8);
+  expect(colorGap(seen, legend), `窓の内の点の、凡例の色 ${legend} にいちばん近い画素 ${seen}（中心から ${at}）との差`).toBeLessThan(60);
   expect(problems).toEqual([]);
 });
 
