@@ -57,7 +57,7 @@ heptascope に、新しいデータソースを見せたい人向けの手引き
  "term": "https://docs.example/glossary/item-count"}
 ```
 
-- 結びを持つのはデータソース（データの持ち主）。heptascope は、データソースも用語集の道具も知らずに、列の `term` を link にするだけ（新しい tab で開き、先を読まない）。
+- link の行き先を書くのはデータソース（データの持ち主）。heptascope は、データソースも用語集の道具も知らずに、列の `term` を link にするだけ（新しい tab で開き、先を読まない）。
 - 受けるのは、scheme が小文字の `http://` か `https://` の絶対 URL で、host（と port）が ASCII の字だけの物（国際化した domain は punycode の `xn--` で書く）。利用者の名（`@`）・`%` の入った host、空白・制御の字・見えない書式の字・`\` を含む URL は受けない（画面が見せる host と開く host がずれないため。決まりの全部は [受け渡し](protocol.md) の「列」の `term`）。受けない物は `term` だけを捨てる（列は読む）。JSON Schema の `term` の型も同じ決まり。
 - 用語集を持たないデータソースは、書かない。画面は、`term` の無い列に「用語なし」と出す。
 
@@ -75,7 +75,7 @@ heptascope に、新しいデータソースを見せたい人向けの手引き
 
 同じ物: [`protocol/example-issues.json`](protocol/example-issues.json)（`except` は無い）
 
-- 結びを持つのはデータソース（`term` と同じ）。heptascope は行き先を知らずに、型に値を埋めて開くだけ。
+- link の行き先を書くのはデータソース（`term` と同じ）。heptascope は行き先を知らずに、型に値を埋めて開くだけ。
 - `{列の名}` には、同じ frame の名の項目（`dimension`）の字か整数の列の名を書く（量の列は受けない）。名で重なりうる物は、隠した id の列（`hidden`）を置き字にしてよい。
 - 置き字は path・query・fragment にだけ置ける（host に置いた型は受けない）。値は heptascope が逃がすので、データソースは逃がさずに書く。
 - 「値の無い」を字（`(none)` など）で書くデータソースは、その字を `except` に書く（その点には link を出さない）。
