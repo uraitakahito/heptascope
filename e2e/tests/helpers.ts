@@ -231,6 +231,19 @@ export async function probeLegend(page: Page): Promise<[number, number, number]>
   return [1, 3, 5].map((at) => parseInt(color!.slice(at, at + 2), 16)) as [number, number, number];
 }
 
+/**
+ * `data-probe` の点の中心の周り（上下左右に `reach` 画素ずつ）の画素のうち、凡例の色にいちばん近い物と、凡例の色。
+ * 形（立体）の点を見る時に使う。立体は面ごとに向きが違い、灯りを映す向きの面は、凡例の色より白へ寄る（つや。
+ * crates/app/src/light/lamp.wgsl の「色を読み違えない決まり」）。中心の 1 画素にどの面が掛かるかは点の画面の位置で替わり、
+ * 位置は見本の行を置いた時（frame-stub.mjs が起きた時の UTC の時）からの散らしで決まるので、中心の 1 画素だけを見ると、
+ * 流した時で落ちる（HEPTASCOPE-14）。周りの画素には灯りを映さない面も入るので、その面の色で見る。
+ */
+export async function probeNearLegend(page: Page, reach: number): Promise<{ seen: [number, number, number]; legend: [number, number, number] }> {
+  const legend = await probeLegend(page);
+  const seen = (await probeColors(page, 'data-probe', reach)).reduce((a, b) => (colorGap(b, legend) < colorGap(a, legend) ? b : a));
+  return { seen, legend };
+}
+
 /** 2 つの色の、成分ごとの差のいちばん大きい物。 */
 export function colorGap(a: [number, number, number], b: [number, number, number]): number {
   return Math.max(...a.map((v, i) => Math.abs(v - b[i])));
