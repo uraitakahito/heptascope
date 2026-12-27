@@ -6971,7 +6971,7 @@ fn whole(at: i64) -> Request {
 fn 読み足しの幅は_選べる自動の読み直しの間の最長より長く_全部を読む間はそれより長い() {
     let longest = Refresh::ALL.iter().filter_map(|r| r.ms()).max().unwrap();
     assert!(longest < EXTEND_MS);
-    assert!(EXTEND_MS < FULL_EVERY_MS);
+    const { assert!(EXTEND_MS < FULL_EVERY_MS) };
     assert_eq!((EXTEND_MS, FULL_EVERY_MS), (3 * 3_600_000, 6 * 3_600_000));
 }
 

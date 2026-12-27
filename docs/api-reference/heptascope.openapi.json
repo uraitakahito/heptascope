@@ -305,6 +305,9 @@
           "hints": {
             "additionalProperties": true,
             "properties": {
+              "appendOnly": {
+                "type": "boolean"
+              },
               "defaults": {
                 "additionalProperties": true,
                 "properties": {
