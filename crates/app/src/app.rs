@@ -23,7 +23,7 @@ use heptascope_core::join::{self, Join, JoinError, Measure};
 use heptascope_core::view::{cell, grouped, number_text};
 use heptascope_core::{
     Axis, Bars, Cut, Eye, Frame, Kind, Levels, Matcher, RADIUS_MAX, Spacing, Span, Unit, View,
-    Window, level_texts, ramp,
+    Window, level_texts, ramp, splice,
 };
 
 use crate::form;
@@ -33,8 +33,9 @@ use crate::panes::{Layout, Pane};
 use crate::shown::Cap;
 use crate::space::{Lens, Raw, Renderer, Room, Timing, least};
 use crate::state::{
-    Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, Refresh, Request, Screen,
-    Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks, eye_of, letters, scale_id,
+    Aligned, Aligns, Chosen, EXTEND_MS, FULL_EVERY_MS, Failure, Listed, Listing, Period, Pinned,
+    Refresh, Request, Screen, Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks,
+    eye_of, letters, scale_id,
 };
 use crate::strip::{self, Strip};
 use crate::table::{self, Sheet};
@@ -67,6 +68,10 @@ struct Loaded {
     joint: Option<Joint>,
     /// データソースのままなら、読んだ frame（データソースの一覧が届いた時に、手がかりの結びを集め直す。結んだ点なら [`Joint::frames`]）。
     frame: Option<Frame>,
+    /// 読んだ回の期間・データソース・点の種類（読み足すのは、今のと同じ答えだけ）。
+    key: Key,
+    /// 直近を読み足して継いだ答えか（偽なら、期間の全部を読んだ答え）。
+    extended: bool,
 }
 
 impl Loaded {
@@ -139,6 +144,16 @@ struct Round {
     /// まだ出していない問い（頭から。どの問いも、回を始めた時の同じ期間）。
     queue: VecDeque<Request>,
     errand: Errand,
+    /// 読み足しの回なら、持つ frame と継ぐ窓の始め（期間の全部の読みなら無い）。
+    extend: Option<Extend>,
+}
+
+/// 読み足しの回の、継ぐ物: 持つ frame（データソースのままなら 1 つ、結んだ点なら結びの `tables` の順）と、継いだ frame の窓の始め
+/// （問いの終わり − 期間。[`Request::back`] と同じそろえ方の字）。
+#[derive(Debug)]
+struct Extend {
+    held: Vec<Frame>,
+    from: String,
 }
 
 /// 読みの回を見分ける、期間・データソース・点の種類（結びの id）。
@@ -317,6 +332,15 @@ pub struct App {
     wanted: bool,
     /// 前に読み始めた時刻（UNIX の時刻。ミリ秒）。
     asked_at: Option<i64>,
+    /// 出している答えの元の、最後の期間の全部の読みを読み始めた時刻（UNIX の時刻。ミリ秒。[`FULL_EVERY_MS`] を数える）。全部の読みが
+    /// 出せた時（[`App::present`]）だけ進む: 読めなかった・結べなかった全部の読みでは、6 時間ごとの全部の読みを飛ばさない。
+    full_at: Option<i64>,
+    /// 読んでいる期間の全部の読みを読み始めた時刻（出せたら [`App::full_at`] に移す）。
+    full_asked: Option<i64>,
+    /// 次の自動の読み直しは、読み足さずに期間の全部を読む（前の読み足しを継げなかった）。
+    full_next: bool,
+    /// これから出す答えは、読み足して継いだ物（[`App::present`] が [`Loaded::extended`] に移す）。
+    extending: bool,
     /// データソースの一覧（`/api/sources` の名。書かれた順）。まだ届いていなければ無い（届くまでは既定のデータソースだけとみなす）。
     sources: Option<Vec<String>>,
     /// 既定のデータソース（`/api/frame` に `source` を付けない問いが読むデータソース）の名: データソースの一覧の `default`。一覧が
@@ -549,14 +573,23 @@ impl App {
             asked,
             queue,
             errand,
+            extend,
         }) = self.arrived()
         else {
             return;
         };
         match errand {
             Errand::Source => {
-                self.joins = self.gather([frame]);
-                self.show(frame);
+                let frame = match &extend {
+                    Some(extend) => match self.spliced(extend, [frame]) {
+                        Some(mut frames) => frames.remove(0),
+                        None => return,
+                    },
+                    None => frame.clone(),
+                };
+                self.joins = self.gather([&frame]);
+                self.extending = extend.is_some();
+                self.show(&frame);
             }
             Errand::Seek(missed) => {
                 let id = self.points.clone().unwrap_or_default();
@@ -574,13 +607,23 @@ impl App {
                         asked,
                         queue,
                         errand,
+                        extend,
                     });
                 }
             }
             Errand::Join(spec, mut frames) => {
                 frames.push(frame.clone());
                 if queue.is_empty() {
+                    let frames = match &extend {
+                        Some(extend) => match self.spliced(extend, &frames) {
+                            Some(frames) => frames,
+                            None => return,
+                        },
+                        None => frames,
+                    };
+                    self.extending = extend.is_some();
                     self.join(spec, frames);
+                    self.extending = false;
                 } else {
                     let errand = Errand::Join(spec, frames);
                     self.round = Some(Round {
@@ -588,6 +631,7 @@ impl App {
                         asked,
                         queue,
                         errand,
+                        extend,
                     });
                 }
             }
@@ -607,6 +651,65 @@ impl App {
         self.spec = None;
         self.missing = Some(id);
         self.wanted = true;
+    }
+
+    /// 読み足した frame（`diffs`。持つ frame と同じ順）を、持つ frame に継ぐ（[`splice::splice`]）。1 つでも継げなければ、持つ答えを
+    /// そのまま出し（「読めた」の時刻も前のまま）、次の自動の読み直しを期間の全部の読みにして、無い。
+    fn spliced<'a>(
+        &mut self,
+        extend: &Extend,
+        diffs: impl IntoIterator<Item = &'a Frame>,
+    ) -> Option<Vec<Frame>> {
+        let diffs: Vec<&Frame> = diffs.into_iter().collect();
+        if diffs.len() != extend.held.len() {
+            self.full_next = true;
+            return None;
+        }
+        let mut frames = Vec::with_capacity(diffs.len());
+        for (held, diff) in extend.held.iter().zip(diffs) {
+            match splice::splice(held, diff, &extend.from) {
+                Ok(frame) => frames.push(frame),
+                Err(why) => {
+                    // 訳は console に 1 行（log は wasm の入口だけが持つ）。
+                    #[cfg(target_arch = "wasm32")]
+                    log::warn!(
+                        "読み足した行を継げない（{why}）。次は期間の全部を読む: {}",
+                        diff.source.name
+                    );
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let _ = why;
+                    self.full_next = true;
+                    return None;
+                }
+            }
+        }
+        Some(frames)
+    }
+
+    /// 自動の読み直しで、期間の全部でなく直近だけを読み足すなら、持つ frame（読み足しの問いの順）を返す。読み足すのは: 前の読み足しを
+    /// 継げなかったのでなく・最後に出せた期間の全部の読みを読み始めてから [`FULL_EVERY_MS`] たっておらず・今の期間・データソース・点の種類の答えを
+    /// 持ち・その frame がみな継げる（手がかり `appendOnly`・途中までの答えでない・`time` の役の列が在り `null` が無い。
+    /// [`splice::ready`]）時。
+    fn extendable(&self, now_ms: i64) -> Option<Vec<Frame>> {
+        if self.full_next
+            || self
+                .full_at
+                .is_none_or(|at| now_ms.saturating_sub(at) >= FULL_EVERY_MS)
+        {
+            return None;
+        }
+        let loaded = self.loaded.as_ref().filter(|l| l.key == self.key())?;
+        let frames = loaded.frames();
+        let count = match &self.spec {
+            Some(spec) if self.points.is_some() => {
+                loaded.joint.as_ref()?;
+                spec.tables.len()
+            }
+            _ if self.points.is_some() => return None,
+            _ => 1,
+        };
+        (frames.len() == count && frames.iter().all(|f| splice::ready(f).is_ok()))
+            .then(|| frames.to_vec())
     }
 
     /// 結びの表をみな読めた: 読んだ表の手がかりの結びを集め直し（点の種類の段）、今の結びが在れば結んで出す。結べなければ、
@@ -683,6 +786,11 @@ impl App {
         let hints = &frame.hints;
         // 初めの答え: まだ答えを出していない（開いて初めてか、データソースか点の種類を替えた後。替えると前の答えを捨てる）。
         let first = self.loaded.is_none();
+        // 期間の全部の読みを出した: 6 時間ごとの全部の読みは、この読みの始めから数える。
+        let extended = std::mem::take(&mut self.extending);
+        if !extended && let Some(at) = self.full_asked.take() {
+            self.full_at = Some(at);
+        }
         self.failure = None;
         self.dots = None;
         // 図の範囲は、答えごとに初めに戻す（前の答えの範囲のままだと、新しい点が枠の外に出る）。
@@ -735,6 +843,8 @@ impl App {
             screens,
             joint,
             frame: None,
+            key: self.key(),
+            extended,
         });
         // 新しい答え: 点が替わったので、決まりが同じでも引き直す。
         self.matcher = None;
@@ -1206,10 +1316,20 @@ impl App {
         if self.asked_at.is_some() && self.sources.is_none() && !self.sources_loading {
             self.sources_wanted = true;
         }
+        // 自動の読み直しなら、継げる答えを持つ表は直近だけを読み足す（人が求めた読み直しは、いつも期間の全部）。
+        let held = if self.wanted {
+            None
+        } else {
+            self.extendable(now_ms)
+        };
         self.wanted = false;
         self.asked_at = Some(now_ms);
         // 回の問いは、どれも同じ期間。
         let base = Request::back(now_ms, self.period.seconds());
+        if held.is_none() {
+            self.full_asked = Some(now_ms);
+            self.full_next = false;
+        }
         let (errand, mut queue): (Errand, VecDeque<Request>) = match &self.spec {
             Some(spec) if self.points.is_some() => (
                 Errand::Join(spec.clone(), Vec::new()),
@@ -1238,12 +1358,27 @@ impl App {
                 .into(),
             ),
         };
+        // 読み足しなら、表ごとに、持つ frame の終わりから読み足しの幅だけ遡った時刻から今までを読む（窓の始めを今から数えないので、
+        // 隠れた tab から戻って間が空いても抜けない）。期間の初めより前は読まない（1 時間の期間では、期間の全部と同じ窓になる）。
+        let start_ms = now_ms - self.period.seconds() * 1000;
+        let extend = held.map(|held| {
+            for (request, frame) in queue.iter_mut().zip(&held) {
+                let end = Span::parse(&frame.from, &frame.to).map_or(now_ms, |s| s.to_ms);
+                let window = Request::since((end - EXTEND_MS).max(start_ms), now_ms);
+                (request.from, request.to) = (window.from, window.to);
+            }
+            Extend {
+                held,
+                from: base.from.clone(),
+            }
+        });
         let request = queue.pop_front()?;
         self.round = Some(Round {
             key: self.key(),
             asked: request.clone(),
             queue,
             errand,
+            extend,
         });
         self.loading = true;
         Some(request)
@@ -1646,6 +1781,15 @@ impl App {
                 (None, None) => "",
             },
             refresh: self.refresh.id(),
+            read: match loaded {
+                Some(l) if l.extended => "extend",
+                Some(_) => "full",
+                None => "",
+            },
+            full_at: self
+                .full_at
+                .map(|ms| Request::since(ms, ms).to)
+                .unwrap_or_default(),
             settings: if self.settings.is_some() {
                 "open"
             } else {
@@ -1759,7 +1903,7 @@ impl App {
         }
     }
 
-    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「読み直す」・読めた時刻と行の数と自動の読み直しの間・
+    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「すべて読み直す」・読めた時刻と行の数と自動の読み直しの間・
     /// 言語の選び箱・歯車（設定の画面）。
     fn top(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("top").exact_size(40.0).show(ui, |ui| {
@@ -1821,15 +1965,16 @@ impl App {
                     self.top_rest = measured;
                     ui.ctx().request_repaint();
                 }
-                // 言語の選び箱と歯車: 右の端に置く。入らなければ、右に寄せず「読み直す」の後ろに置く（左の部品に重ねない。
+                // 言語の選び箱と歯車: 右の端に置く。入らなければ、右に寄せず「すべて読み直す」の後ろに置く（左の部品に重ねない。
                 // 窓の外へ出る分は切れる）。止めている印は、歯車の絵にも付く（帯の字が入らない窓でも見える）。
                 if switch > ui.available_width() {
-                    // 区切りは置かない（640 の窓に歯車まで収めるため）。
+                    // 区切りは置かず、間も詰める（640 の窓に歯車まで収めるため。英語の「Reload all」で左の部品が広くなった）。
+                    ui.spacing_mut().item_spacing.x = 4.0;
                     self.languages(ui);
                     self.gear(ui);
                     // 読んでいる印は、入りきれば、この窓でも出す（数は出さない）。
                     if self.loading {
-                        let text = RichText::new(t("top-loading")).color(ACCENT).size(11.5);
+                        let text = RichText::new(self.loading_text()).color(ACCENT).size(11.5);
                         if fits(ui, &text) {
                             ui.label(text);
                         }
@@ -1842,12 +1987,12 @@ impl App {
                     ui.separator();
                     // 読んでいる印は、数より先に置く（狭い窓でも、読み直している間の印を数に譲らない）。
                     if self.loading {
-                        let text = RichText::new(t("top-loading")).color(ACCENT).size(11.5);
+                        let text = RichText::new(self.loading_text()).color(ACCENT).size(11.5);
                         if fits(ui, &text) {
                             ui.label(text);
                         }
                     }
-                    // 読めた時刻と数と自動の読み直しの間は、左の部品（「読み直す」まで）との間に入りきる字だけを出す
+                    // 読めた時刻と数と自動の読み直しの間は、左の部品（「すべて読み直す」まで）との間に入りきる字だけを出す
                     // （[`App::top_texts`] の並びの、入る最初の物。左の部品に重ねない）。
                     let spacing = ui.spacing().item_spacing.x;
                     let room = ui.available_width();
@@ -1870,6 +2015,15 @@ impl App {
         });
     }
 
+    /// 読んでいる間の帯の字（読み足しの回なら「読み足しています」、期間の全部なら「すべて読んでいます」）。
+    fn loading_text(&self) -> String {
+        if self.round.as_ref().is_some_and(|r| r.extend.is_some()) {
+            t("top-extending")
+        } else {
+            t("top-loading")
+        }
+    }
+
     /// 上の帯の右の、読めた時刻と数と自動の読み直しの間の字の候補（入る最初の物を出す。前が読めた時刻と数、後ろが間）。
     /// 間が 5〜60 分なら、間の字から落とす（時刻・数・間 → 時刻・数 → 数・間 → 数）。止めている時は、止めている字を
     /// 時刻と数より後まで残す（時刻・数・止めている → 数・止めている → 止めている）。止めた字は、古い点を見続ける危うさを
@@ -1879,14 +2033,26 @@ impl App {
             let (rows, points) = (loaded.rows, loaded.view.len());
             let time = clock(loaded.as_of.as_deref());
             (
-                mute(&t_args(
-                    "top-read-at",
-                    &[
-                        ("time", time.into()),
-                        ("rows", rows.into()),
-                        ("points", points.into()),
-                    ],
-                )),
+                // 読み足した答えか、期間の全部を読んだ答えか。
+                mute(&if loaded.extended {
+                    t_args(
+                        "top-extended-at",
+                        &[
+                            ("time", time.into()),
+                            ("rows", rows.into()),
+                            ("points", points.into()),
+                        ],
+                    )
+                } else {
+                    t_args(
+                        "top-read-at",
+                        &[
+                            ("time", time.into()),
+                            ("rows", rows.into()),
+                            ("points", points.into()),
+                        ],
+                    )
+                }),
                 mute(&t_args(
                     "top-counts",
                     &[("rows", rows.into()), ("points", points.into())],

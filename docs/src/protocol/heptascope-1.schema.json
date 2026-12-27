@@ -485,6 +485,9 @@
             },
             "additionalProperties": true
           }
+        },
+        "appendOnly": {
+          "type": "boolean"
         }
       },
       "additionalProperties": true

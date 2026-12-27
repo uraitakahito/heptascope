@@ -18,6 +18,15 @@ pub fn blank() -> &'static View {
 /// 自動で読み直す既定の間（ミリ秒。10 分。[`Refresh::Ten`]）。前に読み始めた時から数える。
 pub const REFRESH_MS: i64 = 600_000;
 
+/// 読み足しの幅（ミリ秒。3 時間）: 自動の読み直しで、手がかり `appendOnly` の表は、持つ答えの終わり（`to`）からこの幅だけ遡った時刻から
+/// 今までを読み、持つ行と継ぐ（[`heptascope_core::splice`]）。データソースに行が遅れて届く分（1 時間を越えうる）に余りを取った長さ。
+/// 選べる自動の読み直しの間（[`Refresh::ALL`]。最長 1 時間）より長く保つ。
+pub const EXTEND_MS: i64 = 3 * 60 * 60 * 1000;
+
+/// 期間の全部を読み直す間（ミリ秒。6 時間）: 読み足しを続けていても、最後に全部を読み始めてからこの間たてば、全部を読む（読み足しの幅より
+/// 遅れて届いた行を拾うため）。自動の読み直しを止めている間は来ない。
+pub const FULL_EVERY_MS: i64 = 6 * 60 * 60 * 1000;
+
 /// 自動で読み直す間（設定の画面で選ぶ。このブラウザに覚える）。前に読み始めた時から数える。
 ///
 /// 選べる間の最長（1 時間）は、行を読み足す形（HEPTASCOPE-15 の案）の読み足しの幅（3 時間）より短く保つ（読み足しは、
@@ -1331,6 +1340,16 @@ impl Request {
         }
     }
 
+    /// `from_ms` から今（`now_ms`）までの読み足しの窓（どちらも UNIX の時刻のミリ秒。秒より下は切り捨てる）。
+    pub fn since(from_ms: i64, now_ms: i64) -> Self {
+        Self {
+            from: utc(from_ms.div_euclid(1000)),
+            to: utc(now_ms.div_euclid(1000)),
+            source: None,
+            table: None,
+        }
+    }
+
     /// 読む先の path と引数（`/api/frame?from=…&to=…`。既定でないデータソースなら `&source=<名>` を、既定でない表なら `&table=<名>` を
     /// 足す）。時刻は UTC の `Z` の字、データソースの名と表の名は英小文字・数字・`-` なので、そのまま書ける。
     pub fn path(&self) -> String {
@@ -1686,6 +1705,10 @@ pub struct Status {
     pub join_failure: &'static str,
     /// 自動の読み直しの間（`data-refresh`。[`Refresh::id`]: `off`・`5`・`10`・`30`・`60`）。
     pub refresh: &'static str,
+    /// 出している答えの読み方（`data-read`。`full`（期間の全部を読んだ）・`extend`（直近を読み足して継いだ））。答えが無ければ空。
+    pub read: &'static str,
+    /// 最後に期間の全部を読み始めた時刻（`data-full-at`。UTC の RFC 3339 の字。秒まで）。まだ読んでいなければ空。
+    pub full_at: String,
     /// 設定の画面を開いているか（`data-settings`。`open`・`shut`）。
     pub settings: &'static str,
     /// 上の帯の歯車の中心（`data-gear-at`。`sources_at` と同じ `x,y`）。描いていなければ空。
