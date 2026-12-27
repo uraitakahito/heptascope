@@ -54,8 +54,9 @@
         "run": ["ci/test-docs-only.sh"],
       },
       {
+        // 本を作る（mdbook と、「サーバーの API」のページ（Redoc）を置くのと、同梱の Redoc の版の検査。docs の workflow の「本を作る」と同じ）。
         "name": "docs-build",
-        "run": ["mdbook", "build", "docs"],
+        "run": ["ci/docs-build.sh"],
       },
     ],
   },

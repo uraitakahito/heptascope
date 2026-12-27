@@ -32,8 +32,8 @@ heptascope の hepta は 7。3D の空間で 1 つの点に同時に乗る 7 つ
 |---|---|---|
 | `GET /` | 画面 | [画面](ui.md) |
 | `GET /healthz` | 生きているかを答える | 下の注 |
-| `GET /api/frame` | データソースの frame の中継。画面が読む。`?source=<名>` でデータソースを選び（無ければ既定のデータソース）、`?table=<表の名>` で表を選ぶ | [サーバーの API](api.md) の「[`/api/frame`](api.md#apiframe)」 |
-| `GET /api/sources` | データソースの一覧と、既定のデータソースの名と、読めた frame の題・表の一覧と、前の名 | [サーバーの API](api.md) の「[`/api/sources`](api.md#apisources)」 |
+| `GET /api/frame` | データソースの frame の中継。画面が読む。`?source=<名>` でデータソースを選び（無ければ既定のデータソース）、`?table=<表の名>` で表を選ぶ | [サーバーの API](api-reference/index.md) の「[`/api/frame`](api-reference/index.md#operation/frame)」 |
+| `GET /api/sources` | データソースの一覧と、既定のデータソースの名と、読めた frame の題・表の一覧と、前の名 | [サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」 |
 | `GET /licenses/<名>` | 画面と一緒に配る物（wasm に入る crate・font・Rust の std）の許しの文 | [画面](ui.md) の「配る file と CSP」 |
 
 - `/healthz` の答えは `{"status":"ok","version":…,"now":…,"web":…}`。`web` は、埋め込んだ画面が build した物（`built`）か、代わりの物（`placeholder`）か。

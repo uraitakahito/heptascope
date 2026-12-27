@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- 本の「サーバーの API」のページ。ci/docs-build.sh が、mdBook の描いた docs/book/api-reference/index.html をこれで上書きする。
+     描くのは Redoc（redoc/。ci/docs-redoc.sh が置いた物）、中身は server の code から作った OpenAPI（heptascope.openapi.json。ci/gen-openapi.sh が作る）と、
+     その頭に入れる手で書いた決まり（guide.md。init.js が入れる）。
+     読む人の browser から外へ取りに行かせない: 下の Content-Security-Policy が、この site のほかへの読み込み・送り出しをみな止める
+     （Redoc の左の欄の下の印の img も止まる。ci/docs-redoc.sh の頭）。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>サーバーの API - heptascope</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="api-reference-bar">
+  <a href="../index.html">← heptascope の本</a>
+  <span class="api-reference-note">手で書いた決まりと、server の code から作った OpenAPI（<a href="heptascope.openapi.json">heptascope.openapi.json</a>）。</span>
+</header>
+<div id="redoc-container" data-spec-url="heptascope.openapi.json" data-guide-url="guide.md"></div>
+<script src="redoc/redoc.standalone.js"></script>
+<script src="init.js"></script>
+</body>
+</html>

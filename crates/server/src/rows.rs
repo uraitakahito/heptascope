@@ -142,7 +142,7 @@ pub(crate) fn utc(t: OffsetDateTime) -> String {
     t.format(&Rfc3339).unwrap_or_default()
 }
 
-/// データソースが返す受け渡しの frame（`heptascope/1`）を中継する。
+/// データソースが返す受け渡しの frame（heptascope/1）を中継する。
 ///
 /// データソースに聞き、返った frame を確かめてから、字を変えずに返す（ページが続けば、列ごとに継いで 1 つの frame にする）。
 /// 何も覚えない（控えも cache も持たない）。
