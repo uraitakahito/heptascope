@@ -496,14 +496,24 @@ fn hint_rows(harness: &Harness<'_, App>) -> Vec<(String, egui::Rect)> {
 
 #[test]
 fn 空間の操作の字は_枚より長ければ区切りの所で折り_どの窓でも出す() {
-    // 中央の枚が操作の字より狭い窓（700 の窓の枚は 230 ほど）でも、区切りの所で折って出す（HEPTASCOPE-18）。
-    for width in [700.0, 900.0, 1280.0, 1440.0, 1676.0, 1920.0] {
+    // 中央の枚が操作の字より狭い窓（640・700 の窓の枚は 170・230 ほど）でも、区切りの所で折って出す（HEPTASCOPE-18）。
+    // 1 項目が枚より長い時は、その項目を egui の折り返しで枚の幅で折る（枚を越えない）。
+    for width in [640.0, 700.0, 900.0, 1280.0, 1440.0, 1676.0, 1920.0] {
         let harness = english("#view=space", sample(), width);
+        // 操作の字を折らずに組んだ幅（試験の font は英字を本番と同じ幅に量る）。中央の枚より長い窓では、2 行以上に折る。
+        i18n::set(Lang::En);
+        let font = egui::TextStyle::Body.resolve(&harness.ctx.global_style());
+        let whole = harness.ctx.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(i18n::t("space-hint"), font, egui::Color32::WHITE)
+                .size()
+                .x
+        });
         if width >= 900.0 {
             fits(&harness, width, true, &format!("空間・操作の字・{width}"));
         }
         let lines = hint_rows(&harness);
-        // 字は中央の枚の内に収まる（700 の窓では、ほかの部品（下の帯の注）が枚を越えるので、ここでは操作の字だけを見る）。
+        // 字は中央の枚の内に収まる（900 より狭い窓では、ほかの部品（下の帯の注）が枚を越えるので、ここでは操作の字だけを見る）。
         for (line, rect) in &lines {
             assert!(
                 rect.min.x >= SIDE - 0.5 && rect.max.x <= width - SIDE + 0.5,
@@ -521,11 +531,15 @@ fn 空間の操作の字は_枚より長ければ区切りの所で折り_どの
             "{width}"
         );
         apart(&lines, &format!("空間の操作の字・{width}"));
-        if width <= 700.0 {
+        let pane = width - SIDE * 2.0;
+        if whole > pane {
             assert!(
                 lines.len() > 1,
-                "{width}: 狭い枚で折っていない（{lines:?}）"
+                "{width}: 枚 {pane} より長い字（{whole}）を折っていない（{lines:?}）"
             );
+        } else if width <= 900.0 {
+            // 900 の窓は、名の行に入らず、名の下に 1 行で出る。
+            assert_eq!(lines.len(), 1, "{width}: {lines:?}");
         }
     }
 }
