@@ -6893,3 +6893,23 @@ fn 間の選び替えと設定の開け閉めは_url_を書き出す印にしな
     assert_eq!(harness.state().refresh(), Refresh::Five);
     assert_eq!(harness.state().url(), before);
 }
+
+#[test]
+fn 設定の画面を開いている間は_左の盤を描かないので_データソースの切り替えの中心を空にする() {
+    let mut app = App::new();
+    app.sources_loaded(two());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert!(!harness.state().status().sources_at.is_empty());
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    assert_eq!(harness.state().status().settings, "open");
+    assert_eq!(harness.state().status().sources_at, "");
+    assert_eq!(harness.state().status().kinds_at, "");
+    // 閉じると、また描いて書く。
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    harness.run();
+    assert!(!harness.state().status().sources_at.is_empty());
+}

@@ -1700,8 +1700,11 @@ impl App {
         self.notices(ui);
         if let Some(topic) = self.settings {
             self.settings_screen(ui, topic);
-            // 空間の点も描かない（中央は設定の画面）。
+            // 空間の点も描かない（中央は設定の画面）。左の盤も描かないので、その button の中心も空にする（`data-sources-at`・
+            // `data-kinds-at` は「描いていない時は空」）。
             self.room.hide();
+            self.source_spots.clear();
+            self.kind_spots.clear();
             self.take_queued(ui);
             return;
         }
