@@ -1,8 +1,8 @@
 name: docs
 
 # docs/ の本（mdBook）を作り、GitHub Pages（https://uraitakahito.github.io/heptascope/）に出す。
-#   - PR・main への push: 作れるかを見るだけ（job docs）。出さない。
-#   - release の tag（v*）の push・手動の起動: 作った物を Pages に出す（job deploy）。
+#   - PR・main への push: 作り、本の試験（e2e/docs-tests。Chromium で「サーバーの API」のページを見る）を流すだけ（job docs）。出さない。
+#   - release の tag（v*）の push・手動の起動: job docs（本の試験を含む）が通ってから、作った物を Pages に出す（job deploy）。
 # PR で動く job には pages・id-token の権限を渡さない（PR の branch から本物の site に出さないため）。
 # path で絞らない: job docs を main を守る ruleset の必須の check にした時、docs を触らない PR で結果が出なくなる。
 

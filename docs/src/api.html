@@ -17,8 +17,9 @@
     "ページを辿る": "section/ページを辿る",
     "頁を辿る": "section/ページを辿る"
   };
+  // 表に無い前の見出し（#データソースへの問い など）は、そのまま送る（今のページが、同じ見出しの節を探して移る。無ければ頭）。
   var hash = decodeURIComponent(location.hash.slice(1));
-  var target = Object.prototype.hasOwnProperty.call(to, hash) ? "#" + to[hash] : "";
+  var target = Object.prototype.hasOwnProperty.call(to, hash) ? "#" + to[hash] : location.hash;
   location.replace("api-reference/index.html" + target);
 })();
 </script>

@@ -1,5 +1,7 @@
 // 本の「サーバーの API」のページ（Redoc。docs/api-reference/）を、本物のブラウザで見る。ci/docs-build.sh の検査（file が在るか）では
 // 見えない、Redoc が OpenAPI と手で書いた決まりを描けるか・外へ取りに行かないか・前の api.html の道と見出しが送られるかを見る。
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 /** 口（OpenAPI の operationId）。server に口を足したら、ここにも足す。 */
@@ -68,6 +70,7 @@ test('「サーバーの API」のページが、口と手で書いた決まり�
 });
 
 // 前の「サーバーの API」のページ（api.html）と、その見出しの anchor は、今のページの同じ節へ送る（CHANGELOG の約束）。
+// 表に無い前の見出しは、そのまま送り、今のページが同じ見出しの節を探す（無ければ頭のまま）。
 for (const [from, to] of [
   ['', ''],
   ['#apiframe', '#operation/frame'],
@@ -75,26 +78,50 @@ for (const [from, to] of [
   ['#上限', '#section/上限'],
   ['#ページを辿る', '#section/ページを辿る'],
   ['#頁を辿る', '#section/ページを辿る'],
-  ['#知らない名', ''],
+  ['#データソースへの問い', '#section/中継/データソースへの問い'],
+  ['#知らない名', '#知らない名'],
 ]) {
-  test(`前の api.html${from || '（anchor 無し）'} は、今のページ${to || 'の頭'}へ送る`, async ({ page }) => {
+  test(`前の api.html${from || '（anchor 無し）'} は、今のページの${to.startsWith('#section/') || to.startsWith('#operation/') ? to : '頭'}へ送る`, async ({ page }) => {
     await page.goto(`/api.html${from}`);
-    await expect(page).toHaveURL((url) => url.pathname.endsWith('/api-reference/index.html') && decodeURIComponent(url.hash) === to);
     await expect(page.locator('[data-section-id="operation/frame"]')).toBeVisible();
-    if (to) await expect(page.locator(`[id="${to.slice(1)}"]`)).toBeInViewport();
+    await expect(page).toHaveURL((url) => url.pathname.endsWith('/api-reference/index.html') && decodeURIComponent(url.hash) === to);
+    if (to.startsWith('#section/') || to.startsWith('#operation/')) {
+      await expect(page.locator(`[id="${to.slice(1)}"]`)).toBeInViewport();
+    } else {
+      await expect(page.locator('.api-info')).toBeInViewport();
+    }
   });
 }
 
-test('本の検索が当てた見出し（mdBook の見出しの id）で開くと、Redoc の同じ節へ移る', async ({ page }) => {
-  await page.goto('/api-reference/index.html#上限');
-  await expect(page).toHaveURL((url) => decodeURIComponent(url.hash) === '#section/上限');
-  await expect(page.locator('[id="section/上限"]')).toBeInViewport();
-});
+// mdBook の見出しの id（本の検索が当てる）と、Redoc の節の id は、英字の混ざる見出しで違う（Redoc は日本語の字を落とす）。
+for (const [from, heading] of [
+  ['#上限', '上限'],
+  ['#memory-を抑える', 'memory を抑える'],
+  ['#答えを返す前に確かめること', '答えを返す前に確かめること'],
+]) {
+  test(`本の検索が当てた見出し ${from} で開くと、Redoc の同じ節へ移る`, async ({ page }) => {
+    await page.goto(`/api-reference/index.html${from}`);
+    await expect(page).toHaveURL((url) => decodeURIComponent(url.hash).startsWith('#section/'));
+    const section = page.locator(`[id="${decodeURIComponent(new URL(page.url()).hash).slice(1)}"]`);
+    await expect(section.locator('h1, h2').first()).toHaveText(heading);
+    await expect(section).toBeInViewport();
+  });
+}
 
-test('本のほかのページの link は、今のページの節を指す', async ({ page }) => {
-  await page.goto('/index.html');
-  const links = await page.locator('main a[href*="api-reference/index.html#"]').evaluateAll((as) =>
-    as.map((a) => decodeURIComponent(new URL((a as HTMLAnchorElement).href).hash)),
-  );
-  expect(links).toEqual(['#operation/frame', '#operation/sources']);
+test('本のほかのページの link は、どれも今のページに在る節を指す', async ({ page }) => {
+  // 作った本の HTML をみな読み、「サーバーの API」のページへの link の行き先（# の後）を集める。
+  const book = path.resolve(import.meta.dirname, '../../docs/book');
+  const pages = fs.readdirSync(book, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.html') && !name.startsWith('api-reference'));
+  const targets = new Set<string>();
+  for (const name of pages) {
+    for (const [, hash] of fs.readFileSync(path.join(book, name), 'utf8').matchAll(/href="[^"#]*api-reference\/index\.html#([^"]+)"/g)) {
+      targets.add(decodeURIComponent(hash));
+    }
+  }
+  expect([...targets].sort()).toEqual(['operation/frame', 'operation/sources', 'section/ページを辿る', 'section/上限']);
+  await page.goto('/api-reference/index.html');
+  await expect(page.locator('[data-section-id="operation/frame"]')).toBeVisible();
+  for (const target of targets) {
+    await expect(page.locator(`[id="${target}"]`), target).toBeAttached();
+  }
 });

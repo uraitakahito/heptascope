@@ -16,12 +16,30 @@
     });
   }
 
-  // 本の検索が当てた見出し（#上限 などの、mdBook の見出しの id）で開いた時は、同じ名の Redoc の節へ移る。
+  // mdBook の見出しの id の作り方（小文字にし、空白を - に、字・数・_・- のほかを落とす）。
+  function bookId(text) {
+    return text.trim().toLowerCase().replace(/\s/g, "-").replace(/[^\p{L}\p{N}_-]/gu, "");
+  }
+
+  // 本の検索が当てた見出し（#上限・#memory-を抑える などの、mdBook の見出しの id）で開いた時は、同じ見出しの Redoc の節へ移る。
+  // Redoc の節の id は、見出しの字から Redoc が作る（英字の混ざる見出しは、日本語の字が落ちる）ので、見出しの字から mdBook の id を
+  // 作り直して比べる。当たらなければ、ページの頭のまま。
   function follow() {
-    var hash = decodeURIComponent(location.hash.slice(1));
+    var hash;
+    try {
+      hash = decodeURIComponent(location.hash.slice(1));
+    } catch (e) {
+      return;
+    }
     if (!hash || hash.indexOf("/") !== -1) return;
-    var found = document.querySelector('[id^="section/"][id$="/' + CSS.escape(hash) + '"], [id="section/' + CSS.escape(hash) + '"]');
-    if (found) location.replace("#" + found.id);
+    var sections = document.querySelectorAll('[id^="section/"]');
+    for (var i = 0; i < sections.length; i++) {
+      var heading = sections[i].querySelector("h1, h2");
+      if (heading && bookId(heading.textContent) === hash) {
+        location.replace("#" + sections[i].id);
+        return;
+      }
+    }
   }
 
   Promise.all([
