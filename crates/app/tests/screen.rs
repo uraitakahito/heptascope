@@ -7048,12 +7048,17 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
     assert_eq!(harness.state_mut().poll(at), Some(whole(at)));
     harness.run();
     assert!(shown(&harness, "すべて読んでいます"));
-    assert_eq!(harness.state().status().full_at, "2026-11-28T12:45:01Z");
+    // data-full-at は、全部の読みを出せた時に進む（読んでいる間は前の全部の読みのまま）。
+    assert_eq!(harness.state().status().full_at, "2026-11-28T12:34:56Z");
     harness
         .state_mut()
         .loaded(&log_frame(&whole(at), LOGS, true));
     harness.run();
-    assert_eq!(harness.state().status().read, "full");
+    let status = harness.state().status();
+    assert_eq!(
+        (status.read, status.full_at.as_str()),
+        ("full", "2026-11-28T12:45:01Z")
+    );
     assert!(shown(
         &harness,
         &format!("2026-11-28 12:45 UTC にすべて読めた ・ 3 行 ・ {full} 点")
