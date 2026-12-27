@@ -7143,9 +7143,13 @@ fn 期間が_3_時間より短ければ_読み足しの窓は期間の初めか�
     let at = NOW + REFRESH_MS;
     let request = app.poll(at).expect("読み足し");
     assert_eq!(request, Request::back(at, Period::Hour.seconds()));
+    // 窓が期間の全部なので、持つ行（a）も読んだ物で置き換わる。
     app.loaded(&log_frame(
         &request,
-        &[("2026-11-28T12:40:00Z", "b", 2.0)],
+        &[
+            ("2026-11-28T12:00:00Z", "a", 1.0),
+            ("2026-11-28T12:40:00Z", "b", 2.0),
+        ],
         true,
     ));
     let status = app.status();
