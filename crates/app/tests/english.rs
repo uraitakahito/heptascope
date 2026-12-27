@@ -425,11 +425,28 @@ fn 空間の上の行が枚より長くても_折り返し_箱を描く枠は中
         bottoms.iter().copied().fold(0.0, f32::max),
     );
     assert!(high > low + 5.0, "上の行が折り返していない（{bottoms:?}）");
-    // 折り返した時は、操作の字を出さない（右から置くと 2 行目の名に重なる）。広い窓では出す。
-    assert!(!anywhere(&harness, "Drag: rotate"));
+    // 折り返した時は、操作の字を名の行の下に出す（右から名の行に置くと 2 行目の名に重なる。狭い窓でも出す。HEPTASCOPE-18）。
+    // 字は中央の枚の内に収まり、名より下に在る。
+    let hints: Vec<egui::Rect> = hint_rows(&harness).into_iter().map(|(_, r)| r).collect();
+    assert!(!hints.is_empty(), "折り返した時に操作の字が無い");
+    for hint in &hints {
+        assert!(
+            hint.min.y >= high - 0.5,
+            "操作の字 {hint:?} が名の行（下の端 {high}）に重なる"
+        );
+        assert!(
+            hint.min.x >= SIDE - 0.5 && hint.max.x <= width - SIDE + 0.5,
+            "操作の字 {hint:?} が中央の枚の外へ出る"
+        );
+        assert!(
+            hint.max.y <= canvas.min.y + 0.5,
+            "操作の字 {hint:?} が空間の枠に重なる"
+        );
+    }
+    // 広い窓では、名の行の右に出す（名と同じ行）。
     let wide = english("#view=space", sample(), 1280.0);
     assert!(anywhere(&wide, "Drag: rotate"));
-    // 1 行に入るが、操作の字までは入らない窓では、操作の字を出さない（折り返す行では、行の残りを枚の右の端から量る。
+    // 1 行に入るが、操作の字までは入らない窓では、操作の字を名の行の下に出す（折り返す行では、行の残りを枚の右の端から量る。
     // `available_width` は行の幅を返すので、それで量ると、右から置いた操作の字が名に重なった）。
     let full = english(
         "#view=space&x=cacheReadTokens&y=cacheWriteTokens&z=cost&xscale=linear&yscale=linear",
@@ -448,8 +465,69 @@ fn 空間の上の行が枚より長くても_折り返し_箱を描く枠は中
         })
         .filter(|(name, _)| name.contains("cell") || name.contains("Drag: rotate"))
         .collect();
-    assert!(row.len() >= 3, "{row:?}");
+    assert!(row.len() >= 4, "{row:?}");
     apart(&row, "空間の上の行・1280");
+}
+
+/// 空間の操作の字の部品（行ごと。名か値に、操作の項目のどれかを含む字）と、その枠。上から順。
+fn hint_rows(harness: &Harness<'_, App>) -> Vec<(String, egui::Rect)> {
+    let mut rows: Vec<(String, egui::Rect)> = harness
+        .query_all_by(|node| node.role() == Role::Label)
+        .filter_map(|node| {
+            let text = node
+                .accesskit_node()
+                .label()
+                .or_else(|| node.accesskit_node().value())
+                .unwrap_or_default();
+            [
+                "Drag: rotate",
+                "Wheel: zoom",
+                "Double-click: reset",
+                "Click: select",
+            ]
+            .iter()
+            .any(|item| text.contains(item))
+            .then(|| (text, node.rect()))
+        })
+        .collect();
+    rows.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y));
+    rows
+}
+
+#[test]
+fn 空間の操作の字は_枚より長ければ区切りの所で折り_どの窓でも出す() {
+    // 中央の枚が操作の字より狭い窓（700 の窓の枚は 230 ほど）でも、区切りの所で折って出す（HEPTASCOPE-18）。
+    for width in [700.0, 900.0, 1280.0, 1440.0, 1676.0, 1920.0] {
+        let harness = english("#view=space", sample(), width);
+        if width >= 900.0 {
+            fits(&harness, width, true, &format!("空間・操作の字・{width}"));
+        }
+        let lines = hint_rows(&harness);
+        // 字は中央の枚の内に収まる（700 の窓では、ほかの部品（下の帯の注）が枚を越えるので、ここでは操作の字だけを見る）。
+        for (line, rect) in &lines {
+            assert!(
+                rect.min.x >= SIDE - 0.5 && rect.max.x <= width - SIDE + 0.5,
+                "{width}: 操作の字「{line}」{rect:?} が中央の枚の外へ出る"
+            );
+        }
+        // 行をつなぐと、元の字（項目は 1 つも欠けない）。
+        let joined = lines
+            .iter()
+            .map(|(l, _)| l.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            joined, "Drag: rotate · Wheel: zoom · Double-click: reset · Click: select",
+            "{width}"
+        );
+        apart(&lines, &format!("空間の操作の字・{width}"));
+        if width <= 700.0 {
+            assert!(
+                lines.len() > 1,
+                "{width}: 狭い枚で折っていない（{lines:?}）"
+            );
+        }
+    }
 }
 
 #[test]
