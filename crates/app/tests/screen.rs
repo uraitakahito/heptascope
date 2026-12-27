@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 use heptascope_app::{
-    Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Renderer, Request, Scene,
-    Screen, Slots, SpaceSlots, Spacings, Status, Timing,
+    Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Refresh, Renderer, Request,
+    Scene, Screen, Slots, SpaceSlots, Spacings, Status, Timing,
 };
 use heptascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
 use heptascope_core::{
@@ -283,6 +283,11 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             unmatched: String::new(),
             raw_rows: String::new(),
             join_failure: "",
+            refresh: "10",
+            settings: "shut",
+            gear_at: String::new(),
+            lang_at: String::new(),
+            refresh_at: String::new(),
         }
     );
     let harness = harness(app);
@@ -467,6 +472,11 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             unmatched: String::new(),
             raw_rows: String::new(),
             join_failure: "",
+            refresh: "10",
+            settings: "shut",
+            gear_at: harness.state().status().gear_at,
+            lang_at: harness.state().status().lang_at,
+            refresh_at: String::new(),
         }
     );
     assert!(!harness.state().loading());
@@ -1151,6 +1161,11 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             unmatched: String::new(),
             raw_rows: String::new(),
             join_failure: "",
+            refresh: "10",
+            settings: "shut",
+            gear_at: opened.state().status().gear_at,
+            lang_at: opened.state().status().lang_at,
+            refresh_at: String::new(),
         }
     );
     assert!(
@@ -5068,7 +5083,7 @@ fn 結びを選ぶと_結びの表をみな読んで結び_点の数と欄と_da
     );
     // 結びはデータソースをまたぐので、データソースの切り替えは出さない。点の種類の段は出したまま（データソースのままに戻せる）。
     assert_eq!(status.sources, "");
-    assert!(!shown(&harness, "データソース"));
+    assert!(!shown(&harness, "項目の割り当て"));
     assert!(shown(&harness, "データソースのまま"));
     assert!(shown(
         &harness,
@@ -6633,4 +6648,268 @@ fn 結んだ点の画面も_消える字を印にして描く() {
     click_at(&mut harness, at);
     assert_ne!(harness.state().status().raw_rows, "", "素の行を描いている");
     no_hidden(&harness, "素の行");
+}
+
+// ---- 自動の読み直しの間と、設定の画面（HEPTASCOPE-19） ----
+
+/// 歯車の読み上げの名。
+const GEAR: &str = "設定";
+const GEAR_STOPPED: &str = "設定（自動の読み直しは止めている）";
+
+#[test]
+fn 自動の読み直しは_選んだ間ごとに_前に読み始めた時から数える() {
+    for refresh in [Refresh::Five, Refresh::Ten, Refresh::Thirty, Refresh::Hour] {
+        let ms = refresh.ms().unwrap();
+        let mut app = App::new().with_refresh(refresh);
+        assert!(app.poll(NOW).is_some());
+        app.loaded(&answer(sample()));
+        assert_eq!(app.poll(NOW + ms - 1), None, "{refresh:?}");
+        assert!(app.poll(NOW + ms).is_some(), "{refresh:?}");
+    }
+    // 既定は 10 分（今までの間）。
+    assert_eq!(Refresh::default().ms(), Some(REFRESH_MS));
+    assert_eq!(App::new().refresh(), Refresh::Ten);
+}
+
+#[test]
+fn 止めると_間では読まず_読み直す_と期間の選び替えでは読む() {
+    let mut app = App::new().with_refresh(Refresh::Off);
+    // 初めの読みは、止めていても読む。
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert_eq!(harness.state_mut().poll(NOW + 365 * DAY), None);
+    harness.get_by_label(RELOAD).click();
+    harness.run();
+    assert!(harness.state_mut().poll(NOW + 365 * DAY + 1).is_some());
+    harness.state_mut().loaded(&answer(sample()));
+    harness.run();
+    harness.get_by_label("7 日").click();
+    harness.run();
+    assert!(harness.state_mut().poll(NOW + 365 * DAY + 2).is_some());
+    // 読めなかった後も、止めていれば間では読み直さない。
+    harness.state_mut().failed(Failure::Busy);
+    assert_eq!(harness.state_mut().poll(NOW + 730 * DAY), None);
+}
+
+#[test]
+fn 間を選び替えると_前に読み始めた時から新しい間で数え直し_過ぎていればすぐ読む() {
+    let minute = 60_000;
+    // 延ばす: 10 分 → 30 分。10 分では読まず、30 分で読む。
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    assert_eq!(app.poll(NOW + 9 * minute), None);
+    app.choose_refresh(Refresh::Thirty);
+    assert_eq!(app.poll(NOW + 10 * minute), None);
+    assert_eq!(app.poll(NOW + 30 * minute - 1), None);
+    assert!(app.poll(NOW + 30 * minute).is_some());
+    // 縮める: 10 分 → 5 分。もう 6 分たっていれば、すぐ読む。
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    assert_eq!(app.poll(NOW + 6 * minute), None);
+    app.choose_refresh(Refresh::Five);
+    assert!(app.poll(NOW + 6 * minute).is_some());
+}
+
+#[test]
+fn 間の字は_覚える字と読める字が同じで_知らない字は読まない() {
+    for refresh in Refresh::ALL {
+        assert_eq!(Refresh::parse(refresh.id()), Some(refresh));
+    }
+    assert_eq!(
+        Refresh::ALL.map(Refresh::id),
+        ["off", "5", "10", "30", "60"]
+    );
+    for unknown in ["", "15", "OFF", "10 分"] {
+        assert_eq!(Refresh::parse(unknown), None, "{unknown}");
+    }
+    // 選べる間の最長は 1 時間（行を読み足す形の読み足しの幅 3 時間より短く保つ）。
+    let longest = Refresh::ALL.iter().filter_map(|r| r.ms()).max().unwrap();
+    assert!(longest < 3 * 3_600_000);
+}
+
+#[test]
+fn 歯車で設定の画面を開き_間を選ぶとすぐ効いて覚える印が立ち_esc_と歯車と戻る_link_で閉じる() {
+    let mut harness = loaded(answer(sample()));
+    assert_eq!(harness.state().status().settings, "shut");
+    assert!(!harness.state().status().gear_at.is_empty());
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    assert_eq!(harness.state().status().settings, "open");
+    assert!(harness.state().settings_open());
+    // 帯の下は設定の画面（左の盤・表・タイムラインは出さない）。
+    assert!(shown(&harness, "読み直す間"));
+    assert!(shown(
+        &harness,
+        "設定は、このブラウザだけに覚える（ほかのブラウザでは、初めの値で開く）。"
+    ));
+    assert!(!shown(&harness, "項目の割り当て"));
+    // 間の button は Refresh::ALL の順に、中心が data-refresh-at に出る。
+    let at = harness.state().status().refresh_at;
+    assert_eq!(at.split(';').count(), Refresh::ALL.len(), "{at}");
+    harness.get_by_label("30 分").click();
+    harness.run();
+    assert_eq!(harness.state().status().refresh, "30");
+    assert_eq!(harness.state_mut().take_refresh(), Some(Refresh::Thirty));
+    assert_eq!(harness.state_mut().take_refresh(), None);
+    // 同じ間を選び直しても、覚え直さない。
+    harness.get_by_label("30 分").click();
+    harness.run();
+    assert_eq!(harness.state_mut().take_refresh(), None);
+    // Esc で閉じる。選んだ間はそのまま。
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().settings, "shut");
+    assert_eq!(harness.state().status().refresh_at, "");
+    assert_eq!(harness.state().refresh(), Refresh::Thirty);
+    // 歯車をもう 1 度押しても閉じる。
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    assert_eq!(harness.state().status().settings, "shut");
+    // 「← 元の画面へ（Esc）」でも閉じる。
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.get_by_label("← 元の画面へ（Esc）").click();
+    harness.run();
+    assert_eq!(harness.state().status().settings, "shut");
+    assert!(shown(&harness, "項目の割り当て"));
+}
+
+#[test]
+fn 設定の画面の_この画面について_は版と_licenses_の_link() {
+    let mut harness = loaded(answer(sample()));
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.get_by_label("この画面について").click();
+    harness.run();
+    assert!(shown(
+        &harness,
+        &format!("heptascope {}", env!("CARGO_PKG_VERSION"))
+    ));
+    harness
+        .get_by_label("この画面に入っているソフトウェアのライセンス")
+        .click();
+    harness.run();
+    assert_eq!(
+        harness.state_mut().take_opens(),
+        vec!["licenses/heptascope-web.third-party.txt".to_owned()]
+    );
+}
+
+#[test]
+fn 帯に自動の読み直しの間を出し_止めると止めている字と歯車の名で言う() {
+    let mut harness = loaded(answer(sample()));
+    assert!(shown(&harness, "・ 10 分ごと"));
+    assert!(harness.query_by_label(GEAR).is_some());
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.get_by_label("止める").click();
+    harness.run();
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().refresh, "off");
+    assert!(shown(&harness, "・ 自動の読み直しは止めている"));
+    assert!(!shown(&harness, "・ 10 分ごと"));
+    // 止めている間は、歯車の読み上げの名でも言う（帯の字が入らない窓でも見える印と同じ時）。
+    assert!(harness.query_by_label(GEAR).is_none());
+    assert!(harness.query_by_label(GEAR_STOPPED).is_some());
+}
+
+#[test]
+fn 選び箱で選んだ言語だけを覚える印にし_lang_で開いただけでは立てない() {
+    let mut opened = started("#lang=en");
+    assert_eq!(opened.state_mut().take_lang(), None);
+    let mut harness = loaded(answer(sample()));
+    assert_eq!(harness.state_mut().take_lang(), None);
+    assert!(!harness.state().status().lang_at.is_empty());
+    assert_eq!(harness.state().status().lang_at.split(';').count(), 1);
+    harness
+        .get_by_role_and_label(Role::ComboBox, "言語")
+        .click();
+    harness.run();
+    // 一覧を開いている間は、言語の名の中心も書く（e2e が押す）。
+    assert_eq!(
+        harness.state().status().lang_at.split(';').count(),
+        1 + Lang::ALL.len()
+    );
+    harness.get_by_label("English").click();
+    harness.run();
+    assert_eq!(harness.state_mut().take_lang(), Some(Lang::En));
+    assert_eq!(harness.state_mut().take_lang(), None);
+}
+
+#[test]
+fn 設定の画面を開いている間は_space_で再生せず_esc_は時の窓も選んだ点も外さずに閉じるだけ() {
+    // 時の窓: Space で再生せず、Esc で外さない。
+    let start = win(day(10), day(12));
+    let mut harness = started(&format!("#window={}", start.text()));
+    let window = harness.state().window();
+    assert!(window.is_some());
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.key_press(egui::Key::Space);
+    harness.run();
+    assert!(!harness.state().playing());
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().settings, "shut");
+    assert_eq!(harness.state().window(), window);
+    // 選んだ点: Esc で外さない。F で描く速さの板を出し入れしない。
+    let mut harness = space(answer(sample()));
+    let at = spot(&harness, 2);
+    click_at(&mut harness, at);
+    let selected = harness.state().status().selected;
+    assert!(!selected.is_empty());
+    let fps = harness.state().status().fps;
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.key_press(egui::Key::F);
+    harness.run();
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().settings, "shut");
+    assert_eq!(harness.state().status().selected, selected);
+    assert_eq!(harness.state().status().fps, fps);
+}
+
+#[test]
+fn 間の選び替えと設定の開け閉めは_url_を書き出す印にしない() {
+    // 初めの答えの前に間を替えても、開いて初めの答えの URL の元を持つ（言語を替えた時は持たない）。
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.choose_refresh(Refresh::Thirty);
+    app.loaded(&answer(sample()));
+    assert!(app.url_base().is_some());
+    let mut harness = harness(app);
+    let before = harness.state().url();
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    harness.get_by_label("5 分").click();
+    harness.run();
+    assert_eq!(harness.state().refresh(), Refresh::Five);
+    assert_eq!(harness.state().url(), before);
+}
+
+#[test]
+fn 設定の画面を開いている間は_左の盤を描かないので_データソースの切り替えの中心を空にする() {
+    let mut app = App::new();
+    app.sources_loaded(two());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    assert!(!harness.state().status().sources_at.is_empty());
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    assert_eq!(harness.state().status().settings, "open");
+    assert_eq!(harness.state().status().sources_at, "");
+    assert_eq!(harness.state().status().kinds_at, "");
+    // 閉じると、また描いて書く。
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    harness.run();
+    assert!(!harness.state().status().sources_at.is_empty());
 }

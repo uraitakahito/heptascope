@@ -15,8 +15,74 @@ pub fn blank() -> &'static View {
     &BLANK
 }
 
-/// 自動で読み直す間（ミリ秒）。10 分。前に読み始めた時から数える。
+/// 自動で読み直す既定の間（ミリ秒。10 分。[`Refresh::Ten`]）。前に読み始めた時から数える。
 pub const REFRESH_MS: i64 = 600_000;
+
+/// 自動で読み直す間（設定の画面で選ぶ。このブラウザに覚える）。前に読み始めた時から数える。
+///
+/// 選べる間の最長（1 時間）は、行を読み足す形（HEPTASCOPE-15 の案）の読み足しの幅（3 時間）より短く保つ（読み足しは、
+/// 間がその幅より短いことを前提にする）。止めている間は、自動の読み直しで来る物（読み足しの中の全部の読み直しも）は来ない。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Refresh {
+    /// 止める（自動では読まない。「読み直す」・期間の選び替えなどでは読む）。
+    Off,
+    Five,
+    /// 初めの間（何も選んでいない・覚えた値が読めない時）。
+    #[default]
+    Ten,
+    Thirty,
+    Hour,
+}
+
+impl Refresh {
+    /// 選べる間（設定の画面に出す順）。
+    pub const ALL: [Refresh; 5] = [
+        Refresh::Off,
+        Refresh::Five,
+        Refresh::Ten,
+        Refresh::Thirty,
+        Refresh::Hour,
+    ];
+
+    /// 間（ミリ秒）。止めていれば無い。
+    pub fn ms(self) -> Option<i64> {
+        let minutes = match self {
+            Refresh::Off => return None,
+            Refresh::Five => 5,
+            Refresh::Ten => 10,
+            Refresh::Thirty => 30,
+            Refresh::Hour => 60,
+        };
+        Some(minutes * 60_000)
+    }
+
+    /// 覚える字・`data-refresh` に書く字（`off`・`5`・`10`・`30`・`60`）。
+    pub fn id(self) -> &'static str {
+        match self {
+            Refresh::Off => "off",
+            Refresh::Five => "5",
+            Refresh::Ten => "10",
+            Refresh::Thirty => "30",
+            Refresh::Hour => "60",
+        }
+    }
+
+    /// [`Refresh::id`] の字を読む。知らない字は無い。
+    pub fn parse(id: &str) -> Option<Refresh> {
+        Self::ALL.into_iter().find(|refresh| refresh.id() == id)
+    }
+
+    /// 設定の画面に出す名（`止める`・`5 分`・…）。
+    pub fn label(self) -> String {
+        match self {
+            Refresh::Off => t("refresh-off"),
+            Refresh::Five => t("refresh-5"),
+            Refresh::Ten => t("refresh-10"),
+            Refresh::Thirty => t("refresh-30"),
+            Refresh::Hour => t("refresh-60"),
+        }
+    }
+}
 
 /// 見る期間（今から遡る長さ）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1618,6 +1684,18 @@ pub struct Status {
     pub raw_rows: String,
     /// 結びを描けない訳の id（`data-join-failure`。`read`・`table`・`entity`・`within`・`missing`）。無ければ空。
     pub join_failure: &'static str,
+    /// 自動の読み直しの間（`data-refresh`。[`Refresh::id`]: `off`・`5`・`10`・`30`・`60`）。
+    pub refresh: &'static str,
+    /// 設定の画面を開いているか（`data-settings`。`open`・`shut`）。
+    pub settings: &'static str,
+    /// 上の帯の歯車の中心（`data-gear-at`。`sources_at` と同じ `x,y`）。描いていなければ空。
+    pub gear_at: String,
+    /// 上の帯の言語の選び箱の中心（`data-lang-at`。同じ形）と、一覧を開いていれば、続けて言語の名の中心（[`crate::Lang::ALL`] の順。
+    /// `;` でつなぐ）。描いていなければ空。
+    pub lang_at: String,
+    /// 設定の画面の、自動の読み直しの間の button の中心（`data-refresh-at`。[`Refresh::ALL`] の順に `;` でつなぐ）。設定の画面の
+    /// その分類を開いていなければ空。
+    pub refresh_at: String,
 }
 
 #[cfg(test)]

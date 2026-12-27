@@ -458,3 +458,29 @@ fn 言語の表と_訳の_file_と_boot_js_の言語が同じ() {
     named.sort();
     assert_eq!(named, sorted, "boot.js の CANNOT_START の言語");
 }
+
+#[test]
+fn 覚えた言語の_localstorage_の_key_は_boot_js_と画面の入口で同じ字() {
+    // 書くのは画面の入口（web.rs の LANG_KEY。選び箱で選んだ時）、読むのは boot.js（LANG_KEY。開いた時の言語の決め）。
+    let line = |file: &str, head: &str| {
+        fs::read_to_string(root().join(file))
+            .unwrap_or_else(|_| panic!("{file} を読む"))
+            .lines()
+            .find(|l| l.starts_with(head))
+            .unwrap_or_else(|| panic!("{file} に「{head}」の行が在る"))
+            .to_owned()
+    };
+    let boot = quoted(&line("../server/web-src/boot.js", "const LANG_KEY = "));
+    let web: Vec<String> = line("src/web.rs", "const LANG_KEY: &str = ")
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        boot,
+        vec!["heptascope-lang".to_owned()],
+        "boot.js の LANG_KEY"
+    );
+    assert_eq!(web, boot, "web.rs の LANG_KEY と boot.js の LANG_KEY");
+}

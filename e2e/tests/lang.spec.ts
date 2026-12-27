@@ -19,6 +19,49 @@ test.describe('ブラウザの言語が日本語（ja-JP）', () => {
     expect(problems).toEqual([]);
   });
 
+  test('覚えた言語（heptascope-lang）で開き、#lang が在ればそれが勝ち、開いただけでは覚えた値を替えない', async ({ page }) => {
+    const problems = collectProblems(page);
+    await openReady(page);
+    await page.evaluate(() => localStorage.setItem('heptascope-lang', 'en'));
+    await page.reload();
+    await expect(body(page)).toHaveAttribute('data-state', 'ready');
+    await expect(body(page)).toHaveAttribute('data-lang', 'en');
+    await expect(html(page)).toHaveAttribute('lang', 'en');
+    // 覚えた言語で開いただけでは、URL に #lang を足さない。
+    expect(new URL(page.url()).hash).toBe('');
+    // # の後ろだけが違う URL では読み直されず boot.js が動かないので、別のページを挟む。
+    await page.goto('about:blank');
+    await openReady(page, '/#lang=ja');
+    await expect(body(page)).toHaveAttribute('data-lang', 'ja');
+    expect(await page.evaluate(() => localStorage.getItem('heptascope-lang'))).toBe('en');
+    expect(problems).toEqual([]);
+  });
+
+  test('覚えた値が画面の言語に無ければ読み捨てて、ブラウザの言語', async ({ page }) => {
+    await openReady(page);
+    await page.evaluate(() => localStorage.setItem('heptascope-lang', 'xx'));
+    await page.reload();
+    await expect(body(page)).toHaveAttribute('data-state', 'ready');
+    await expect(body(page)).toHaveAttribute('data-lang', 'ja');
+  });
+
+  test('選び箱で English を選ぶと覚え、# の無い URL で開き直しても英語', async ({ page }) => {
+    await openReady(page);
+    // data-lang-at: 選び箱の中心と、一覧を開いていれば、言語の名の中心（日本語・English の順）。
+    const spots = async () => ((await body(page).getAttribute('data-lang-at')) ?? '').split(';').map((p) => p.split(',').map(Number));
+    const [box] = await spots();
+    await page.mouse.click(box[0], box[1]);
+    await expect.poll(async () => (await spots()).length).toBe(3);
+    const english = (await spots())[2];
+    await page.mouse.click(english[0], english[1]);
+    await expect(body(page)).toHaveAttribute('data-lang', 'en');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('heptascope-lang'))).toBe('en');
+    // # の後ろだけが違う URL では読み直されないので、別のページを挟む。
+    await page.goto('about:blank');
+    await openReady(page, '/');
+    await expect(body(page)).toHaveAttribute('data-lang', 'en');
+  });
+
   test('#lang=en なら英語（ブラウザの言語より勝つ）', async ({ page }) => {
     await openReady(page, '/#view=space&lang=en');
     await expect(body(page)).toHaveAttribute('data-lang', 'en');

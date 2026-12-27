@@ -12,6 +12,11 @@ top-counts = { $rows } 行 ・ { $points } 点
 top-loading = 読んでいます
 # 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
 top-language = 言語
+# 上の帯の、読めた時刻と数の後ろの区切り（自動の読み直しの間の字の前に置く）。
+top-dot = ・
+# 上の帯の、自動の読み直しの間（$every は refresh-5 などの字）。
+top-refresh-every = { $every }ごと
+top-refresh-off = 自動の読み直しは止めている
 screen-scatter = 散布図
 screen-space = 空間
 period-hour = 1 時間
@@ -226,3 +231,23 @@ strip-hours = { $count } 時間
 strip-minutes = { $count } 分
 strip-seconds = { $count } 秒
 strip-millis = { $count } ミリ秒
+
+## 設定の画面（上の帯の右の端の歯車で開く）
+
+# 歯車の読み上げの名（止めている時は、止めていることも言う）。
+settings-gear = 設定
+settings-gear-stopped = 設定（自動の読み直しは止めている）
+settings-back = ← 元の画面へ（Esc）
+settings-refresh = 自動の読み直し
+settings-about = この画面について
+settings-refresh-every = 読み直す間
+settings-refresh-note = 画面を描いている間、前に読み始めてから、選んだ間がたつと読み直す（隠れた tab では読まない）。止めると、間では読まず、「読み直す」を押した時や、期間・データソースを替えた時に読む。
+settings-browser = 設定は、このブラウザだけに覚える（ほかのブラウザでは、初めの値で開く）。
+settings-version = heptascope { $version }
+settings-licenses = この画面に入っているソフトウェアのライセンス
+# 自動の読み直しの間の名（設定の画面の選び。帯の「{ $every }ごと」にも入る）。
+refresh-off = 止める
+refresh-5 = 5 分
+refresh-10 = 10 分
+refresh-30 = 30 分
+refresh-60 = 1 時間

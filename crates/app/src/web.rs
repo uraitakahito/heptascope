@@ -7,6 +7,9 @@
 //! 画面の今の状態は、`document.body` の `data-` の欄に書く（状態が変わった時だけ）。
 //! 言語は、入口の `boot.js` が決めて `<html lang>` に書いた物を、起きた時に読む（決めは `boot.js` の 1 か所だけ）。
 //! 画面で言語を替えたら、`<html lang>` を書き替える。
+//! このブラウザに覚えるのは、自動の読み直しの間（[`REFRESH_KEY`]。起きた時に読んで画面に渡す）と、上の帯の選び箱で選んだ言語
+//! （[`LANG_KEY`]。読むのは `boot.js`）の 2 つだけ（localStorage）。書くのは、見る人が選んだ時だけ（[`App::take_refresh`]・
+//! [`App::take_lang`]）。localStorage が使えなければ、覚えずに動く（console に警告 1 行）。データ（行）は覚えない。
 //! 画面で条件（期間・図・欄・データソース・時の窓・絞り・言語など）を替えたら、落ち着いてから URL の `#` を今の条件に
 //! 書き替える（[`Rewrite`]。読み直さない・戻るの履歴を増やさない）。読み込み直すと、その `#` を読んで同じ条件で開く。
 use std::cell::Cell;
@@ -21,11 +24,18 @@ use wasm_bindgen::prelude::*;
 
 use crate::i18n::{Lang, t};
 use crate::light::{DEPTH_BITS, Light};
-use crate::state::{Failure, Listing, Request, Rewrite, Status, Step, read, read_sources};
+use crate::state::{Failure, Listing, Refresh, Request, Rewrite, Status, Step, read, read_sources};
 use crate::{App, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
 const TICK: Duration = Duration::from_secs(5);
+
+/// 自動の読み直しの間を覚える localStorage の key（値は [`Refresh::id`]）。
+const REFRESH_KEY: &str = "heptascope-refresh";
+
+/// 上の帯の選び箱で選んだ言語を覚える localStorage の key（値は [`Lang::id`]）。読むのは `boot.js`（同じ字。
+/// `crates/app/tests/locales.rs` が照らす）。
+const LANG_KEY: &str = "heptascope-lang";
 
 /// 読んだ結果の置き場（読み終えた側が置き、描く側が取る）。
 type Inbox = Arc<Mutex<Option<Result<Frame, Failure>>>>;
@@ -93,6 +103,7 @@ impl WebHandle {
                     Ok(Box::new(Shell {
                         app: App::starting(&hash())
                             .with_lang(lang())
+                            .with_refresh(refresh())
                             .with_renderer(Box::new(Light::new(state))),
                         returned,
                         ..Shell::default()
@@ -156,6 +167,42 @@ fn lang() -> Lang {
         .and_then(|html| html.get_attribute("lang"))
         .and_then(|id| Lang::parse(&id))
         .unwrap_or_default()
+}
+
+/// このブラウザの localStorage（使えなければ無い。訳は console の警告に 1 行。ブラウザの決まりで、触るだけで断られることがある）。
+fn storage() -> Option<web_sys::Storage> {
+    match web_sys::window().map(|window| window.local_storage()) {
+        Some(Ok(Some(storage))) => Some(storage),
+        Some(Err(error)) => {
+            log::warn!("localStorage を使えない: {error:?}");
+            None
+        }
+        _ => {
+            log::warn!("localStorage が無い");
+            None
+        }
+    }
+}
+
+/// 覚えた自動の読み直しの間。覚えていない・読めない・知らない値なら既定（10 分）。
+fn refresh() -> Refresh {
+    let Some(id) = storage().and_then(|storage| storage.get_item(REFRESH_KEY).ok().flatten())
+    else {
+        return Refresh::default();
+    };
+    Refresh::parse(&id).unwrap_or_else(|| {
+        log::warn!("覚えた自動の読み直しの間「{id}」を知らないので、既定の間で開く");
+        Refresh::default()
+    })
+}
+
+/// このブラウザに `key` の値を覚える。書けなければ、覚えずに続ける（console に警告 1 行）。
+fn remember(key: &str, value: &str) {
+    if let Some(storage) = storage()
+        && let Err(error) = storage.set_item(key, value)
+    {
+        log::warn!("localStorage に {key} を書けない: {error:?}");
+    }
 }
 
 /// 言語を替えた: `<html lang>` を書き替える（URL の `lang=` は、ほかの条件と一緒に [`rewrite`] が書く）。
@@ -233,6 +280,13 @@ impl eframe::App for Shell {
         self.app.ui(ui);
         for url in self.app.take_opens() {
             open(&url);
+        }
+        // 見る人が選んだ時だけ、このブラウザに覚える。
+        if let Some(refresh) = self.app.take_refresh() {
+            remember(REFRESH_KEY, refresh.id());
+        }
+        if let Some(lang) = self.app.take_lang() {
+            remember(LANG_KEY, lang.id());
         }
         // URL の `#`: 何も引いておらず（3D・時の窓・散布図・割りの境）、再生もしていない時に、落ち着いた条件を書く。
         let ctx = ui.ctx().clone();
@@ -393,6 +447,12 @@ fn write(status: &Status) {
         ("rawRows", status.raw_rows.clone()),
         // `joinFailure` は、属性の名では `data-join-failure`。
         ("joinFailure", status.join_failure.to_owned()),
+        ("refresh", status.refresh.to_owned()),
+        ("settings", status.settings.to_owned()),
+        // `gearAt`・`langAt`・`refreshAt` は、属性の名では `data-gear-at`・`data-lang-at`・`data-refresh-at`。
+        ("gearAt", status.gear_at.clone()),
+        ("langAt", status.lang_at.clone()),
+        ("refreshAt", status.refresh_at.clone()),
     ] {
         if let Err(error) = data.set(name, &value) {
             log::warn!("data-{name} を書けない: {error:?}");
