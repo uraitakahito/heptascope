@@ -12,7 +12,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use serde_json::{Value, json};
 
-use heptascope_app::{App, Lang, i18n};
+use heptascope_app::{App, Lang, Refresh, i18n};
 use heptascope_core::frame::{Term, Text, ValueNote, ValueNotes};
 use heptascope_core::{Answer, Frame, View, usage_frame};
 
@@ -317,19 +317,24 @@ fn 狭い窓では_名を落とし_それも入らなければ言語の選び箱
             .unwrap()
             .1
     };
-    // 右の端に寄せた選び箱（読み上げの名「Language」）が、窓の右の端の近くで、「Reload」の右に在り、どの部品にも
-    // 重ならない。
+    // 右の端に寄せた歯車（読み上げの名「Settings」）が、窓の右の端の近くで、そのすぐ左に選び箱（読み上げの名「Language」）、
+    // それが「Reload」の右に在り、どの部品にも重ならない。
     let at_right = |harness: &Harness<'_, App>, width: f32| {
-        let chooser = at(harness, "Language");
+        let (gear, chooser) = (at(harness, "Settings"), at(harness, "Language"));
         assert!(
-            (chooser.max.x - width).abs() < 20.0,
-            "{width}: 右の端に寄せる（{chooser:?}）"
+            (gear.max.x - width).abs() < 20.0,
+            "{width}: 歯車を右の端に寄せる（{gear:?}）"
+        );
+        assert!(
+            gear.min.x > chooser.max.x && gear.min.x - chooser.max.x < 20.0,
+            "{width}: 選び箱は歯車のすぐ左（{chooser:?}・{gear:?}）"
         );
         assert!(chooser.min.x > at(harness, "Reload").max.x);
         apart(&top_items(harness), &format!("英語・{width}・上の帯"));
     };
-    // 広い窓: 名と、右の端の選び箱（英語の名から「Reload」までは 610 ほど。選び箱は区切り込みで 100 ほど）。
-    for width in [900.0, 750.0] {
+    // 広い窓: 名と、右の端の選び箱と歯車（英語の名から「Reload」までは 610 ほど。選び箱は区切り込みで 100 ほど、歯車は
+    // 30 ほど。歯車を足したので、名を落とす窓は 750 から 780 ほどに上がった。HEPTASCOPE-19）。
+    for width in [900.0, 800.0] {
         let wide = english("", sample(), width);
         assert!(named(&wide), "{width}: 名を残す");
         at_right(&wide, width);
@@ -346,6 +351,12 @@ fn 狭い窓では_名を落とし_それも入らなければ言語の選び箱
         assert!(
             chooser.min.x > reload.max.x && chooser.min.x - reload.max.x < 40.0,
             "{width}: 「Reload」のすぐ後ろ（{chooser:?}・{reload:?}）"
+        );
+        // 歯車は選び箱のすぐ後ろ（640 の窓では、窓に収まる）。
+        let gear = at(&tight, "Settings");
+        assert!(
+            gear.min.x > chooser.max.x && gear.min.x - chooser.max.x < 20.0,
+            "{width}: 歯車は選び箱のすぐ後ろ（{chooser:?}・{gear:?}）"
         );
     }
     // その形でも、箱が窓に収まれば選べる。
@@ -797,4 +808,43 @@ fn 言語の選び箱は_鍵盤で開いて選べ_選ぶと閉じて画面の鍵
     harness.run();
     assert!(!egui::Popup::is_any_open(&harness.ctx), "Esc で閉じる");
     assert_eq!(harness.state().lang(), Lang::Ja);
+}
+
+#[test]
+fn 上の帯の自動の読み直しの間は_先に落とし_止めている字は時刻と数より後まで残す() {
+    let stopped = |width: f32| {
+        shown_with(
+            App::starting("")
+                .with_lang(Lang::En)
+                .with_refresh(Refresh::Off),
+            sample(),
+            width,
+        )
+    };
+    // 広い窓: 時刻と数の後ろに間。
+    let wide = english("", sample(), 1280.0);
+    assert!(anywhere(&wide, "Read 2026-11-28 12:34 UTC"));
+    assert!(anywhere(&wide, "· every 10 min"));
+    // 時刻が入らない窓（880）では、間の字から落とす（数だけ）。止めていれば、数の後ろに止めている字を残す。
+    let narrow = english("", sample(), 880.0);
+    assert!(!anywhere(&narrow, "Read 2026-11-28"));
+    assert!(!anywhere(&narrow, "every 10 min"));
+    let narrow = stopped(880.0);
+    assert!(!anywhere(&narrow, "Read 2026-11-28"));
+    assert!(anywhere(&narrow, "auto reload off"));
+    // 止めた時: どの窓でも重ならず、時刻と数を落としても止めている字は残る（字の入らない窓では、歯車の名で言う）。
+    for width in [1280.0, 900.0, 800.0, 700.0, 680.0, 640.0] {
+        let harness = stopped(width);
+        fits(&harness, width, false, &format!("止めている・{width}"));
+        assert!(
+            has(&harness, "Settings (auto reload off)"),
+            "{width}: 歯車の名"
+        );
+        if width >= 800.0 {
+            assert!(
+                anywhere(&harness, "auto reload off"),
+                "{width}: 止めている字"
+            );
+        }
+    }
 }

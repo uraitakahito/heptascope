@@ -39,9 +39,9 @@ pub use i18n::Lang;
 pub use pace::Look;
 pub use space::{Dots, EDGE, FILL, Renderer, Scene, Timing};
 pub use state::{
-    Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request,
-    Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start, Status, Step, Style, blank,
-    letters, read, read_sources, scale_id,
+    Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Refresh,
+    Request, Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start, Status, Step, Style,
+    blank, letters, read, read_sources, scale_id,
 };
 
 // 試験（tests/）が使う。

@@ -14,6 +14,8 @@
 //! 外（wasm の入口か、試験）から渡す。
 use std::collections::VecDeque;
 
+mod settings;
+
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
 use heptascope_core::align::{self, Note};
 use heptascope_core::frame::{Agg, Hints, Joined, Role, Text, ValueNote};
@@ -31,7 +33,7 @@ use crate::panes::{Layout, Pane};
 use crate::shown::Cap;
 use crate::space::{Lens, Raw, Renderer, Room, Timing, least};
 use crate::state::{
-    Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, REFRESH_MS, Request, Screen,
+    Aligned, Aligns, Chosen, Failure, Listed, Listing, Period, Pinned, Refresh, Request, Screen,
     Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks, eye_of, letters, scale_id,
 };
 use crate::strip::{self, Strip};
@@ -385,6 +387,20 @@ pub struct App {
     sheet: Sheet,
     /// 上の帯の、名（heptascope）の後ろから「読み直す」までの幅（前の枚で量った物。狭い窓で名を落とすかを決める）。
     top_rest: f32,
+    /// 自動の読み直しの間（設定の画面で選ぶ。入口がこのブラウザに覚える）。
+    refresh: Refresh,
+    /// 見る人が自動の読み直しの間を選んだ（[`App::take_refresh`] で入口が取り出して覚える）。
+    refresh_chosen: bool,
+    /// 見る人が上の帯の選び箱で言語を選んだ（[`App::take_lang`] で入口が取り出して覚える）。
+    lang_chosen: bool,
+    /// 開いている設定の画面の分類。閉じていれば無い。
+    settings: Option<settings::Topic>,
+    /// 最後に描いた歯車の中心（`data-gear-at`）。
+    gear_spot: Option<Pos2>,
+    /// 最後に描いた言語の選び箱の中心と、一覧を開いていれば、その名の中心（[`Lang::ALL`] の順。`data-lang-at`）。
+    lang_spots: Vec<Pos2>,
+    /// 最後に描いた設定の画面の、自動の読み直しの間の button の中心（[`Refresh::ALL`] の順。描いていなければ空。`data-refresh-at`）。
+    refresh_spots: Vec<Pos2>,
 }
 
 /// 入口の URL の、開いて初めの答えで 1 度だけ当てる値（[`App::present`]）。データソースを替えたら捨てる。
@@ -864,7 +880,7 @@ impl App {
     }
 
     /// データソースの一覧（`/api/sources` を今読み始めるべきなら真: 開いて初めの 1 度と、一覧が読めないまま読み直した時（「読み直す」・
-    /// 「もう 1 度」・期間の選び替え・10 分おきの読み直し）。真を返した時から、[`App::sources_loaded`] か
+    /// 「もう 1 度」・期間の選び替え・自動の読み直し）。真を返した時から、[`App::sources_loaded`] か
     /// [`App::sources_failed`] を渡されるまでが読んでいる間で、その間と、一覧を読めた後は偽。
     pub fn sources_request(&mut self) -> bool {
         if self.sources.is_some()
@@ -1140,7 +1156,8 @@ impl App {
     }
 
     /// 今（UNIX の時刻。ミリ秒）読むべきなら、次に読む問いを返す（返した時から、答えか訳を渡されるまでが「読んでいる間」）。
-    /// 読むのは: 初め・「読み直す」か期間の選び替えの後・前に読み始めてから [`crate::REFRESH_MS`] たった時。
+    /// 読むのは: 初め・「読み直す」か期間の選び替えの後・前に読み始めてから、選んだ自動の読み直しの間（[`Refresh`]。既定は
+    /// [`crate::REFRESH_MS`]）たった時。止めていれば、間では読まない。
     /// 読んでいる間は、読まない。
     ///
     /// 再生している間は、前に渡された時刻からの差だけ、時の窓を進める（画面は自分で時計を読まない）。
@@ -1174,9 +1191,14 @@ impl App {
         if seek && self.sources.is_none() && !settled {
             return None;
         }
-        let due = self
-            .asked_at
-            .is_none_or(|asked| now_ms.saturating_sub(asked) >= REFRESH_MS);
+        // 間は枚ごとに引き直す（選び替えた時は、前に読み始めた時から新しい間で数え直す。もう過ぎていれば、すぐ読む）。
+        let due = match self.asked_at {
+            None => true,
+            Some(asked) => self
+                .refresh
+                .ms()
+                .is_some_and(|ms| now_ms.saturating_sub(asked) >= ms),
+        };
         if !self.wanted && !due {
             return None;
         }
@@ -1623,6 +1645,25 @@ impl App {
                 (None, Some(_)) => "missing",
                 (None, None) => "",
             },
+            refresh: self.refresh.id(),
+            settings: if self.settings.is_some() {
+                "open"
+            } else {
+                "shut"
+            },
+            gear_at: self.gear_spot.map(settings::spot).unwrap_or_default(),
+            lang_at: self
+                .lang_spots
+                .iter()
+                .map(|at| settings::spot(*at))
+                .collect::<Vec<_>>()
+                .join(";"),
+            refresh_at: self
+                .refresh_spots
+                .iter()
+                .map(|at| settings::spot(*at))
+                .collect::<Vec<_>>()
+                .join(";"),
         }
     }
 
@@ -1634,7 +1675,13 @@ impl App {
         // 鍵を画面が取れるか（どの部品にも focus が無く、popup が開いていない）。部品を描く前に見る（開いた選びは、Esc で
         // 同じ枚の内に閉じるので、後で見ると開いていなかったことになる）。
         let free = keys_free(ui);
-        if free {
+        // 設定の画面を開いている間は、画面の鍵（Space の再生・Esc の時の窓と選んだ点・F の板）を取らない（見えない部品を
+        // 動かさない）。Esc は設定の画面を閉じるだけ。
+        if self.settings.is_some() {
+            if free && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.settings = None;
+            }
+        } else if free {
             if let Some(span) = self.span() {
                 self.strip.keys(ui, span);
             }
@@ -1651,6 +1698,14 @@ impl App {
         }
         self.top(ui);
         self.notices(ui);
+        if let Some(topic) = self.settings {
+            self.settings_screen(ui, topic);
+            // 空間の点も描かない（中央は設定の画面）。
+            self.room.hide();
+            self.take_queued(ui);
+            return;
+        }
+        self.refresh_spots.clear();
         // 右の盤（選んだ点）: 選んだ点が在る時と、空間の枚が見えている時（選んでいない時は、選び方の字）。
         if let Some(loaded) = &self.loaded
             && (self.room.chosen.is_some() || self.layout.visible().contains(&Pane::Space))
@@ -1688,7 +1743,11 @@ impl App {
         if !dots || !self.layout.visible().contains(&Pane::Space) {
             self.room.hide();
         }
-        // この枚で押された link の URL を、入口が取り出す所へ移す（[`term_link`]・[`queue_open`]）。
+        self.take_queued(ui);
+    }
+
+    /// この枚で押された link の URL を、入口が取り出す所へ移す（[`term_link`]・[`queue_open`]）。
+    fn take_queued(&mut self, ui: &egui::Ui) {
         if let Some(urls) = ui
             .ctx()
             .data_mut(|d| d.remove_temp::<Vec<String>>(opened_id()))
@@ -1697,7 +1756,8 @@ impl App {
         }
     }
 
-    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「読み直す」・読めた時刻と行の数・言語の選び箱。
+    /// 上の帯: 名・画面の切り替え（散布図・空間）・期間の選び・「読み直す」・読めた時刻と行の数と自動の読み直しの間・
+    /// 言語の選び箱・歯車（設定の画面）。
     fn top(&mut self, ui: &mut egui::Ui) {
         egui::Panel::top("top").exact_size(40.0).show(ui, |ui| {
             ui.horizontal_centered(|ui| {
@@ -1758,11 +1818,12 @@ impl App {
                     self.top_rest = measured;
                     ui.ctx().request_repaint();
                 }
-                // 言語の選び箱: 右の端に置く。入らなければ、右に寄せず「読み直す」の後ろに置く（左の部品に重ねない。窓の外へ
-                // 出る分は切れる）。
+                // 言語の選び箱と歯車: 右の端に置く。入らなければ、右に寄せず「読み直す」の後ろに置く（左の部品に重ねない。
+                // 窓の外へ出る分は切れる）。止めている印は、歯車の絵にも付く（帯の字が入らない窓でも見える）。
                 if switch > ui.available_width() {
-                    ui.separator();
+                    // 区切りは置かない（640 の窓に歯車まで収めるため）。
                     self.languages(ui);
+                    self.gear(ui);
                     // 読んでいる印は、入りきれば、この窓でも出す（数は出さない）。
                     if self.loading {
                         let text = RichText::new(t("top-loading")).color(ACCENT).size(11.5);
@@ -1773,6 +1834,7 @@ impl App {
                     return;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.gear(ui);
                     self.languages(ui);
                     ui.separator();
                     // 読んでいる印は、数より先に置く（狭い窓でも、読み直している間の印を数に譲らない）。
@@ -1782,29 +1844,22 @@ impl App {
                             ui.label(text);
                         }
                     }
-                    // 読めた時刻と数は、左の部品（「読み直す」まで）との間に入りきる字だけを出す（狭い窓では、時刻を
-                    // 落として数だけ、それも入らなければ出さない。左の部品に重ねない）。
-                    if let Some(loaded) = &self.loaded {
-                        let (rows, points) = (loaded.rows, loaded.view.len());
-                        let time = clock(loaded.as_of.as_deref());
-                        let texts = [
-                            t_args(
-                                "top-read-at",
-                                &[
-                                    ("time", time.into()),
-                                    ("rows", rows.into()),
-                                    ("points", points.into()),
-                                ],
-                            ),
-                            t_args(
-                                "top-counts",
-                                &[("rows", rows.into()), ("points", points.into())],
-                            ),
-                        ];
-                        if let Some(text) =
-                            texts.into_iter().map(|t| mute(&t)).find(|t| fits(ui, t))
-                        {
-                            ui.label(text);
+                    // 読めた時刻と数と自動の読み直しの間は、左の部品（「読み直す」まで）との間に入りきる字だけを出す
+                    // （[`App::top_texts`] の並びの、入る最初の物。左の部品に重ねない）。
+                    let spacing = ui.spacing().item_spacing.x;
+                    let room = ui.available_width();
+                    let chosen = self.top_texts().into_iter().find(|(main, tail)| {
+                        let width = main.as_ref().map_or(0.0, |m| text_width(ui, m) + spacing)
+                            + tail.as_ref().map_or(0.0, |m| text_width(ui, m) + spacing);
+                        width + spacing <= room
+                    });
+                    if let Some((main, tail)) = chosen {
+                        // 右から左へ並べるので、後ろの字から置く。
+                        if let Some(tail) = tail {
+                            ui.label(tail);
+                        }
+                        if let Some(main) = main {
+                            ui.label(main);
                         }
                     }
                 });
@@ -1812,32 +1867,109 @@ impl App {
         });
     }
 
+    /// 上の帯の右の、読めた時刻と数と自動の読み直しの間の字の候補（入る最初の物を出す。前が読めた時刻と数、後ろが間）。
+    /// 間が 5〜60 分なら、間の字から落とす（時刻・数・間 → 時刻・数 → 数・間 → 数）。止めている時は、止めている字を
+    /// 時刻と数より後まで残す（時刻・数・止めている → 数・止めている → 止めている）。止めた字は、古い点を見続ける危うさを
+    /// 知らせるため。読めた答えが無ければ、間の字だけ。
+    fn top_texts(&self) -> Vec<(Option<RichText>, Option<RichText>)> {
+        let counts = self.loaded.as_ref().map(|loaded| {
+            let (rows, points) = (loaded.rows, loaded.view.len());
+            let time = clock(loaded.as_of.as_deref());
+            (
+                mute(&t_args(
+                    "top-read-at",
+                    &[
+                        ("time", time.into()),
+                        ("rows", rows.into()),
+                        ("points", points.into()),
+                    ],
+                )),
+                mute(&t_args(
+                    "top-counts",
+                    &[("rows", rows.into()), ("points", points.into())],
+                )),
+            )
+        });
+        let lead = |alone: bool| {
+            if alone {
+                String::new()
+            } else {
+                format!("{} ", t("top-dot"))
+            }
+        };
+        let every = |alone: bool| match self.refresh.ms() {
+            Some(_) => mute(&format!(
+                "{}{}",
+                lead(alone),
+                t_args(
+                    "top-refresh-every",
+                    &[("every", self.refresh.label().into())]
+                )
+            )),
+            None => RichText::new(format!("{}{}", lead(alone), t("top-refresh-off")))
+                .color(NOTICE_FG)
+                .size(11.5),
+        };
+        let Some((read_at, counts)) = counts else {
+            return vec![(None, Some(every(true)))];
+        };
+        if self.refresh.ms().is_some() {
+            vec![
+                (Some(read_at.clone()), Some(every(false))),
+                (Some(read_at), None),
+                (Some(counts.clone()), Some(every(false))),
+                (Some(counts), None),
+            ]
+        } else {
+            vec![
+                (Some(read_at), Some(every(false))),
+                (Some(counts), Some(every(false))),
+                (None, Some(every(true))),
+            ]
+        }
+    }
+
+    /// 上の帯の歯車: 押すと設定の画面を開く・閉じる。
+    fn gear(&mut self, ui: &mut egui::Ui) {
+        let response = settings::gear(ui, self.settings.is_some(), self.refresh == Refresh::Off);
+        self.gear_spot = Some(response.rect.center());
+        if response.clicked() {
+            self.toggle_settings();
+        }
+    }
+
     /// 言語の選び箱: 箱に今の言語の名、一覧に言語をみな（[`Lang::ALL`] の順。名はその言語自身の字）。選ぶと、この枚の
     /// 残りの字からその言語で引く（読み直さない。割り当て・選んだ点・目・時の窓は保つ）。箱の幅は言語で替えない
     /// （[`lang_box_width`]）。
     fn languages(&mut self, ui: &mut egui::Ui) {
         let mut chosen = self.lang;
-        egui::ComboBox::from_id_salt("lang")
+        let mut items = Vec::new();
+        let response = egui::ComboBox::from_id_salt("lang")
             .width(lang_box_width(ui))
             .selected_text(self.lang.name())
             .show_ui(ui, |ui| {
                 for lang in Lang::ALL {
                     // 鍵盤（Enter・Space）で選んだ時も一覧を閉じる（egui の既定は、押した時だけ閉じる。開いたままだと、
                     // 画面の鍵（Space・Esc）を取れない）。
-                    if ui
-                        .selectable_value(&mut chosen, lang, lang.name())
-                        .clicked()
-                    {
+                    let item = ui.selectable_value(&mut chosen, lang, lang.name());
+                    items.push(item.rect.center());
+                    if item.clicked() {
                         ui.close();
                     }
                 }
             })
             .response
             .accessible_name(t("top-language"));
+        // 箱の中心と、一覧を開いていれば、その名の中心（[`Lang::ALL`] の順）。
+        self.lang_spots = std::iter::once(response.rect.center())
+            .chain(items)
+            .collect();
         if chosen != self.lang {
             self.mark();
             self.lang = chosen;
             self.lang_named = true;
+            // 選び箱で選んだ時だけ、入口がこのブラウザに覚える（[`App::take_lang`]）。
+            self.lang_chosen = true;
             i18n::set(chosen);
         }
     }
@@ -2533,10 +2665,11 @@ pub(crate) fn text_width(ui: &egui::Ui, text: &RichText) -> f32 {
         .x
 }
 
-/// 上の帯の言語の選び（区切りと選び箱）の幅。部品の間に `item_spacing` を足し、[`fits`] と同じく終わりに 1 つ余らせる。
+/// 上の帯の右の端の部品（区切りと言語の選び箱と歯車）の幅。部品の間に `item_spacing` を足し、[`fits`] と同じく終わりに
+/// 1 つ余らせる。
 fn switch_width(ui: &egui::Ui) -> f32 {
     let spacing = ui.spacing().item_spacing.x;
-    lang_box_width(ui) + spacing + SEPARATOR + spacing * 2.0
+    lang_box_width(ui) + spacing + settings::GEAR.x + spacing + SEPARATOR + spacing * 2.0
 }
 
 /// 言語の選び箱の幅: いちばん長い言語の名と ▾ が入る幅（言語を替えても、箱の幅が動かない）。egui の既定（今の名の幅。

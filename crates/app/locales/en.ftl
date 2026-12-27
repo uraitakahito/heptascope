@@ -23,6 +23,11 @@ top-counts = { $rows ->
 top-loading = Loading
 # 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
 top-language = Language
+# 上の帯の、読めた時刻と数の後ろの区切り（自動の読み直しの間の字の前に置く）。
+top-dot = ·
+# 上の帯の、自動の読み直しの間（$every は refresh-5 などの字）。
+top-refresh-every = every { $every }
+top-refresh-off = auto reload off
 screen-scatter = Scatter
 screen-space = Space
 period-hour = 1h
@@ -258,3 +263,23 @@ strip-millis = { $count ->
         [one] 1 millisecond
        *[other] { $count } milliseconds
     }
+
+## 設定の画面（上の帯の右の端の歯車で開く）
+
+# 歯車の読み上げの名（止めている時は、止めていることも言う）。
+settings-gear = Settings
+settings-gear-stopped = Settings (auto reload off)
+settings-back = ← Back (Esc)
+settings-refresh = Auto reload
+settings-about = About this screen
+settings-refresh-every = Reload every
+settings-refresh-note = While the screen is drawn, it reloads once the chosen interval has passed since the last load started (not in a hidden tab). When off, it loads only when you press Reload or change the period.
+settings-browser = Settings are kept in this browser only (another browser opens with the defaults).
+settings-version = heptascope { $version }
+settings-licenses = Licenses of the software in this screen
+# 自動の読み直しの間の名（設定の画面の選び。帯の「every { $every }」にも入る）。
+refresh-off = Off
+refresh-5 = 5 min
+refresh-10 = 10 min
+refresh-30 = 30 min
+refresh-60 = 1 hour
