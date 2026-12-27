@@ -54,6 +54,37 @@ fn info_width(ui: &egui::Ui) -> f32 {
     text_width(ui, &RichText::new("ℹ").size(11.5)) + INFO_GAP
 }
 
+/// 操作の字の項目の区切り（日本語・英語の訳の字の中の物）。
+const HINT_SEPARATORS: [&str; 2] = [" ・ ", " · "];
+
+/// 操作の字 `text` を、幅 `room` に入る行に分ける（幅は `width` で量る）。折るのは区切りの所だけで、区切りの字は前の行の
+/// 終わりに残す（行の終わりの空白だけを落とす）。入れば 1 行のまま。1 項目が `room` より長い時は、その項目だけで 1 行にする
+/// （捨てない）。区切りが無ければ折らない。
+fn hint_lines(text: &str, room: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
+    let Some(separator) = HINT_SEPARATORS.into_iter().find(|s| text.contains(s)) else {
+        return vec![text.to_owned()];
+    };
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let items: Vec<&str> = text.split(separator).collect();
+    for (i, item) in items.iter().enumerate() {
+        let piece = if i + 1 < items.len() {
+            format!("{item}{separator}")
+        } else {
+            (*item).to_owned()
+        };
+        let joined = format!("{line}{piece}");
+        if !line.is_empty() && width(joined.trim_end()) > room {
+            lines.push(line.trim_end().to_owned());
+            line = piece;
+        } else {
+            line = joined;
+        }
+    }
+    lines.push(line.trim_end().to_owned());
+    lines
+}
+
 /// 結んだ点の、表 1 つの素の行（右の盤の、選んだ点の中身の下に出す）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Raw {
@@ -762,7 +793,8 @@ impl Room {
         let pane = ui.max_rect();
         // 軸の名と「1 マス」の値。Painter で描く字は部品の木に載らないので、名は部品の字として出す（空間の中には X・Y・Z の字だけ）。
         // 枚より長い時は、次の行へ折り返す（1 行に並べると、egui が枚の枠を右へ広げ、箱と軸の名が枚の外へ写る）。
-        ui.horizontal_wrapped(|ui| {
+        let hint = t("space-hint");
+        let beside = ui.horizontal_wrapped(|ui| {
             let first = ui.cursor().min.y;
             for (k, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                 let axis = axes.axes()[k];
@@ -795,17 +827,27 @@ impl Room {
                 };
                 ui.label(RichText::new(text).color(axis_color(k)));
             }
-            // 操作の字は、名と「1 マス」の値が 1 行に収まり、その後に入りきる時だけ出す（名が長い時に重ならない。行の高さは
-            // 替えない。折り返した時は出さない: 右から置く字が、2 行目の名に重なる）。
-            let hint = mute(&t("space-hint"));
-            if ui.cursor().min.y == first
-                && fits_within(ui, &hint, pane.right() - ui.cursor().min.x)
-            {
+            // 操作の字は、名と「1 マス」の値が 1 行に収まり、その後に入りきる時は、同じ行の右に出す（行の高さは替えない）。
+            // 折り返した時は、この行には出さない: 右から置く字が、2 行目の名に重なる。
+            let beside = ui.cursor().min.y == first
+                && fits_within(ui, &mute(&hint), pane.right() - ui.cursor().min.x);
+            if beside {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(hint);
+                    ui.label(mute(&hint));
                 });
             }
+            beside
         });
+        // 同じ行に入らなければ、名の行の下に右へ寄せて出す（狭い窓でも出す。HEPTASCOPE-18）。その行にも入らなければ、
+        // 区切りの所でだけ折る（字は替えない。語の途中で折らない）。
+        if !beside.inner {
+            let room = ui.available_width() - ui.spacing().item_spacing.x * 2.0;
+            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                for line in hint_lines(&hint, room, |s| text_width(ui, &mute(s))) {
+                    ui.label(mute(&line));
+                }
+            });
+        }
         let frame = ui.available_rect_before_wrap().intersect(pane);
         let response = ui.allocate_rect(frame, Sense::click_and_drag());
         response
@@ -2037,5 +2079,42 @@ mod tests {
             }
         }
         assert_eq!(origin(EXTENT), heptascope_core::ORIGIN);
+    }
+
+    /// 字の数を幅にする量り（試験用）。
+    fn chars(s: &str) -> f32 {
+        s.chars().count() as f32
+    }
+
+    #[test]
+    fn 操作の字は_入れば_1_行のまま_入らなければ区切りの所でだけ折り_字を替えない() {
+        let ja =
+            "ドラッグで回転 ・ ホイールで拡大縮小 ・ ダブルクリックで視点を戻す ・ クリックで選択";
+        assert_eq!(hint_lines(ja, 1000.0, chars), vec![ja.to_owned()]);
+        // 2 項目ずつ入る幅（「ドラッグで回転 ・ ホイールで拡大縮小 ・」は 21 字）。区切りの字は前の行の終わりに残る。
+        let lines = hint_lines(ja, 21.0, chars);
+        assert_eq!(
+            lines,
+            vec![
+                "ドラッグで回転 ・ ホイールで拡大縮小 ・",
+                "ダブルクリックで視点を戻す ・",
+                "クリックで選択",
+            ]
+        );
+        // 行を空白でつなぐと、元の字に戻る（落としたのは行の終わりの空白だけ）。
+        assert_eq!(lines.join(" "), ja);
+        // 1 項目が幅より長くても、捨てずに 1 行にする。
+        let narrow = hint_lines(ja, 3.0, chars);
+        assert_eq!(narrow.len(), 4);
+        assert_eq!(narrow.join(" "), ja);
+        // 英語の区切り（・でなく ·）でも折る。
+        let en = "Drag: rotate · Wheel: zoom · Double-click: reset · Click: select";
+        assert_eq!(hint_lines(en, 30.0, chars).join(" "), en);
+        assert!(hint_lines(en, 30.0, chars).len() > 1);
+        // 区切りが無ければ折らない。
+        assert_eq!(
+            hint_lines("abc def", 1.0, chars),
+            vec!["abc def".to_owned()]
+        );
     }
 }
