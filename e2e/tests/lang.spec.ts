@@ -29,6 +29,8 @@ test.describe('ブラウザの言語が日本語（ja-JP）', () => {
     await expect(html(page)).toHaveAttribute('lang', 'en');
     // 覚えた言語で開いただけでは、URL に #lang を足さない。
     expect(new URL(page.url()).hash).toBe('');
+    // # の後ろだけが違う URL では読み直されず boot.js が動かないので、別のページを挟む。
+    await page.goto('about:blank');
     await openReady(page, '/#lang=ja');
     await expect(body(page)).toHaveAttribute('data-lang', 'ja');
     expect(await page.evaluate(() => localStorage.getItem('heptascope-lang'))).toBe('en');
