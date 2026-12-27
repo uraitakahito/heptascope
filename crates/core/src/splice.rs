@@ -3,7 +3,7 @@
 //! 受け渡しの決まり（`heptascope/1`）は行の id を持たないので、継げるのは、データソースが手がかり `appendOnly` で
 //! 「行は足されるだけ（書いた行の `time` と値が後から替わらない）・列の記述が窓で替わらない」と述べた表だけ。
 //! 行は `time` の役の列で分ける: 持つ行のうち、読み足しの窓の始めより前の物を残し、読み足した行のうち、その窓に入る物を足す。
-//! 窓に入る時刻を `time` に書くのはデータソースの決まり（protocol.md の「問い」）で、外れた行（窓より前の時刻）は捨てる。
+//! 窓に入る時刻を `time` に書くのはデータソースの決まり（protocol.md の「パス」）で、外れた行（窓より前の時刻）は捨てる。
 //! 継げない時は [`Refused`] を返し、画面は持つ frame をそのまま出して、次を期間の全部の読みにする。
 
 use std::fmt;
@@ -68,7 +68,9 @@ pub fn ready(frame: &Frame) -> Result<usize, Refused> {
 /// （期間の始め。読み足しの問いの `to` − 期間で、問いと同じそろえ方の RFC 3339 の字）。
 ///
 /// 行: `held` の行のうち `from ≤ time < diff.from` の物に、`diff` の行のうち `max(from, diff.from) ≤ time < diff.to` の物を、
-/// この順で足す。欄: 窓は `from`〜`diff.to`、答えた時刻と題は `diff` の物、列の記述と手がかりは `held` の物（等しいと確かめた後）。
+/// この順で足す。欄: 窓は `from`〜`diff.to`、答えた時刻と題と手がかりは `diff` の物（いちばん新しい述べ方。結び・出してよい画面
+/// などの替わりも次の読み足しで効く。列の記述が等しいので、手がかりが指す列もそのまま合う）、列の記述は `held` の物（等しいと
+/// 確かめた後）。
 pub fn splice(held: &Frame, diff: &Frame, from: &str) -> Result<Frame, Refused> {
     if held.source.name != diff.source.name || held.table != diff.table {
         return Err(Refused::Source);
@@ -121,7 +123,7 @@ pub fn splice(held: &Frame, diff: &Frame, from: &str) -> Result<Frame, Refused> 
         next: None,
         truncated: false,
         truncated_by: None,
-        hints: held.hints.clone(),
+        hints: diff.hints.clone(),
     })
 }
 
@@ -260,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn 欄は_窓が期間の始めから読み足しの終わり_答えた時刻と題は読み足しの物() {
+    fn 欄は_窓が期間の始めから読み足しの終わり_答えた時刻と題と手がかりは読み足しの物() {
         let held = read(&frame(
             "2026-12-01T00:00:00.000Z",
             "2026-12-01T03:00:00.000Z",
@@ -269,6 +271,8 @@ mod tests {
         let mut diff = frame("2026-12-01T02:00:00.000Z", "2026-12-01T04:00:00.000Z", &[]);
         diff["source"]["title"] = json!({"ja": "新しい題"});
         diff["asOf"] = json!("2026-12-01T04:00:05.000Z");
+        // データソースが手がかりを替えた（主の量を足した）: 継いだ frame は新しい手がかりで出す。
+        diff["hints"]["primary"] = json!("n");
         let diff = read(&diff);
         let spliced = splice(&held, &diff, "2026-12-01T00:30:00.000Z").unwrap();
         assert_eq!(
@@ -277,7 +281,8 @@ mod tests {
         );
         assert_eq!(spliced.as_of.as_deref(), Some("2026-12-01T04:00:05.000Z"));
         assert_eq!(spliced.source, diff.source);
-        assert_eq!(spliced.hints, held.hints);
+        assert_eq!(spliced.hints, diff.hints);
+        assert_ne!(spliced.hints, held.hints);
         assert!(!spliced.truncated && spliced.next.is_none());
     }
 

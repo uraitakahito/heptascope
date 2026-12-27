@@ -332,8 +332,11 @@ pub struct App {
     wanted: bool,
     /// 前に読み始めた時刻（UNIX の時刻。ミリ秒）。
     asked_at: Option<i64>,
-    /// 最後に期間の全部を読み始めた時刻（UNIX の時刻。ミリ秒。[`FULL_EVERY_MS`] を数える）。
+    /// 出している答えの元の、最後の期間の全部の読みを読み始めた時刻（UNIX の時刻。ミリ秒。[`FULL_EVERY_MS`] を数える）。全部の読みが
+    /// 出せた時（[`App::present`]）だけ進む: 読めなかった・結べなかった全部の読みでは、6 時間ごとの全部の読みを飛ばさない。
     full_at: Option<i64>,
+    /// 読んでいる期間の全部の読みを読み始めた時刻（出せたら [`App::full_at`] に移す）。
+    full_asked: Option<i64>,
     /// 次の自動の読み直しは、読み足さずに期間の全部を読む（前の読み足しを継げなかった）。
     full_next: bool,
     /// これから出す答えは、読み足して継いだ物（[`App::present`] が [`Loaded::extended`] に移す）。
@@ -684,7 +687,7 @@ impl App {
     }
 
     /// 自動の読み直しで、期間の全部でなく直近だけを読み足すなら、持つ frame（読み足しの問いの順）を返す。読み足すのは: 前の読み足しを
-    /// 継げなかったのでなく・最後に期間の全部を読み始めてから [`FULL_EVERY_MS`] たっておらず・今の期間・データソース・点の種類の答えを
+    /// 継げなかったのでなく・最後に出せた期間の全部の読みを読み始めてから [`FULL_EVERY_MS`] たっておらず・今の期間・データソース・点の種類の答えを
     /// 持ち・その frame がみな継げる（手がかり `appendOnly`・途中までの答えでない・`time` の役の列が在り `null` が無い。
     /// [`splice::ready`]）時。
     fn extendable(&self, now_ms: i64) -> Option<Vec<Frame>> {
@@ -783,6 +786,11 @@ impl App {
         let hints = &frame.hints;
         // 初めの答え: まだ答えを出していない（開いて初めてか、データソースか点の種類を替えた後。替えると前の答えを捨てる）。
         let first = self.loaded.is_none();
+        // 期間の全部の読みを出した: 6 時間ごとの全部の読みは、この読みの始めから数える。
+        let extended = std::mem::take(&mut self.extending);
+        if !extended && let Some(at) = self.full_asked.take() {
+            self.full_at = Some(at);
+        }
         self.failure = None;
         self.dots = None;
         // 図の範囲は、答えごとに初めに戻す（前の答えの範囲のままだと、新しい点が枠の外に出る）。
@@ -836,7 +844,7 @@ impl App {
             joint,
             frame: None,
             key: self.key(),
-            extended: std::mem::take(&mut self.extending),
+            extended,
         });
         // 新しい答え: 点が替わったので、決まりが同じでも引き直す。
         self.matcher = None;
@@ -953,11 +961,6 @@ impl App {
         let Some(round) = self.arrived() else {
             return;
         };
-        // 期間の全部の読みが読めなければ、次の自動の読み直しも全部を読む（6 時間ごとの全部の読みを、読めなかった回で飛ばさない）。
-        // 読み足しが読めなかった時は、持つ答えのまま、次も読み足す。
-        if round.extend.is_none() {
-            self.full_next = true;
-        }
         match round.errand {
             Errand::Source => self.failure = Some(why),
             // 読めないデータソースは飛ばし、名を控える（終わりまで見つからなければ、「探しきれなかった」の訳に出す）。
@@ -1324,7 +1327,7 @@ impl App {
         // 回の問いは、どれも同じ期間。
         let base = Request::back(now_ms, self.period.seconds());
         if held.is_none() {
-            self.full_at = Some(now_ms);
+            self.full_asked = Some(now_ms);
             self.full_next = false;
         }
         let (errand, mut queue): (Errand, VecDeque<Request>) = match &self.spec {

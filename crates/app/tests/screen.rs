@@ -285,7 +285,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             join_failure: "",
             refresh: "10",
             read: "",
-            full_at: "2026-11-28T12:34:56Z".to_owned(),
+            full_at: String::new(),
             settings: "shut",
             gear_at: String::new(),
             lang_at: String::new(),
@@ -7254,6 +7254,26 @@ fn 結んだ点は_結ぶ表がみな足すだけなら表ごとに読み足し_
     assert_eq!(status.read, "extend");
     assert_eq!(status.rows, 10);
     assert_ne!(status.unmatched, before);
+}
+
+#[test]
+fn 結んだ点で全部の読みが結べなかった次は_また全部を読む() {
+    let mut harness = joined_appending(true);
+    let app = harness.state_mut();
+    // 結びの回は NOW + 1000 に読み始めた。6 時間たった自動の読み直しは全部を読む。
+    let at = NOW + 1000 + FULL_EVERY_MS;
+    assert_eq!(app.poll(at).map(|r| r.from), Some(whole(at).from));
+    // 課題の表が、もう結びを述べていない: 結べず、前に結んだ点を出したまま。
+    let mut gone = appending(issues());
+    gone["hints"].as_object_mut().unwrap().remove("joined");
+    app.loaded(&stub_frame(gone));
+    if app.poll(at).is_some() {
+        app.loaded(&stub_frame(appending(usage_table())));
+    }
+    assert_eq!(app.status().full_at, "2026-11-28T12:34:57Z");
+    // 全部の読みを出せなかったので、次も全部を読む（読み足しに戻らない）。
+    let at = at + REFRESH_MS;
+    assert_eq!(app.poll(at).map(|r| r.from), Some(whole(at).from));
 }
 
 #[test]
