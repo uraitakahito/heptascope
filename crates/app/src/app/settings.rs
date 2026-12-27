@@ -161,8 +161,9 @@ impl App {
         let mut chosen = self.refresh;
         let mut spots = Vec::new();
         ui.horizontal_wrapped(|ui| {
-            let width = ui.label(t("settings-refresh-every")).rect.width();
-            ui.add_space((180.0 - width).max(8.0));
+            // 名と button の間は、button どうしの間（`item_spacing`）の 2 倍（名を button の 1 つと読ませない）。
+            ui.label(t("settings-refresh-every"));
+            ui.add_space(ui.spacing().item_spacing.x);
             for refresh in Refresh::ALL {
                 let response = ui.selectable_label(chosen == refresh, refresh.label());
                 spots.push(response.rect.center());

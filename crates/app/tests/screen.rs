@@ -411,10 +411,10 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
     // 色の凡例（カテゴリの名。金額の合計が大きい順）。
     assert!(shown(&harness, "claude-opus-5-5"));
     assert!(shown(&harness, "claude-haiku-5"));
-    // 上の帯: 読めた時刻（UTC）と、行と点の数。
+    // 上の帯: 読めた時刻（UTC）と、行と点の数と、自動の読み直しの間を 1 つの字に（「・」の前は、どれも空白 1 つ）。
     assert!(shown(
         &harness,
-        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点"
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
     ));
     assert_eq!(
         harness.state().status(),
@@ -6747,6 +6747,14 @@ fn 歯車で設定の画面を開き_間を選ぶとすぐ効いて覚える印�
     assert!(harness.state().settings_open());
     // 帯の下は設定の画面（左の盤・表・タイムラインは出さない）。
     assert!(shown(&harness, "読み直す間"));
+    // 名と初めの button の間は、button どうしの間（8）の 2 倍。
+    let name = harness.get_by_label("読み直す間").rect();
+    let first = harness.get_by_label("止める").rect();
+    let second = harness.get_by_label("5 分").rect();
+    assert!(
+        (first.left() - name.right() - 2.0 * (second.left() - first.right())).abs() < 0.5,
+        "{name:?} {first:?} {second:?}"
+    );
     assert!(shown(
         &harness,
         "設定は、このブラウザだけに覚える（ほかのブラウザでは、初めの値で開く）。"
@@ -6809,7 +6817,10 @@ fn 設定の画面の_この画面について_は版と_licenses_の_link() {
 #[test]
 fn 帯に自動の読み直しの間を出し_止めると止めている字と歯車の名で言う() {
     let mut harness = loaded(answer(sample()));
-    assert!(shown(&harness, "・ 10 分ごと"));
+    assert!(shown(
+        &harness,
+        "2026-11-28 12:34 UTC に読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
+    ));
     assert!(harness.query_by_label(GEAR).is_some());
     harness.get_by_label(GEAR).click();
     harness.run();
@@ -6818,8 +6829,10 @@ fn 帯に自動の読み直しの間を出し_止めると止めている字と�
     harness.key_press(egui::Key::Escape);
     harness.run();
     assert_eq!(harness.state().status().refresh, "off");
-    assert!(shown(&harness, "・ 自動の読み直しは止めている"));
-    assert!(!shown(&harness, "・ 10 分ごと"));
+    assert!(shown(
+        &harness,
+        "2026-11-28 12:34 UTC に読めた ・ 5 行 ・ 4 点 ・ 自動の読み直しは止めている"
+    ));
     // 止めている間は、歯車の読み上げの名でも言う（帯の字が入らない窓でも見える印と同じ時）。
     assert!(harness.query_by_label(GEAR).is_none());
     assert!(harness.query_by_label(GEAR_STOPPED).is_some());
