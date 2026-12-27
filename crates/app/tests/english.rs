@@ -502,7 +502,8 @@ fn 空間の操作の字は_枚より長ければ区切りの所で折り_どの
         let harness = english("#view=space", sample(), width);
         // 操作の字を折らずに組んだ幅（試験の font は英字を本番と同じ幅に量る）。中央の枚より長い窓では、2 行以上に折る。
         i18n::set(Lang::En);
-        let font = egui::TextStyle::Body.resolve(&harness.ctx.global_style());
+        // 画面は操作の字を薄字（`mute`。大きさ 11.5）で描くので、同じ大きさで量る。
+        let font = egui::FontId::proportional(11.5);
         let whole = harness.ctx.fonts_mut(|fonts| {
             fonts
                 .layout_no_wrap(i18n::t("space-hint"), font, egui::Color32::WHITE)
@@ -531,7 +532,8 @@ fn 空間の操作の字は_枚より長ければ区切りの所で折り_どの
             "{width}"
         );
         apart(&lines, &format!("空間の操作の字・{width}"));
-        let pane = width - SIDE * 2.0;
+        // 折るかの判じは、枚から間 2 つぶんを引いた幅と比べる（`space.rs`）。
+        let pane = width - SIDE * 2.0 - harness.ctx.global_style().spacing.item_spacing.x * 2.0;
         if whole > pane {
             assert!(
                 lines.len() > 1,
