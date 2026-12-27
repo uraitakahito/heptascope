@@ -218,3 +218,13 @@ fn 口の_operation_id_は_本の_link_が指す名() {
         ])
     );
 }
+
+#[test]
+fn 口の_summary_に_markdown_の印を書かない() {
+    // summary（handler の doc comment の 1 行目）は、Redoc が見出しと左の欄にそのまま出す（`…` の字が見える）。
+    let doc = document();
+    for (path, operation) in operations(&doc) {
+        let summary = operation["summary"].as_str().unwrap();
+        assert!(!summary.contains(['`', '*', '[']), "{path}: {summary}");
+    }
+}

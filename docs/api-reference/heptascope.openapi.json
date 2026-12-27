@@ -1075,7 +1075,7 @@
             }
           }
         },
-        "summary": "データソースが返す受け渡しの frame（`heptascope/1`）を中継する。"
+        "summary": "データソースが返す受け渡しの frame（heptascope/1）を中継する。"
       }
     },
     "/api/sources": {

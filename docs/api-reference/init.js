@@ -38,6 +38,8 @@
           scrollYOffset: ".api-reference-bar",
           // OpenAPI に servers は無い（server は、動かす環境の 127.0.0.1 で動く）。
           hideHostname: true,
+          // 左の欄の口は、パスで並べる（説明の 1 行目は長く、`…` の字もそのまま出る）。
+          sideNavStyle: "path-only",
           expandResponses: "200",
           jsonSampleExpandLevel: 3,
           theme: {
