@@ -206,6 +206,7 @@ pub fn usage_frame(answer: &Answer) -> Frame {
         views: Some(vec![ViewName::Scatter, ViewName::Space]),
         joined: vec![usage_events(), usage_work()],
         tables: Vec::new(),
+        append_only: false,
     };
     Frame {
         source: source(),
@@ -363,6 +364,7 @@ pub fn events_frame(events: &Events) -> Frame {
         views: Some(vec![ViewName::Scatter, ViewName::Space]),
         joined: vec![usage_events()],
         tables: Vec::new(),
+        append_only: false,
     };
     Frame {
         source: source(),

@@ -6,10 +6,13 @@
 ## 上の帯
 
 top-period = 期間
-top-reload = 読み直す
-top-read-at = { $time } に読めた ・ { $rows } 行 ・ { $points } 点
+# 「すべて読み直す」は、持つ行を使わずに期間の全部を読む（自動の読み直しは、手がかり appendOnly の表なら直近 3 時間だけを読み足す）。
+top-reload = すべて読み直す
+top-read-at = { $time } にすべて読めた ・ { $rows } 行 ・ { $points } 点
+top-extended-at = { $time } に読み足した（直近 3 時間） ・ { $rows } 行 ・ { $points } 点
 top-counts = { $rows } 行 ・ { $points } 点
-top-loading = 読んでいます
+top-loading = すべて読んでいます
+top-extending = 読み足しています
 # 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
 top-language = 言語
 # 上の帯の、読めた時刻と数の後ろの区切り（自動の読み直しの間の字の前に置く）。

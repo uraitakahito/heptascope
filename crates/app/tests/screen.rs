@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 use heptascope_app::{
-    Aligns, App, Failure, Lang, Listed, Listing, Period, REFRESH_MS, Refresh, Renderer, Request,
-    Scene, Screen, Slots, SpaceSlots, Spacings, Status, Timing,
+    Aligns, App, EXTEND_MS, FULL_EVERY_MS, Failure, Lang, Listed, Listing, Period, REFRESH_MS,
+    Refresh, Renderer, Request, Scene, Screen, Slots, SpaceSlots, Spacings, Status, Timing,
 };
 use heptascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
 use heptascope_core::{
@@ -203,7 +203,7 @@ fn press(harness: &mut Harness<'_, App>, label: &str) {
 const READING: &str = "既定のデータソース の行を読んでいます…";
 const NO_ROWS: &str = "この期間に、行は有りません。";
 const UNREACHABLE: &str = "既定のデータソース に届きません";
-const RELOAD: &str = "読み直す";
+const RELOAD: &str = "すべて読み直す";
 const RETRY: &str = "もう 1 度";
 
 #[test]
@@ -284,6 +284,8 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             raw_rows: String::new(),
             join_failure: "",
             refresh: "10",
+            read: "",
+            full_at: "2026-11-28T12:34:56Z".to_owned(),
             settings: "shut",
             gear_at: String::new(),
             lang_at: String::new(),
@@ -412,7 +414,7 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
     // 上の帯: 読めた時刻（UTC）と、行と点の数。
     assert!(shown(
         &harness,
-        "2026-11-28 12:34 UTC に読めた ・ 5 行 ・ 4 点"
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点"
     ));
     assert_eq!(
         harness.state().status(),
@@ -473,6 +475,8 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             raw_rows: String::new(),
             join_failure: "",
             refresh: "10",
+            read: "full",
+            full_at: "2026-11-28T12:34:56Z".to_owned(),
             settings: "shut",
             gear_at: harness.state().status().gear_at,
             lang_at: harness.state().status().lang_at,
@@ -1162,6 +1166,8 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             raw_rows: String::new(),
             join_failure: "",
             refresh: "10",
+            read: "full",
+            full_at: "2026-11-28T12:34:56Z".to_owned(),
             settings: "shut",
             gear_at: opened.state().status().gear_at,
             lang_at: opened.state().status().lang_at,
@@ -6912,4 +6918,344 @@ fn 設定の画面を開いている間は_左の盤を描かないので_デー
     harness.run();
     harness.run();
     assert!(!harness.state().status().sources_at.is_empty());
+}
+
+// ---- 読み足し（手がかり `appendOnly` の表は、自動の読み直しで直近 3 時間だけを読み、持つ行と継ぐ） ----
+
+/// 記録の表の frame（窓 `[from, to)`・行は `(time, name, n)`）。`append` なら手がかり `appendOnly` を書く。
+fn log_frame(request: &Request, rows: &[(&str, &str, f64)], append: bool) -> Frame {
+    let mut json = json!({
+        "protocol": "heptascope/1",
+        "source": {"name": "logs"},
+        "from": request.from,
+        "to": request.to,
+        "asOf": request.to,
+        "fields": [
+            {"name": "time", "type": "datetime", "role": "time"},
+            {"name": "name", "type": "string", "role": "dimension"},
+            {"name": "n", "type": "number", "role": "measure"}
+        ],
+        "values": [
+            rows.iter().map(|r| r.0).collect::<Vec<_>>(),
+            rows.iter().map(|r| r.1).collect::<Vec<_>>(),
+            rows.iter().map(|r| r.2).collect::<Vec<_>>()
+        ]
+    });
+    if append {
+        json["hints"] = json!({"appendOnly": true});
+    }
+    Frame::parse(&json.to_string()).unwrap()
+}
+
+/// 初めに期間の全部を読んだ記録の表の行（31 日の窓 `[10-28T12:34:56, 11-28T12:34:56)` の中）。
+const LOGS: &[(&str, &str, f64)] = &[
+    ("2026-11-27T10:00:00Z", "a", 1.0),
+    ("2026-11-28T09:00:00Z", "b", 2.0),
+    ("2026-11-28T11:00:00Z", "c", 3.0),
+];
+
+/// 記録の表の初めの答えを出した画面（`append` なら手がかり `appendOnly`）。
+fn logs_app(append: bool) -> App {
+    let mut app = App::new();
+    let request = app.poll(NOW).expect("初めの読み");
+    app.loaded(&log_frame(&request, LOGS, append));
+    app
+}
+
+/// 31 日の期間の全部を読む問い（`at` に読み始めた時）。
+fn whole(at: i64) -> Request {
+    Request::back(at, Period::Month.seconds())
+}
+
+#[test]
+fn 読み足しの幅は_選べる自動の読み直しの間の最長より長く_全部を読む間はそれより長い() {
+    let longest = Refresh::ALL.iter().filter_map(|r| r.ms()).max().unwrap();
+    assert!(longest < EXTEND_MS);
+    assert!(EXTEND_MS < FULL_EVERY_MS);
+    assert_eq!((EXTEND_MS, FULL_EVERY_MS), (3 * 3_600_000, 6 * 3_600_000));
+}
+
+#[test]
+fn 足すだけの表は_自動の読み直しで持つ答えの終わりから_3_時間だけを読み足し_継いだ行を出す() {
+    let mut app = logs_app(true);
+    let status = app.status();
+    assert_eq!((status.read, status.rows), ("full", 3));
+    assert_eq!(status.full_at, "2026-11-28T12:34:56Z");
+    let request = app.poll(NOW + REFRESH_MS).expect("読み足し");
+    assert_eq!(
+        request,
+        Request {
+            from: "2026-11-28T09:34:56Z".to_owned(),
+            to: "2026-11-28T12:44:56Z".to_owned(),
+            source: None,
+            table: None,
+        }
+    );
+    // 3 時間の内の行（c）は読んだ物で置き換わり、新しい行（d）が足される。窓より前の時刻の行（決まりから外れた物）は捨てる。
+    app.loaded(&log_frame(
+        &request,
+        &[
+            ("2026-11-28T08:00:00Z", "x", 9.0),
+            ("2026-11-28T11:00:00Z", "c", 3.0),
+            ("2026-11-28T12:40:00Z", "d", 4.0),
+        ],
+        true,
+    ));
+    let status = app.status();
+    assert_eq!(
+        (status.state, status.read, status.rows),
+        ("ready", "extend", 4)
+    );
+    assert_eq!(status.as_of, "2026-11-28T12:44:56Z");
+    // 全部を読み始めた時刻は、読み足しでは替わらない。
+    assert_eq!(status.full_at, "2026-11-28T12:34:56Z");
+    // 次の読み足しも、持つ答えの終わり（12:44:56）から数える。
+    let request = app.poll(NOW + 2 * REFRESH_MS).expect("2 度目の読み足し");
+    assert_eq!(request.from, "2026-11-28T09:44:56Z");
+}
+
+#[test]
+fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み直すは持つ行を使わずに全部を読む() {
+    let mut harness = harness(logs_app(true));
+    let full = harness.state().status().points;
+    assert!(
+        shown(
+            &harness,
+            &format!("2026-11-28 12:34 UTC にすべて読めた ・ 3 行 ・ {full} 点")
+        ),
+        "{:?}",
+        harness.state().status()
+    );
+    let request = harness.state_mut().poll(NOW + REFRESH_MS).unwrap();
+    harness.run();
+    assert!(shown(&harness, "読み足しています"));
+    harness.state_mut().loaded(&log_frame(
+        &request,
+        &[("2026-11-28T12:40:00Z", "d", 4.0)],
+        true,
+    ));
+    harness.run();
+    let status = harness.state().status();
+    // 3 時間の内の c は、読んだ物（d だけ）で置き換わる。
+    assert_eq!((status.read, status.rows), ("extend", 3));
+    let points = status.points;
+    assert!(shown(
+        &harness,
+        &format!("2026-11-28 12:44 UTC に読み足した（直近 3 時間） ・ 3 行 ・ {points} 点")
+    ));
+    press(&mut harness, RELOAD);
+    let at = NOW + REFRESH_MS + 5000;
+    assert_eq!(harness.state_mut().poll(at), Some(whole(at)));
+    harness.run();
+    assert!(shown(&harness, "すべて読んでいます"));
+    assert_eq!(harness.state().status().full_at, "2026-11-28T12:45:01Z");
+    harness
+        .state_mut()
+        .loaded(&log_frame(&whole(at), LOGS, true));
+    harness.run();
+    assert_eq!(harness.state().status().read, "full");
+    assert!(shown(
+        &harness,
+        &format!("2026-11-28 12:45 UTC にすべて読めた ・ 3 行 ・ {full} 点")
+    ));
+}
+
+#[test]
+fn 手がかりの無い表と途中までの答えと時刻の無い行の在る答えは_今どおり期間の全部を読む() {
+    let mut app = logs_app(false);
+    assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
+    // 途中まで。
+    let mut app = App::new();
+    let request = app.poll(NOW).unwrap();
+    let mut frame = log_frame(&request, LOGS, true);
+    frame.truncated = true;
+    app.loaded(&frame);
+    assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
+    // 時刻の無い行。
+    let mut app = App::new();
+    let request = app.poll(NOW).unwrap();
+    let mut json = log_frame(&request, LOGS, true).to_json();
+    json["values"][0][0] = Value::Null;
+    app.loaded(&Frame::parse(&json.to_string()).unwrap());
+    assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
+}
+
+#[test]
+fn 最後に全部を読み始めてから_6_時間たつと_自動の読み直しでも全部を読む() {
+    let mut app = logs_app(true);
+    let steps = FULL_EVERY_MS / REFRESH_MS;
+    for k in 1..steps {
+        let at = NOW + k * REFRESH_MS;
+        let request = app.poll(at).expect("読み足し");
+        assert_ne!(request, whole(at), "{k} 度目は読み足し");
+        app.loaded(&log_frame(&request, &[], true));
+    }
+    let at = NOW + steps * REFRESH_MS;
+    assert_eq!(app.poll(at), Some(whole(at)));
+}
+
+#[test]
+fn 継げない答えなら_持つ行を出したまま_次の自動の読み直しで全部を読む() {
+    for edit in [
+        // 列の記述が違う。
+        |json: &mut Value| json["fields"][2]["unit"] = json!("USD"),
+        // 手がかり appendOnly が外れた。
+        |json: &mut Value| json["hints"] = json!({}),
+    ] {
+        let mut app = logs_app(true);
+        let request = app.poll(NOW + REFRESH_MS).unwrap();
+        let mut json = log_frame(&request, &[("2026-11-28T12:40:00Z", "d", 4.0)], true).to_json();
+        edit(&mut json);
+        app.loaded(&Frame::parse(&json.to_string()).unwrap());
+        let status = app.status();
+        assert_eq!((status.read, status.rows), ("full", 3));
+        assert_eq!(status.as_of, "2026-11-28T12:34:56Z");
+        assert!(!app.loading());
+        let at = NOW + 2 * REFRESH_MS;
+        assert_eq!(app.poll(at), Some(whole(at)));
+        // 全部を読めたら、また読み足す。
+        app.loaded(&log_frame(&whole(at), LOGS, true));
+        assert_ne!(app.poll(at + REFRESH_MS), Some(whole(at + REFRESH_MS)));
+    }
+}
+
+#[test]
+fn 読めなかった後も_持つ答えがあれば次も読み足す() {
+    let mut app = logs_app(true);
+    assert!(app.poll(NOW + REFRESH_MS).is_some());
+    app.failed(Failure::Busy);
+    let request = app.poll(NOW + 2 * REFRESH_MS).expect("読み足し");
+    // 窓は、持つ答えの終わり（12:34:56）から数える。
+    assert_eq!(request.from, "2026-11-28T09:34:56Z");
+    assert_eq!(request.to, "2026-11-28T12:54:56Z");
+}
+
+#[test]
+fn 期間が_3_時間より短ければ_読み足しの窓は期間の初めから() {
+    let mut app = App::starting("#hours=1");
+    let request = app.poll(NOW).expect("初めの読み");
+    assert_eq!(request, Request::back(NOW, Period::Hour.seconds()));
+    app.loaded(&log_frame(
+        &request,
+        &[("2026-11-28T12:00:00Z", "a", 1.0)],
+        true,
+    ));
+    let at = NOW + REFRESH_MS;
+    let request = app.poll(at).expect("読み足し");
+    assert_eq!(request, Request::back(at, Period::Hour.seconds()));
+    app.loaded(&log_frame(
+        &request,
+        &[("2026-11-28T12:40:00Z", "b", 2.0)],
+        true,
+    ));
+    let status = app.status();
+    assert_eq!((status.read, status.rows), ("extend", 2));
+}
+
+#[test]
+fn 全部の読みが読めなければ_次の自動の読み直しも全部を読む() {
+    let mut app = logs_app(true);
+    let steps = FULL_EVERY_MS / REFRESH_MS;
+    for k in 1..steps {
+        let request = app.poll(NOW + k * REFRESH_MS).expect("読み足し");
+        app.loaded(&log_frame(&request, &[], true));
+    }
+    // 6 時間目の全部の読みが読めない: 次も全部（読み足しに戻らない）。
+    let at = NOW + steps * REFRESH_MS;
+    assert_eq!(app.poll(at), Some(whole(at)));
+    app.failed(Failure::Busy);
+    let at = at + REFRESH_MS;
+    assert_eq!(app.poll(at), Some(whole(at)));
+    app.loaded(&log_frame(&whole(at), LOGS, true));
+    // 読めたら、また読み足す。
+    assert_ne!(app.poll(at + REFRESH_MS), Some(whole(at + REFRESH_MS)));
+}
+
+#[test]
+fn 期間を選び替えると全部を読み_その読みが届かなくても前の期間の答えには読み足さない() {
+    let mut harness = harness(logs_app(true));
+    press(&mut harness, "7 日");
+    let at = NOW + 1000;
+    let week = Request::back(at, Period::Week.seconds());
+    assert_eq!(harness.state_mut().poll(at), Some(week));
+    harness.state_mut().failed(Failure::Busy);
+    let at = at + REFRESH_MS;
+    assert_eq!(
+        harness.state_mut().poll(at),
+        Some(Request::back(at, Period::Week.seconds()))
+    );
+}
+
+/// 手がかり `appendOnly` を書いた結びの表（課題と使用量。使用量の表は期間の絞り `within` を書く）。
+fn appending(mut json: Value) -> Value {
+    json["hints"]["appendOnly"] = json!(true);
+    if json["hints"].get("joined").is_some() {
+        json["hints"]["joined"][0]["tables"][1]["within"] = json!("time");
+    }
+    json
+}
+
+/// 結んだ点で、結ぶ表を 2 つ読み終えた画面（`usage` が `appendOnly` か）。
+fn joined_appending(usage_append: bool) -> Harness<'static, App> {
+    let mut app = App::starting("#source=tracker");
+    app.sources_loaded(three());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(appending(issues())));
+    let mut harness = harness(app);
+    press(&mut harness, JOIN_LABEL);
+    let request = harness.state_mut().poll(NOW + 1000).unwrap();
+    assert_eq!(request.source.as_deref(), Some(TRACKER));
+    harness.state_mut().loaded(&stub_frame(appending(issues())));
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    let usage = if usage_append {
+        appending(usage_table())
+    } else {
+        usage_table()
+    };
+    harness.state_mut().loaded(&stub_frame(usage));
+    harness.run();
+    harness
+}
+
+#[test]
+fn 結んだ点は_結ぶ表がみな足すだけなら表ごとに読み足し_期間の絞りでも新しい行が結びに入る() {
+    let mut harness = joined_appending(true);
+    let status = harness.state().status();
+    assert_eq!((status.read, status.joined.as_str()), ("full", JOIN));
+    let before = status.unmatched.clone();
+    let at = NOW + 1000 + REFRESH_MS;
+    let first = harness.state_mut().poll(at).expect("課題の読み足し");
+    assert_eq!(
+        (first.source.as_deref(), first.from.as_str()),
+        (Some(TRACKER), "2026-11-28T09:34:56Z")
+    );
+    let mut issues = appending(issues());
+    issues["from"] = json!(first.from);
+    issues["to"] = json!(first.to);
+    issues["values"] = json!([[], [], [], []]);
+    harness.state_mut().loaded(&stub_frame(issues));
+    let second = harness.state_mut().poll(at).expect("使用量の読み足し");
+    assert_eq!(
+        (second.table.as_deref(), second.from.as_str()),
+        (Some("usage"), "2026-11-28T09:34:56Z")
+    );
+    // 課題の無い鍵 C-7 の行を足す（期間の絞りで外れれば、相手の無い鍵の数は替わらない）。
+    let mut usage = appending(usage_table());
+    usage["from"] = json!(second.from);
+    usage["to"] = json!(second.to);
+    usage["values"] = json!([["2026-11-28T12:40:00Z"], ["C-7"], ["opus"], [1.0]]);
+    harness.state_mut().loaded(&stub_frame(usage));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!(status.read, "extend");
+    assert_eq!(status.rows, 10);
+    assert_ne!(status.unmatched, before);
+}
+
+#[test]
+fn 結んだ点で_1_つの表に手がかりが無ければ_結ぶ表みな期間の全部を読む() {
+    let mut harness = joined_appending(false);
+    let at = NOW + 1000 + REFRESH_MS;
+    let request = harness.state_mut().poll(at).unwrap();
+    assert_eq!(request.from, whole(at).from);
 }

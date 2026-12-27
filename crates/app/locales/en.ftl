@@ -5,8 +5,15 @@
 ## 上の帯
 
 top-period = Period
-top-reload = Reload
-top-read-at = Read { $time } · { $rows ->
+top-reload = Reload all
+top-read-at = Read all { $time } · { $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    } · { $points ->
+        [one] 1 pt
+       *[other] { $points } pts
+    }
+top-extended-at = Topped up { $time } (last 3 h) · { $rows ->
         [one] 1 row
        *[other] { $rows } rows
     } · { $points ->
@@ -20,7 +27,8 @@ top-counts = { $rows ->
         [one] 1 pt
        *[other] { $points } pts
     }
-top-loading = Loading
+top-loading = Loading all
+top-extending = Topping up
 # 上の帯の言語の選び箱の、読み上げの名（画面には出ない。箱には今の言語の名が出る）。
 top-language = Language
 # 上の帯の、読めた時刻と数の後ろの区切り（自動の読み直しの間の字の前に置く）。

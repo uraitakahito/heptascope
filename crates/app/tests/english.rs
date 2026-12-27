@@ -129,14 +129,14 @@ fn choose_lang(harness: &mut Harness<'_, App>, label: &str, name: &str) {
 fn 上の帯の選び箱で_英語と日本語を行き来し_割り当てと選びは保つ() {
     let mut harness = shown_with(App::starting("#color=role"), sample(), 1280.0);
     assert_eq!(harness.state().lang(), Lang::Ja);
-    assert!(has(&harness, "読み直す"));
+    assert!(has(&harness, "すべて読み直す"));
     assert_eq!(harness.state().status().lang, "ja");
 
     choose_lang(&mut harness, "言語", "English");
     assert_eq!(harness.state().lang(), Lang::En);
     assert_eq!(harness.state().status().lang, "en");
     for text in [
-        "Reload",
+        "Reload all",
         "Scatter (2D)",
         "Space (3D)",
         "Fields",
@@ -145,7 +145,7 @@ fn 上の帯の選び箱で_英語と日本語を行き来し_割り当てと選
     ] {
         assert!(has(&harness, text), "「{text}」が在る");
     }
-    assert!(!has(&harness, "読み直す"));
+    assert!(!has(&harness, "すべて読み直す"));
     assert!(
         harness
             .query_by_role_and_label(Role::ComboBox, "X axis")
@@ -156,7 +156,7 @@ fn 上の帯の選び箱で_英語と日本語を行き来し_割り当てと選
 
     choose_lang(&mut harness, "Language", "日本語");
     assert_eq!(harness.state().lang(), Lang::Ja);
-    assert!(has(&harness, "読み直す"));
+    assert!(has(&harness, "すべて読み直す"));
     assert_eq!(harness.state().status().color, "role");
 }
 
@@ -289,7 +289,7 @@ fn 英語の字は_左の盤と上の帯からはみ出さない() {
 
 #[test]
 fn 上の帯は_狭い窓でも重ならず_入らない時刻と数を落とす() {
-    // 言語の選び箱を置く分、狭い窓では読めた時刻と数が「読み直す」に重なりうる。入りきる字だけを出す。
+    // 言語の選び箱を置く分、狭い窓では読めた時刻と数が「すべて読み直す」に重なりうる。入りきる字だけを出す。
     // 量れるのは英語だけ（日本語の字は試験の font に無く、代わりの印の幅になる）。日本語の上の帯は写しで見る。
     for width in [1280.0, 900.0, 800.0, 700.0, 680.0, 640.0] {
         let harness = english("", sample(), width);
@@ -299,10 +299,10 @@ fn 上の帯は_狭い窓でも重ならず_入らない時刻と数を落とす
     let wide = english("", sample(), 1280.0);
     assert!(anywhere(
         &wide,
-        "Read 2026-11-28 12:34 UTC · 5 rows · 4 pts"
+        "Read all 2026-11-28 12:34 UTC · 5 rows · 4 pts"
     ));
     let narrow = english("", sample(), 880.0);
-    assert!(!anywhere(&narrow, "Read 2026-11-28"));
+    assert!(!anywhere(&narrow, "Read all 2026-11-28"));
     assert!(anywhere(&narrow, "5 rows · 4 pts"));
 }
 
@@ -318,7 +318,7 @@ fn 狭い窓では_名を落とし_それも入らなければ言語の選び箱
             .1
     };
     // 右の端に寄せた歯車（読み上げの名「Settings」）が、窓の右の端の近くで、そのすぐ左に選び箱（読み上げの名「Language」）、
-    // それが「Reload」の右に在り、どの部品にも重ならない。
+    // それが「Reload all」の右に在り、どの部品にも重ならない。
     let at_right = |harness: &Harness<'_, App>, width: f32| {
         let (gear, chooser) = (at(harness, "Settings"), at(harness, "Language"));
         assert!(
@@ -329,28 +329,29 @@ fn 狭い窓では_名を落とし_それも入らなければ言語の選び箱
             gear.min.x > chooser.max.x && gear.min.x - chooser.max.x < 20.0,
             "{width}: 選び箱は歯車のすぐ左（{chooser:?}・{gear:?}）"
         );
-        assert!(chooser.min.x > at(harness, "Reload").max.x);
+        assert!(chooser.min.x > at(harness, "Reload all").max.x);
         apart(&top_items(harness), &format!("英語・{width}・上の帯"));
     };
-    // 広い窓: 名と、右の端の選び箱と歯車（英語の名から「Reload」までは 610 ほど。選び箱は区切り込みで 100 ほど、歯車は
-    // 30 ほど。歯車を足したので、名を落とす窓は 750 から 780 ほどに上がった。HEPTASCOPE-19）。
+    // 広い窓: 名と、右の端の選び箱と歯車（英語の名から「Reload all」までは 630 ほど。選び箱は区切り込みで 100 ほど、歯車は
+    // 30 ほど。歯車を足したので、名を落とす窓は 750 から 780 ほどに上がった（HEPTASCOPE-19）。「Reload」を「Reload all」にして
+    // 800 ほどに上がった（HEPTASCOPE-15））。
     for width in [900.0, 800.0] {
         let wide = english("", sample(), width);
         assert!(named(&wide), "{width}: 名を残す");
         at_right(&wide, width);
     }
     // 名を置くと選び箱が入らない窓: 名を落とし、選び箱を右の端に。
-    let nameless = english("", sample(), 680.0);
+    let nameless = english("", sample(), 700.0);
     assert!(!named(&nameless));
-    at_right(&nameless, 680.0);
-    // それも入らない窓: 右に寄せず「Reload」の後ろに置く（重ねない。窓の外へ出る分は切れる）。
-    for width in [640.0, 450.0] {
+    at_right(&nameless, 700.0);
+    // それも入らない窓: 右に寄せず「Reload all」の後ろに置く（重ねない。窓の外へ出る分は切れる）。
+    for width in [680.0, 640.0, 450.0] {
         let tight = english("", sample(), width);
         apart(&top_items(&tight), &format!("英語・{width}・上の帯"));
-        let (chooser, reload) = (at(&tight, "Language"), at(&tight, "Reload"));
+        let (chooser, reload) = (at(&tight, "Language"), at(&tight, "Reload all"));
         assert!(
             chooser.min.x > reload.max.x && chooser.min.x - reload.max.x < 40.0,
-            "{width}: 「Reload」のすぐ後ろ（{chooser:?}・{reload:?}）"
+            "{width}: 「Reload all」のすぐ後ろ（{chooser:?}・{reload:?}）"
         );
         // 歯車は選び箱のすぐ後ろ（640 の窓では、窓に収まる）。
         let gear = at(&tight, "Settings");
@@ -823,14 +824,14 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
     };
     // 広い窓: 時刻と数の後ろに間。
     let wide = english("", sample(), 1280.0);
-    assert!(anywhere(&wide, "Read 2026-11-28 12:34 UTC"));
+    assert!(anywhere(&wide, "Read all 2026-11-28 12:34 UTC"));
     assert!(anywhere(&wide, "· every 10 min"));
     // 時刻が入らない窓（880）では、間の字から落とす（数だけ）。止めていれば、数の後ろに止めている字を残す。
     let narrow = english("", sample(), 880.0);
-    assert!(!anywhere(&narrow, "Read 2026-11-28"));
+    assert!(!anywhere(&narrow, "Read all 2026-11-28"));
     assert!(!anywhere(&narrow, "every 10 min"));
     let narrow = stopped(880.0);
-    assert!(!anywhere(&narrow, "Read 2026-11-28"));
+    assert!(!anywhere(&narrow, "Read all 2026-11-28"));
     assert!(anywhere(&narrow, "auto reload off"));
     // 止めた時: どの窓でも重ならず、時刻と数を落としても止めている字は残る（字の入らない窓では、歯車の名で言う）。
     for width in [1280.0, 900.0, 800.0, 700.0, 680.0, 640.0] {

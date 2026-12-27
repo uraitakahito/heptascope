@@ -5,7 +5,7 @@ heptascope のサーバーが答えるパスの決まり。口ごとの引数・
 画面が読むのは `/api/frame`（データソースの frame の中継）と `/api/sources`（データソースの一覧）の 2 つ。
 
 - データソースは、受け渡しの frame（[受け渡し](../protocol.html) の `heptascope/1`）をそのまま返す物。作り方は [データソースを作る](../sources.html)、設定の書き方は [動かす](../run.html) の「設定」。
-- heptascope は行を作らず、覚えない（控えも cache も持たない）。
+- heptascope の server は行を作らず、覚えない（控えも cache も持たない）。画面は、表示している間だけ読んだ行を memory に持つ（手がかり `appendOnly` の表は、自動の読み直しで続きの分だけを読む。閉じれば消える）。
 - 画面は、データソースを直に読まない（読むのは server）。だから CSP は変わらない。
 - 前のパス `GET /api/rows` は無い（404）。
 

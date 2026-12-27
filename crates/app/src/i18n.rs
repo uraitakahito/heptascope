@@ -431,10 +431,10 @@ mod tests {
     #[test]
     fn 言語を置くと_同じ鍵がその言語の字になる() {
         set(Lang::En);
-        assert_eq!(t("top-reload"), "Reload");
+        assert_eq!(t("top-reload"), "Reload all");
         assert_eq!(label(&usage(), "costPerResponse"), "Cost/request (USD)");
         set(Lang::Ja);
-        assert_eq!(t("top-reload"), "読み直す");
+        assert_eq!(t("top-reload"), "すべて読み直す");
         assert_eq!(Lang::ALL.map(Lang::id), ["ja", "en"]);
         assert_eq!(Lang::parse("en"), Some(Lang::En));
         assert_eq!(Lang::parse("EN"), None);

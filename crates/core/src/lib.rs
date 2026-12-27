@@ -15,6 +15,7 @@
 //!   点の 3D の位置（[`positions`]）・軸の写し（[`Scale`]）と目盛りの字の間引き（[`labels`]）・そろえた軸の箱の辺（[`edges`]）と、
 //!   刻みを決めた目盛り（[`ticks_by`]）。
 //! - [`shape`] は、点の形の段。値を、点の数がほぼ同じになる段に分け（[`levels`]）、段の値の幅を凡例の字にする（[`level_texts`]）。
+//! - [`splice`] は、読み足し。画面が持つ frame に、直近の窓だけを読んだ frame を継ぐ（手がかり `appendOnly` の表だけ）。
 //! - `sample` は、試験の見本の frame の作り手（試験と、feature `sample` を有効にした時だけ。本番の build には入らない）。
 pub mod align;
 pub mod dim;
@@ -25,6 +26,7 @@ pub mod points;
 pub mod sample;
 pub mod shape;
 pub mod space;
+pub mod splice;
 pub mod timeline;
 pub mod view;
 

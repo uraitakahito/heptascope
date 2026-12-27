@@ -342,7 +342,8 @@ impl Column {
     }
 }
 
-/// 見せ方の手がかり（初めの見え方だけを決める）。無い列・役の合わない列・知らない語は捨ててある。
+/// 手がかり。多くは見せ方（初めの見え方だけを決める）で、結び（`joined`）・表の一覧（`tables`）・読み足してよいか（`appendOnly`）は
+/// 読み方の手がかり。無い列・役の合わない列・知らない語は捨ててある。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hints {
     /// 散布図の初めの割り当て（`z` は使わない）。
@@ -358,6 +359,9 @@ pub struct Hints {
     pub joined: Vec<Joined>,
     /// データソースの表の一覧（並びの初めが既定の表）。書かれていなければ空。形の悪い項と、2 度目の名は捨ててある。
     pub tables: Vec<SourceTable>,
+    /// この表の行は足されるだけ（書いた行の `time` と値が後から替わらず、列の記述が窓で替わらない）と、データソースが述べたか
+    /// （`"appendOnly": true` の時だけ真）。真なら、画面は自動の読み直しで直近の分だけを読み足す（[`crate::splice`]）。
+    pub append_only: bool,
 }
 
 /// データソースの表 1 つ（手がかりの `tables` の項）。
@@ -1204,6 +1208,9 @@ impl Serialize for HintsOut<'_> {
             let tables: Vec<Value> = hints.tables.iter().map(SourceTable::json).collect();
             map.serialize_entry("tables", &tables)?;
         }
+        if hints.append_only {
+            map.serialize_entry("appendOnly", &true)?;
+        }
         map.end()
     }
 }
@@ -1866,6 +1873,7 @@ fn hints(value: Option<&Value>, fields: &[Field], source: &str, table: Option<&s
             _ => Vec::new(),
         },
         tables: source_tables(obj.get("tables")),
+        append_only: obj.get("appendOnly") == Some(&Value::Bool(true)),
     }
 }
 
@@ -2264,6 +2272,26 @@ mod tests {
         v["fields"].as_array_mut().unwrap().push(field);
         v["values"].as_array_mut().unwrap().push(values);
         v
+    }
+
+    #[test]
+    fn 手がかり_append_only_は真の時だけ立ち_書き出しでも残る() {
+        for (value, want) in [
+            (json!(true), true),
+            (json!(false), false),
+            (json!("yes"), false),
+            (json!(1), false),
+        ] {
+            let mut v = minimal();
+            v["hints"] = json!({"appendOnly": value});
+            let frame = read(v).unwrap();
+            assert_eq!(frame.hints.append_only, want, "{value}");
+            assert_eq!(
+                frame.to_json()["hints"].get("appendOnly").cloned(),
+                want.then_some(json!(true))
+            );
+        }
+        assert!(!read(minimal()).unwrap().hints.append_only);
     }
 
     fn err(v: Value) -> FrameError {

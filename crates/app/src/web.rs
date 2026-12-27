@@ -372,7 +372,8 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 /// `data-y`・`data-z`・`data-x-scale`・`data-y-scale`・`data-z-scale`・`data-align`・`data-align-note`・`data-bands`・`data-scatter-bands`・`data-color`・`data-size`・`data-shape`・`data-shape-steps`・`data-selected`・`data-terms`・`data-links`・`data-renderer`・`data-draw`・`data-fps`・`data-gpu-ms`・`data-settled`・`data-drawn`・`data-probe`・
 /// `data-probe-color`・`data-probe-floor`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
-/// `data-raw-rows`・`data-join-failure`）。
+/// `data-raw-rows`・`data-join-failure`・`data-refresh`・`data-read`・`data-full-at`・`data-settings`・`data-gear-at`・`data-lang-at`・
+/// `data-refresh-at`）。
 fn write(status: &Status) {
     let Some(body) = web_sys::window()
         .and_then(|window| window.document())
@@ -448,6 +449,9 @@ fn write(status: &Status) {
         // `joinFailure` は、属性の名では `data-join-failure`。
         ("joinFailure", status.join_failure.to_owned()),
         ("refresh", status.refresh.to_owned()),
+        ("read", status.read.to_owned()),
+        // `fullAt` は、属性の名では `data-full-at`。
+        ("fullAt", status.full_at.clone()),
         ("settings", status.settings.to_owned()),
         // `gearAt`・`langAt`・`refreshAt` は、属性の名では `data-gear-at`・`data-lang-at`・`data-refresh-at`。
         ("gearAt", status.gear_at.clone()),
