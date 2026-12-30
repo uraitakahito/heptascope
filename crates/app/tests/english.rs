@@ -849,7 +849,8 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
         }
         // 帯の字は 1 つの字で、前の字（時刻と数）と「 · 」でつなぐ。止めている字だけの時は、頭に空白も「·」も付けない。
         let labels = band_labels(&harness, "auto reload off");
-        assert!(width < 800.0 || !labels.is_empty(), "{width}: 帯の字");
+        // 800 では帯の字は入らない（止めている字は歯車の名だけで言う。上の anywhere は歯車の名にも当たる）。
+        assert!(width < 900.0 || !labels.is_empty(), "{width}: 帯の字");
         for label in labels {
             assert!(
                 label == "auto reload off" || label.ends_with(" pts · auto reload off"),
