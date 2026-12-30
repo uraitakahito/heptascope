@@ -6883,9 +6883,13 @@ fn 言語の名の中心は_一覧を押せる枠になってから書く() {
         .get_by_role_and_label(Role::ComboBox, "言語")
         .click();
     harness.step();
-    assert_eq!(harness.state().status().lang_at.split(';').count(), 1);
+    // 初めの枠は箱の中心だけ（空でない 1 点で、次の枠の頭と同じ）。
+    let first = harness.state().status().lang_at;
+    assert!(!first.is_empty());
+    assert_eq!(first.split(';').count(), 1);
     harness.step();
     let at = harness.state().status().lang_at;
+    assert_eq!(at.split(';').next(), Some(first.as_str()));
     let spots: Vec<Pos2> = at
         .split(';')
         .map(|spot| {

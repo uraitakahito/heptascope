@@ -47,7 +47,8 @@ test.describe('ブラウザの言語が日本語（ja-JP）', () => {
 
   test('選び箱で English を選ぶと覚え、# の無い URL で開き直しても英語', async ({ page }) => {
     await openReady(page);
-    // data-lang-at: 選び箱の中心と、一覧を開いていれば、言語の名の中心（日本語・English の順）。
+    // data-lang-at: 選び箱の中心と、一覧を開いていれば、言語の名の中心（日本語・English の順）。一覧を開いた初めの枠は箱の中心だけで、
+    // 一覧の大きさを測り終えて押せる枠になってから、名の中心が加わる（だから 3 点を待ってから押す）。
     const spots = async () => ((await body(page).getAttribute('data-lang-at')) ?? '').split(';').map((p) => p.split(',').map(Number));
     const [box] = await spots();
     await page.mouse.click(box[0], box[1]);
