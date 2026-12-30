@@ -6875,6 +6875,36 @@ fn 選び箱で選んだ言語だけを覚える印にし_lang_で開いただ�
 }
 
 #[test]
+fn 言語の名の中心は_一覧を押せる枠になってから書く() {
+    // 一覧を開いた初めの枠は、egui が一覧の大きさを測る枠（見えず、押せない。名の部品の幅が後の枠と違い、中心もずれる）。その枠では言語の名の
+    // 中心を書かない（ブラウザは押しと離しのたびに枠を描くので、書いてすぐ押すと、押しが一覧に当たらず、一覧が閉じるだけになる）。
+    let mut harness = loaded(answer(sample()));
+    harness
+        .get_by_role_and_label(Role::ComboBox, "言語")
+        .click();
+    harness.step();
+    // 初めの枠は箱の中心だけ（空でない 1 点で、次の枠の頭と同じ）。
+    let first = harness.state().status().lang_at;
+    assert!(!first.is_empty());
+    assert_eq!(first.split(';').count(), 1);
+    harness.step();
+    let at = harness.state().status().lang_at;
+    assert_eq!(at.split(';').next(), Some(first.as_str()));
+    let spots: Vec<Pos2> = at
+        .split(';')
+        .map(|spot| {
+            let (x, y) = spot.split_once(',').unwrap();
+            pos2(x.parse().unwrap(), y.parse().unwrap())
+        })
+        .collect();
+    assert_eq!(spots.len(), 1 + Lang::ALL.len());
+    // 書いた中心は、言語の名の部品の上にある。
+    assert!(harness.get_by_label("English").rect().contains(spots[2]));
+    click_at(&mut harness, spots[2]);
+    assert_eq!(harness.state_mut().take_lang(), Some(Lang::En));
+}
+
+#[test]
 fn 設定の画面を開いている間は_space_で再生せず_esc_は時の窓も選んだ点も外さずに閉じるだけ() {
     // 時の窓: Space で再生せず、Esc で外さない。
     let start = win(day(10), day(12));

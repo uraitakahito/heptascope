@@ -421,7 +421,7 @@ pub struct App {
     settings: Option<settings::Topic>,
     /// 最後に描いた歯車の中心（`data-gear-at`）。
     gear_spot: Option<Pos2>,
-    /// 最後に描いた言語の選び箱の中心と、一覧を開いていれば、その名の中心（[`Lang::ALL`] の順。`data-lang-at`）。
+    /// 最後に描いた言語の選び箱の中心と、一覧を押せる枠で描いていれば、その名の中心（[`Lang::ALL`] の順。`data-lang-at`）。
     lang_spots: Vec<Pos2>,
     /// 最後に描いた設定の画面の、自動の読み直しの間の button の中心（[`Refresh::ALL`] の順。描いていなければ空。`data-refresh-at`）。
     refresh_spots: Vec<Pos2>,
@@ -2116,7 +2116,11 @@ impl App {
                     // 鍵盤（Enter・Space）で選んだ時も一覧を閉じる（egui の既定は、押した時だけ閉じる。開いたままだと、
                     // 画面の鍵（Space・Esc）を取れない）。
                     let item = ui.selectable_value(&mut chosen, lang, lang.name());
-                    items.push(item.rect.center());
+                    // 一覧を開いた初めの枠は、egui が大きさを測る枠（見えず、押せない）なので、名の中心を書かない（e2e が
+                    // 書いてすぐ押すと、押しが一覧に当たらない）。
+                    if !ui.is_sizing_pass() {
+                        items.push(item.rect.center());
+                    }
                     if item.clicked() {
                         ui.close();
                     }
@@ -2124,7 +2128,7 @@ impl App {
             })
             .response
             .accessible_name(t("top-language"));
-        // 箱の中心と、一覧を開いていれば、その名の中心（[`Lang::ALL`] の順）。
+        // 箱の中心と、一覧を押せる枠で描いていれば、その名の中心（[`Lang::ALL`] の順）。
         self.lang_spots = std::iter::once(response.rect.center())
             .chain(items)
             .collect();
