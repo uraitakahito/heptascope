@@ -848,19 +848,28 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
             );
         }
         // 帯の字は 1 つの字で、前の字（時刻と数）と「 · 」でつなぐ。止めている字だけの時は、頭に空白も「·」も付けない。
-        for label in band_labels(&harness, "auto reload off") {
+        let labels = band_labels(&harness, "auto reload off");
+        assert!(width < 800.0 || !labels.is_empty(), "{width}: 帯の字");
+        for label in labels {
             assert!(
-                label == "auto reload off" || label.ends_with(" points · auto reload off"),
+                label == "auto reload off" || label.ends_with(" pts · auto reload off"),
                 "{width}: {label:?}"
             );
         }
     }
 }
 
-/// 上の帯の字で、`tail` で終わる物（歯車の読み上げの名「Settings (…)」は除く）。
+/// 上の帯の字（部品の名か値）で、`tail` で終わる物（歯車の読み上げの名「Settings (…)」は除く）。
 fn band_labels(harness: &Harness<'_, App>, tail: &str) -> Vec<String> {
     harness
-        .query_all_by(|node| node.label().is_some_and(|l| l.ends_with(tail)))
-        .filter_map(|node| node.label())
+        .query_all_by(|node| {
+            node.label()
+                .or_else(|| node.value())
+                .is_some_and(|l| l.ends_with(tail))
+        })
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            node.label().or_else(|| node.value())
+        })
         .collect()
 }
