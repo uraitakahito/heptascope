@@ -38,8 +38,12 @@ jobs:
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$HOME/docs-tools/bin"
           echo "$HOME/docs-tools/bin" >> "$GITHUB_PATH"
       # mdbook build と、「サーバーの API」のページ（Redoc。docs/api-reference/）を本に置く。同梱の Redoc の版も見る。
+      # mdbook は include の先が無くても ERROR の行を出すだけで exit 0 なので、ERROR・WARN の行が出たら落とす（ci/mdbook-build.sh）。
       - name: 本を作る
         run: ci/docs-build.sh
+      # 上の検査が、本物の mdbook の出力で欠けを当てるか（mdbook の版を上げて出力の形が変わった時に、黙って通らないように）。
+      - name: 欠けた本で落ちるかを見る
+        run: ci/test-mdbook-build.sh --with-mdbook
       # 本の「サーバーの API」のページを、本物のブラウザで見る（e2e/docs-tests。描ける・外へ出ない・前の api.html の送り）。
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
