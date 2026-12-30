@@ -1,9 +1,8 @@
 // 空間の描く速さの板（docs/src/ui.md の「描く速さの板」）。数え方は crates/app/src/meter.rs の試験が、出し方と字は
 // crates/app/tests/screen.rs が見る。ここでは、ブラウザで本当に数え、止まると「止まっている」に替わり、GPU の長さの道が
 // WebGPU と WebGL2 で分かれるかを見る（数の大きさは、流す環境の速さで替わるので見ない）。
-import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { body, collectProblems, openReady } from './helpers';
+import { body, collectProblems, openReady, test, expect } from './helpers';
 
 /** `data-fps` が書き替わるたびに、その値を控える（引いている間の値を、引き終えた後に読む）。 */
 async function watchFps(page: Page): Promise<() => Promise<string[]>> {

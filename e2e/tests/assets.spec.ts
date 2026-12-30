@@ -1,7 +1,6 @@
 // 配る物（画面の file と /api/frame）の答えを、ブラウザの外から見る: 型・CSP・gzip。
-import { expect, test } from '@playwright/test';
 import { gunzipSync } from 'node:zlib';
-import { SAMPLE, HEPTASCOPE, raw } from './helpers';
+import { NOW, SAMPLE, HEPTASCOPE, raw, test, expect } from './helpers';
 
 test('wasm は application/wasm で配り、入口の答えの CSP は wasm だけを許す', async () => {
   const wasm = await raw(`${HEPTASCOPE}/heptascope_bg.wasm`);
@@ -35,7 +34,7 @@ test('画面の file と /api/frame は、gzip を受ける問いに gzip で返
     expect(gunzipSync(zipped.body).equals(plain.body), path).toBeTruthy();
   }
 
-  const to = new Date();
+  const to = new Date(NOW);
   const from = new Date(to.getTime() - 31 * 24 * 3_600_000);
   const got = await raw(`${HEPTASCOPE}/api/frame?from=${from.toISOString()}&to=${to.toISOString()}`, { 'accept-encoding': 'gzip' });
   expect(got.status).toBe(200);

@@ -4,8 +4,8 @@
 // heptascope（playwright.config.ts の 5 つ目の heptascope）。tracker の既定の表（課題の見積もり）が、自分の表と e2e の usage の表（課題を
 // 持つ使用量）の結び issue-cost を述べる（データソースをまたぐ結び）。点の種類の button と右の盤の字は canvas の中なので、画面が
 // data-kinds-at に書く中心を押し、data- の欄で確かめる。
-import { expect, test, type Page } from '@playwright/test';
-import { HEPTASCOPE, JOINED, RECORDS, SAMPLE, WITH_JOINS, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
+import type { Page } from '@playwright/test';
+import { HEPTASCOPE, JOINED, RECORDS, SAMPLE, WITH_JOINS, body, collectProblems, expectCounts, expectSlots, openReady, test, expect } from './helpers';
 
 /** 点の種類の段の `k` 番目の button の中心（`data-kinds-at`。0 は「データソースのまま」）。 */
 async function kindAt(page: Page, k: number): Promise<{ x: number; y: number }> {

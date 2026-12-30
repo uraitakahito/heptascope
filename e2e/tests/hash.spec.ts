@@ -1,7 +1,6 @@
 // 入口の URL の `#` の引数（初めの期間と欄の割り当て。docs/src/ui.md の「URL の引数」）。
 // canvas の中の部品（期間の選び・欄の選び・「読み直す」）は DOM から押せないので、期間と欄は、この引数で替えて見る。
-import { expect, test } from '@playwright/test';
-import { SAMPLE, body, collectProblems, expectCounts, expectSlots, openReady } from './helpers';
+import { SAMPLE, body, collectProblems, expectCounts, expectSlots, openReady, test, expect } from './helpers';
 
 const DAY = 24 * 3_600_000;
 

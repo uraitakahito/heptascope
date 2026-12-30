@@ -1,7 +1,6 @@
 // 空間の画面（3D。docs/src/ui.md の「空間」）。canvas の中の部品（上の帯の切り替え）は DOM から押せないので、
 // 入口の URL の `#view=space` で開いて見る。
-import { expect, test } from '@playwright/test';
-import { FG, SAMPLE, SPACE_BG, body, collectProblems, colorGap, expectCounts, expectSlots, openReady, pngColors, probeColor } from './helpers';
+import { FG, SAMPLE, SPACE_BG, body, collectProblems, colorGap, expectCounts, expectSlots, openReady, pngColors, probeColor, test, expect } from './helpers';
 
 test('#view=space で開くと、空間の画面を既定の割り当てで出し、点を GPU で描く（console の誤りと CSP の違反は 0）', async ({ page }) => {
   const problems = collectProblems(page);

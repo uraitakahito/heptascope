@@ -1,8 +1,7 @@
 // 条件を URL に書く（docs/src/ui.md の「URL の引数」）。画面で条件を替えると、落ち着いてから（0.3 秒。何かを引いている間と
 // 再生している間は待つ）URL の # を、履歴を増やさずに今の条件に書き替える。読み込み直すと、その # を読んで同じ条件で開く。
 // 開いただけでは書かない。
-import { expect, test } from '@playwright/test';
-import { STUB, WITH_SOURCES, body, collectProblems, expectSlots, openReady } from './helpers';
+import { STUB, WITH_SOURCES, body, collectProblems, expectSlots, openReady, test, expect } from './helpers';
 
 /** 書き替えを待つ時間（0.3 秒）より十分長く待つ。 */
 const SETTLED = 1_000;

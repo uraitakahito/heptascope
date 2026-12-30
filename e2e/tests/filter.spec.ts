@@ -1,7 +1,6 @@
 // 表と絞り（docs/src/ui.md の「表」）。表の行を押す試験は、画面の試験（crates/app/tests/screen.rs）で見る。ここは、入口の
 // URL の `#filter` が、表の行と、窓の内の点と、空間で描く点を減らすことを見る。
-import { expect, test } from '@playwright/test';
-import { SAMPLE, body, collectProblems, openReady } from './helpers';
+import { SAMPLE, body, collectProblems, openReady, test, expect } from './helpers';
 
 test('#filter=haiku で開くと、Haiku の点だけが表と図に残る', async ({ page }) => {
   const problems = collectProblems(page);

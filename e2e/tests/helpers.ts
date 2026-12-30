@@ -1,7 +1,26 @@
 // 試験の道具。
-import { expect, type Page } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { inflateSync } from 'node:zlib';
+
+/**
+ * 試験の「今」（UNIX の時刻のミリ秒。playwright.config.ts の NOW）。データソースの代わり（frame-stub.mjs）は、この時刻から見本の行を
+ * 置き、どの試験のブラウザの時計も、この時刻から流れる（下の `test`）。試験の側で窓や問いの時刻を作る時も、本当の今でなく、これを使う。
+ */
+export const NOW = Date.parse(process.env.HEPTASCOPE_E2E_NOW ?? '');
+
+/**
+ * 試験（`@playwright/test` の `test` の代わりに使う）。どの context も、ブラウザの時計を `NOW` にしてから使う（`setSystemTime`:
+ * Date だけを替え、時は流れたまま。timer は止めない）。画面は点のまとめの鍵の時刻から点のずらしを決めるので、本当の今で開くと、
+ * UTC の時ごとに点の置き場が替わり、写しの画素を見る試験が時によって落ちる。
+ */
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.clock.setSystemTime(NOW);
+    await use(context);
+  },
+});
+export { expect };
 
 /** 既定のデータソース（どの heptascope でも、HEPTASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
 export const RECORDS = 'records';
@@ -55,7 +74,7 @@ export const STUB = {
 };
 
 /**
- * 見本の行（frame-stub.mjs の records の使用量の表。stub が、起きた時の「今」から作る）を、画面が数えた時の数。
+ * 見本の行（frame-stub.mjs の records の使用量の表。stub が、試験の「今」（NOW）から作る）を、画面が数えた時の数。
  * 在るのは 8 行: 直近の 6 行（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ agent type で、1 点にまとまる）と、
  * 10 日前の 1 行と、40 日前の 1 行。
  */

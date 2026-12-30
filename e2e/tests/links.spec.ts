@@ -4,8 +4,8 @@
 // links の無い見本（パス /records）を読む heptascope（baseURL）。
 // 行き先（tracker.example）は起こさない（画面は link を開くだけで、先を読まない）。点は、絞りの字でセッションを選び分けてから、
 // 空間のいちばん手前の点（data-probe）を押して選ぶ（見本のセッションは e2e/frame-stub.mjs）。
-import { expect, test, type Page } from '@playwright/test';
-import { CONFIGURED, HEPTASCOPE, body, collectProblems, openReady } from './helpers';
+import type { Page } from '@playwright/test';
+import { CONFIGURED, HEPTASCOPE, body, collectProblems, openReady, test, expect } from './helpers';
 
 /** 空間で、絞りの字 `session` に合う点のうち、いちばん手前の点を押して選ぶ。 */
 async function choose(page: Page, base: string, session: string): Promise<void> {
