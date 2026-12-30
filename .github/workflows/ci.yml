@@ -76,6 +76,8 @@ jobs:
       - run: ci/test-is-newest-release.sh
       # PR が文書だけを変えたかの判じ（ci/docs-only.sh。job changes が使う）の試験。
       - run: ci/test-docs-only.sh
+      # 本の作りの検査（ci/mdbook-build.sh。ci/docs-build.sh が使う）の試験。偽の mdbook で、ERROR・WARN の行と exit を見る。
+      - run: ci/test-mdbook-build.sh
       # 口の OpenAPI の docs（docs/api-reference/heptascope.openapi.json）が、server の code（feature openapi）から作った物と同じか。
       # 違えば、ci/gen-openapi.sh を流して commit する。文書だけの PR でも流す（json を手で直しても落ちる）。
       - run: cargo clippy --locked -p heptascope --all-targets --features openapi -- -D warnings
