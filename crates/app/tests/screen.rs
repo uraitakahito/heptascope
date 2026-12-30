@@ -115,6 +115,18 @@ fn loaded(answer: Frame) -> Harness<'static, App> {
     harness(app)
 }
 
+/// 上の帯の字（読めた時刻と数に、入れば自動の読み直しの間を空白 1 つで続けた 1 つの字）が、`head` で始まるか。
+/// 間の字が入るかは窓と字の長さで替わるので、時刻と数だけを見る試験が使う。
+fn band_starts(harness: &Harness<'_, App>, head: &str) -> bool {
+    harness
+        .query_all_by(|node| {
+            node.label()
+                .is_some_and(|l| l == head || l.starts_with(&format!("{head} ・ ")))
+        })
+        .next()
+        .is_some()
+}
+
 /// その名の部品が在るか。軸の名（`横: 時刻`・`X: モデル` など）は、後ろに「1 マス」の字が付いていても在るとみなす
 /// （[`axis_label`]）。
 fn shown(harness: &Harness<'_, App>, label: &str) -> bool {
@@ -6819,7 +6831,7 @@ fn 帯に自動の読み直しの間を出し_止めると止めている字と�
     let mut harness = loaded(answer(sample()));
     assert!(shown(
         &harness,
-        "2026-11-28 12:34 UTC に読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
     ));
     assert!(harness.query_by_label(GEAR).is_some());
     harness.get_by_label(GEAR).click();
@@ -6831,7 +6843,7 @@ fn 帯に自動の読み直しの間を出し_止めると止めている字と�
     assert_eq!(harness.state().status().refresh, "off");
     assert!(shown(
         &harness,
-        "2026-11-28 12:34 UTC に読めた ・ 5 行 ・ 4 点 ・ 自動の読み直しは止めている"
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 自動の読み直しは止めている"
     ));
     // 止めている間は、歯車の読み上げの名でも言う（帯の字が入らない窓でも見える印と同じ時）。
     assert!(harness.query_by_label(GEAR).is_none());
@@ -7032,7 +7044,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
     let mut harness = harness(logs_app(true));
     let full = harness.state().status().points;
     assert!(
-        shown(
+        band_starts(
             &harness,
             &format!("2026-11-28 12:34 UTC にすべて読めた ・ 3 行 ・ {full} 点")
         ),
@@ -7052,7 +7064,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
     // 3 時間の内の c は、読んだ物（d だけ）で置き換わる。
     assert_eq!((status.read, status.rows), ("extend", 3));
     let points = status.points;
-    assert!(shown(
+    assert!(band_starts(
         &harness,
         &format!("2026-11-28 12:44 UTC に読み足した（直近 3 時間） ・ 3 行 ・ {points} 点")
     ));
@@ -7072,7 +7084,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
         (status.read, status.full_at.as_str()),
         ("full", "2026-11-28T12:45:01Z")
     );
-    assert!(shown(
+    assert!(band_starts(
         &harness,
         &format!("2026-11-28 12:45 UTC にすべて読めた ・ 3 行 ・ {full} 点")
     ));
