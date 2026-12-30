@@ -849,9 +849,15 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
         }
         // 帯の字は 1 つの字で、前の字（時刻と数）と「 · 」でつなぐ。止めている字だけの時は、頭に空白も「·」も付けない。
         let labels = band_labels(&harness, "auto reload off");
-        // 帯の字が在るのを見るのは広い窓だけ（狭い窓では帯の字が入らず、止めている字は歯車の名で言う。上の anywhere は
-        // 歯車の名「Settings (auto reload off)」にも当たるので、帯の字が在るかは見ていない）。
-        assert!(width < 1280.0 || !labels.is_empty(), "{width}: 帯の字");
+        // 広い窓では、時刻と数と止めている字の 1 つの字を完全一致で見る（狭い窓では帯の字が入らず、止めている字は歯車の名で
+        // 言う。上の anywhere は歯車の名「Settings (auto reload off)」にも当たるので、帯の字が在るかは見ていない）。
+        if width >= 1280.0 {
+            assert_eq!(
+                labels,
+                ["Read all 2026-11-28 12:34 UTC · 5 rows · 4 pts · auto reload off"],
+                "{width}: 帯の字"
+            );
+        }
         for label in labels {
             assert!(
                 label == "auto reload off" || label.ends_with(" pts · auto reload off"),
