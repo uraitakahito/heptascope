@@ -867,13 +867,16 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
     }
 }
 
-/// 上の帯の字（部品の名か値）で、`tail` で終わる物（歯車の読み上げの名「Settings (…)」は除く）。
+/// 上の帯の字（字の部品の名か値）で、`tail` で終わる物（歯車の読み上げの名「Settings (…)」は除く）。字の部品（`Role::Label`）
+/// だけを見る（egui は、字を選べるように、同じ字の `Role::TextRun` の子を足すため）。
 fn band_labels(harness: &Harness<'_, App>, tail: &str) -> Vec<String> {
     harness
         .query_all_by(|node| {
-            node.label()
-                .or_else(|| node.value())
-                .is_some_and(|l| l.ends_with(tail))
+            node.role() == Role::Label
+                && node
+                    .label()
+                    .or_else(|| node.value())
+                    .is_some_and(|l| l.ends_with(tail))
         })
         .filter_map(|node| {
             let node = node.accesskit_node();
