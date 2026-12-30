@@ -1,8 +1,7 @@
 // 値の解説（列の valueNotes）。解説の字と link は、データソースの frame が列に書く。heptascope は解説の file を持たず、画面も外の
 // site を読まない。相手は、使用量の表の列 agent に解説を持つ見本（e2e/frame-stub.mjs のパス /records-configured）を読む
 // heptascope（playwright.config.ts の 3 つ目の heptascope）。解説の字は canvas の中なので、字の確かめは crates/app/tests/screen.rs。
-import { expect, test } from '@playwright/test';
-import { CONFIGURED, body, collectProblems, openReady } from './helpers';
+import { CONFIGURED, body, collectProblems, openReady, test, expect } from './helpers';
 
 test('解説を持つ点を選んでも、画面は自分のサーバーのほかを読まない', async ({ page }) => {
   const problems = collectProblems(page);

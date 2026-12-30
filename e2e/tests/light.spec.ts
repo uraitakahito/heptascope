@@ -2,11 +2,8 @@
 // 遅い時の切り替えの決めは crates/app/src/pace.rs の試験が見る。ここでは、ブラウザで本当に描けるかを見る。
 // 描き方は URL の `draw` で決め打ちにし（自動に任せると、流す環境の速さで絵が替わる）、絵が替わらなくなってから画素を読む。
 // 描く環境で絵は少しずつ違うので、画素ごとの版の比べはしない。
-import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import {
-  SAMPLE, SPACE_BG, body, collectProblems, colorGap, colorsAt, openReady, probeAt, probeColor, probeColors, probeLegend, probeNearLegend, settled,
-} from './helpers';
+import { NOW, SAMPLE, SPACE_BG, body, collectProblems, colorGap, colorsAt, openReady, probeAt, probeColor, probeColors, probeLegend, probeNearLegend, settled, test, expect } from './helpers';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -42,8 +39,7 @@ for (const draw of ['lite', 'full']) {
   test(`#draw=${draw} では、表示する期間の外の点を、色の無い透けた物で描く`, async ({ page }) => {
     const problems = collectProblems(page);
     // 直近 3 日の窓: 見本の直近の 5 点は内、10 日前の 1 点は外（window.spec.ts と同じ）。
-    const now = Date.now();
-    const window = `${new Date(now - 3 * DAY).toISOString()}/${new Date(now + HOUR).toISOString()}`;
+    const window = `${new Date(NOW - 3 * DAY).toISOString()}/${new Date(NOW + HOUR).toISOString()}`;
     await openReady(page, `/#view=space&draw=${draw}&window=${window}`);
     await expect(body(page)).toHaveAttribute('data-inside', String(SAMPLE.month.points - 1));
     await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points));
@@ -72,8 +68,7 @@ for (const draw of ['lite', 'full']) {
       await route.fulfill({ response, json: frame });
     });
     // どの点も入らない窓。
-    const now = Date.now();
-    const window = `${new Date(now - 25 * DAY).toISOString()}/${new Date(now - 24 * DAY).toISOString()}`;
+    const window = `${new Date(NOW - 25 * DAY).toISOString()}/${new Date(NOW - 24 * DAY).toISOString()}`;
     await openReady(page, `/#view=space&draw=${draw}&x=totalInputTokensPerRequest&y=totalInputTokensPerRequest&z=peakTotalInputTokens&window=${window}`);
     await expect(body(page)).toHaveAttribute('data-drawn', String(SAMPLE.month.points * 300));
     await expect(body(page)).toHaveAttribute('data-inside', '0');
@@ -103,8 +98,7 @@ for (const draw of ['lite', 'full']) {
     const shadowed = brightness(await colorsAt(page, floor, 2));
 
     // 影を消した絵: どの点も入らない窓で開く（目も箱も同じ。期間の外の点は影を落とさない）。
-    const now = Date.now();
-    const window = `${new Date(now - 25 * DAY).toISOString()}/${new Date(now - 24 * DAY).toISOString()}`;
+    const window = `${new Date(NOW - 25 * DAY).toISOString()}/${new Date(NOW - 24 * DAY).toISOString()}`;
     const other = await page.context().newPage();
     await openReady(other, `/#view=space&draw=${draw}&${slots}&window=${window}`);
     await expect(body(other)).toHaveAttribute('data-inside', '0');

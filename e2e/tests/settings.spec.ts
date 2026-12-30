@@ -1,8 +1,8 @@
 // 設定の画面と自動の読み直しの間（docs/src/ui.md の「設定」）。歯車で開く設定の画面で選んだ間は、このブラウザの localStorage
 // （heptascope-refresh）に覚え、開き直しても効く。URL には書かない。localStorage が使えない時も、覚えずに起きる。
 // 画面は canvas 1 枚なので、歯車と間の button は、画面が data- の欄に書く中心（data-gear-at・data-refresh-at）で押す。
-import { type Page, expect, test } from '@playwright/test';
-import { body, collectProblems, openReady } from './helpers';
+import type { Page } from '@playwright/test';
+import { body, collectProblems, openReady, test, expect } from './helpers';
 
 /** data- の欄の `x,y`（`;` でつないだ物なら k 番目）。 */
 async function at(page: Page, name: string, k = 0): Promise<{ x: number; y: number }> {

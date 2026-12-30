@@ -1,8 +1,7 @@
 // 読み足し（docs/src/ui.md の「期間と読み直し」）。データソースが手がかり appendOnly を書いた表は、自動の読み直しで期間の全部でなく、
 // 持っている答えの終わりから 3 時間遡った時刻から今までを読み、持っている行と継ぐ。見本の records は appendOnly を書かないので、
 // 画面へ渡る /api/frame の答えに足す。時は page.clock.setFixedTime で進める（ほかの時計は止めない）。
-import { expect, test } from '@playwright/test';
-import { SAMPLE, body, collectProblems, expectCounts, openReady } from './helpers';
+import { NOW, SAMPLE, body, collectProblems, expectCounts, openReady, test, expect } from './helpers';
 
 const HOUR = 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -23,7 +22,7 @@ test('足すだけの表は、10 分の後に直近 3 時間だけを読み足�
   const first = asked.at(-1)!;
   const to = Date.parse(first.searchParams.get('to')!);
   // 10 分たつと、自分で読み足す（窓の初めは、持っている答えの終わりから 3 時間前）。
-  await page.clock.setFixedTime(Date.now() + 10 * MINUTE + 5000);
+  await page.clock.setFixedTime(NOW + 10 * MINUTE + 5000);
   await expect(body(page)).toHaveAttribute('data-read', 'extend');
   const extend = asked.at(-1)!;
   expect(Date.parse(extend.searchParams.get('from')!)).toBe(to - 3 * HOUR);

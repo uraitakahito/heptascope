@@ -1,7 +1,7 @@
 // タイムライン（docs/src/ui.md の「タイムライン」）。canvas の中の帯は DOM から引けないので、入口の URL の `#window`・`#play` で開き、
 // 再生を止めるのは Space の鍵で見る。
-import { expect, test, type Page } from '@playwright/test';
-import { SAMPLE, body, collectProblems, openReady, probeColor, probeLegend, settled } from './helpers';
+import type { Page } from '@playwright/test';
+import { NOW, SAMPLE, body, collectProblems, openReady, probeColor, probeLegend, settled, test, expect } from './helpers';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -31,8 +31,7 @@ test('#play=1 で開くと再生し、窓が進む。Space で止めると、窓
 test('#window で開くと、窓の内の点と外の点を数え分け、どちらも描く（GPU）', async ({ page }) => {
   const problems = collectProblems(page);
   // 直近 3 日の窓: 見本の直近の 5 点は内、10 日前の 1 点（u-tpm-old）は外。終わりは期間の終わりに縮める。
-  const now = Date.now();
-  const window = `${new Date(now - 3 * DAY).toISOString()}/${new Date(now + HOUR).toISOString()}`;
+  const window = `${new Date(NOW - 3 * DAY).toISOString()}/${new Date(NOW + HOUR).toISOString()}`;
   await openReady(page, `/#view=space&window=${window}`);
   await expect(body(page)).toHaveAttribute('data-renderer', 'gpu');
   await expect(body(page)).toHaveAttribute('data-window', /^\S+\/\S+$/);
@@ -49,8 +48,7 @@ test('窓の外のガラスの点は、重なった窓の内の点を消さな�
   // X・Y は、見本のどの点でも値の同じ列（どの点も、箱の真ん中の縦の線に並ぶ）、Z は出力トークン、大きさは agent type（Explore が
   // 大きい）。10 日前の 1 点（u-tpm-old。出力 400）だけが窓の内。上から見下ろすと、窓の外の大きな点（u-se-explore。出力 500）と、
   // 出力 400 の点（u-tpm-1・u-other-1。同じ所）が、窓の内の点に重なる。
-  const now = Date.now();
-  const window = `${new Date(now - 12 * DAY).toISOString()}/${new Date(now - 5 * DAY).toISOString()}`;
+  const window = `${new Date(NOW - 12 * DAY).toISOString()}/${new Date(NOW - 5 * DAY).toISOString()}`;
   await openReady(page, `/#view=space&draw=lite&x=peakTotalInputTokens&y=totalInputTokensPerRequest&z=outputTokens&zscale=linear&size=agent&window=${window}`);
   await expect(body(page)).toHaveAttribute('data-inside', '1');
   // 下へ引いて、いちばん上から見下ろす向きにする（高さの角は上限で止まる）。

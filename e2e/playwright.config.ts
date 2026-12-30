@@ -3,7 +3,7 @@
 //   HEPTASCOPE_E2E_SERVER    起こす heptascope-server の binary（既定は ../target/debug/heptascope-server を cargo build してから）。
 //                            画面を埋め込んだ物でなければならない（先に ci/build-web.sh を流す。tests/ready.setup.ts が /healthz で確かめる）
 //   HEPTASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
-// 見本の行は、frame-stub.mjs が、起きた時の「今」から作る（パス /records と /records-configured。データソースの名は records。
+// 見本の行は、frame-stub.mjs が、試験の「今」（下の NOW）から作る（パス /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
 // heptascope は 5 つ起こす。どれも HEPTASCOPE_SOURCES の初め（既定のデータソース）が records:
 //   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も値の解説も無い）
@@ -25,6 +25,13 @@ const listening = (name: string) => ({ stdout: new RegExp(` listen=127\\.0\\.0\\
 // だれも待ち受けていない port。番号 1 は、OS が 127.0.0.1:0 で渡す帯の外なので、並ぶ物に取られない（AI-56）。
 const nowhere = 'http://127.0.0.1:1';
 const server = process.env.HEPTASCOPE_E2E_SERVER;
+// 試験の「今」。データソースの代わり（FRAME_STUB_NOW）と、どの試験のブラウザの時計（tests/helpers.ts の test）と、試験の側の時刻
+// （tests/helpers.ts の NOW）を、みなこの時刻から作る。画面は点のまとめの鍵の時刻（10 分の枠）から点のずらしを決めるので、本当の今で
+// 流すと、見本の行の時刻が UTC の時ごとに替わり、点の置き場が時ごとに引き直しになって、写しの画素を見る試験（tests/light.spec.ts・
+// tests/shape.spec.ts）が時によって落ちた（2026-12-30 の 19 時台の UTC）。既定は、どの試験も通ると確かめた時刻。替えたら、e2e をみな流す。
+// 環境変数 HEPTASCOPE_E2E_NOW（RFC 3339）で替えられる（worker も、この file を読んで同じ値を持つ）。
+process.env.HEPTASCOPE_E2E_NOW ??= '2026-12-30T18:45:00Z';
+const NOW = process.env.HEPTASCOPE_E2E_NOW;
 const build = server ? `exec "${server}"` : 'cargo build --locked --bin heptascope-server && exec ../target/debug/heptascope-server';
 
 // データソースの代わり（frame-stub.mjs）のパスの URL（port は、起こす時の shell が読む）。
@@ -63,7 +70,7 @@ export default defineConfig({
     {
       // データソースの代わり（受け渡しの frame を返す。使用量の見本の records と、使用量でない形の e2e と、課題の tracker）。
       command: 'exec node frame-stub.mjs',
-      env: { FRAME_STUB_LISTEN: '127.0.0.1:0' },
+      env: { FRAME_STUB_LISTEN: '127.0.0.1:0', FRAME_STUB_NOW: NOW },
       wait: listening('heptascope_e2e_frame_stub_port'),
       timeout: 60_000,
       reuseExistingServer: false,

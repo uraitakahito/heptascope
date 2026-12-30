@@ -1,7 +1,6 @@
 // 点の形（docs/src/ui.md の「点の形」）。ブラウザで本当に描かれるかを見る。
 // 左の盤の選びは canvas の中で DOM から押せないので、入口の URL の `#shape` で開く。
-import { expect, test } from '@playwright/test';
-import { SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColors, probeNearLegend, settled } from './helpers';
+import { NOW, SAMPLE, SPACE_BG, body, collectProblems, colorGap, openReady, probeColors, probeNearLegend, settled, test, expect } from './helpers';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -9,8 +8,7 @@ const DAY = 24 * HOUR;
 test('#shape で開くと、点を段の形で GPU が描き、窓の外の点は色の無い形になる（console の誤りと CSP の違反は 0）', async ({ page }) => {
   const problems = collectProblems(page);
   // 直近 3 日の窓: 見本の直近の 5 点は内、10 日前の 1 点は外（window.spec.ts と同じ）。
-  const now = Date.now();
-  const window = `${new Date(now - 3 * DAY).toISOString()}/${new Date(now + HOUR).toISOString()}`;
+  const window = `${new Date(NOW - 3 * DAY).toISOString()}/${new Date(NOW + HOUR).toISOString()}`;
   await openReady(page, `/#view=space&draw=lite&shape=outputTokens&window=${window}`);
   await expect(body(page)).toHaveAttribute('data-renderer', 'gpu');
   await expect(body(page)).toHaveAttribute('data-shape', 'outputTokens');

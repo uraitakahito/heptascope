@@ -2,8 +2,7 @@
 // 相手は、term を持つ見本（e2e/frame-stub.mjs のパス /records-configured）を読む heptascope（playwright.config.ts の 3 つ目の heptascope）と、
 // term の無い見本（パス /records）を読む heptascope（baseURL）。
 // 用語集の道具は起こさない（画面は link を開くだけで、先を読まない）。
-import { expect, test } from '@playwright/test';
-import { CONFIGURED, HEPTASCOPE, body, collectProblems, openReady } from './helpers';
+import { CONFIGURED, HEPTASCOPE, body, collectProblems, openReady, test, expect } from './helpers';
 
 test('frame の列が term を持てば、割り当ての欄の用語の項を data-terms に書く（散布図の既定の大きさは出力トークン）', async ({ page }) => {
   const problems = collectProblems(page);

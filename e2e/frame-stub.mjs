@@ -2,7 +2,7 @@
 // - パス /records と /records-configured （データソースの名は records）: 使用量の見本。表は 3 つ（usage が既定の表。?table=usage・
 //   ?table=events・?table=work）。列と手がかり（表の一覧 tables・初めの割り当て defaults・主の量 primary・図 views・結び joined の
 //   usage-events と usage-work）は、AI の使用量の記録を持つデータソースが frame の口で返す形。行は、起きた時の「今」から 1 度だけ
-//   決め（下の「見本の行」）、問いの窓 [from, to) の内の行だけを返す。画面が数える数は tests/helpers.ts の SAMPLE。
+//   決め（下の「見本の行」。「今」は FRAME_STUB_NOW で決められる）、問いの窓 [from, to) の内の行だけを返す。画面が数える数は tests/helpers.ts の SAMPLE。
 //   /records は、用語の項も値からの link も値の解説も持たない形。/records-configured は、同じ行に、列の用語の項（term）と、課題の列
 //   （key）の値からの link（links）と、使用量の表の列 agent の値の解説（valueNotes）を足した形（これらは heptascope の設定でなく、
 //   データソースの frame が持つ）。
@@ -35,9 +35,18 @@ const NO_NAME = '（無し）';
 /** agent の無い行（主のやりとり）の字。 */
 const MAIN_AGENT = 'main';
 
-// 見本の行の時刻の元。起きた時に 1 度だけ量る（問いごとに量り直すと、試験の途中で UTC の時が替わった時に、読み直した行の時刻が
+// 見本の行の時刻の元。起きた時に 1 度だけ決める（問いごとに量り直すと、試験の途中で UTC の時が替わった時に、読み直した行の時刻が
 // 1 時間ずれる）。直近の行は、2 時間前の時（UTC）の内（RECENT がその時の初め）。どの行も「今」より 1 時間半は前。
-const START = Date.now();
+// 環境変数 FRAME_STUB_NOW（RFC 3339）があれば、その時刻を起きた時の「今」にする（ブラウザの試験は、試験の時計と同じ時刻を渡す。
+// playwright.config.ts の NOW）。無ければ、本当の今（ci/smoke-image.sh）。
+const BOOT = Date.now();
+const START = process.env.FRAME_STUB_NOW ? Date.parse(process.env.FRAME_STUB_NOW) : BOOT;
+if (Number.isNaN(START)) {
+  console.error(`FRAME_STUB_NOW は RFC 3339 の時刻で書く（${process.env.FRAME_STUB_NOW}）`);
+  process.exit(2);
+}
+/** この stub の今（START から、起きてからの本当の時の分だけ進む）。 */
+const now = () => START + (Date.now() - BOOT);
 const hourOf = (ago) => Math.floor((START - ago) / HOUR) * HOUR;
 const RECENT = hourOf(2 * HOUR);
 const at = (hour, minute) => new Date(hour + minute * MINUTE).toISOString();
@@ -532,7 +541,7 @@ const server = createServer((request, response) => {
     protocol: 'heptascope/1',
     from,
     to,
-    asOf: new Date().toISOString(),
+    asOf: new Date(now()).toISOString(),
     next: null,
     truncated: false,
     ...make({ from: Date.parse(from), to: Date.parse(to), base }),

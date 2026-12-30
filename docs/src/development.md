@@ -160,8 +160,9 @@ pnpm test
   - `records` に続けて `e2e` を書いた物（`HEPTASCOPE_SOURCES=records=…/records,e2e=…/`。前の名 `HEPTASCOPE_SOURCE_ALIASES=e2e-old=e2e` も書く。`e2e/tests/sources.spec.ts`）。
   - `records` に続けて `e2e` と `tracker` を書いた物（データソースをまたぐ結びを見る。`e2e/tests/joins.spec.ts`）。
 <!-- check-wording: off -->
-- **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ `agent` で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
+- **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。ブラウザの試験では「今」を下の「試験の今」に決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ `agent` で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
 <!-- check-wording: on -->
+- **試験の今**（`e2e/playwright.config.ts` の `NOW`。既定は `2026-12-30T18:45:00Z`。環境変数 `HEPTASCOPE_E2E_NOW` で替えられる）: データソースの代わりの「今」（環境変数 `FRAME_STUB_NOW`）と、どの試験のブラウザの時計（`e2e/tests/helpers.ts` の `test`。`context.clock.setSystemTime` で `Date` だけを替え、時は流れたまま）と、試験の側で作る窓や問いの時刻（`NOW`）を、みなこの時刻から作る。試験は `@playwright/test` の `test` でなく `./helpers` の `test` を使う。画面は点のまとめの鍵の時刻（10 分の枠）から点のずらしを決めるので、本当の今で流すと、UTC の時ごとに点の置き場が替わり、写しの画素を見る試験（`light.spec.ts`・`shape.spec.ts`）が時によって落ちた。既定を替えたら、e2e をみな流す。
 - **console と CSP**: どの試験も、console の誤り（error）・script の例外・CSP の違反（`securitypolicyviolation`）を集め、1 つも無いことを見る。警告（egui の `Canvas2D … willReadFrequently` や、software で描く時の知らせ）は数えない。データソースに届かない時の試験だけは、ブラウザが書く「502 の答え」の 1 行を許す。
 - **描く道**: 画面は wgpu で描き、WebGPU が使えなければ WebGL2 に替わる。headless の Chromium は WebGPU の adapter を持たない（macOS で流した時は、console に `No available adapters.` と出て、WebGL2 の software の描き手になった）。CI の Linux でも同じ見込みで、この試験が見るのは WebGL2 の道。WebGPU の道は、この試験では見ない。
 - やり直し（retry）はしない。試験は 1 本ずつ順に流す。落ちた時の写しと記録は `e2e/test-results/`（CI では `e2e/playwright-report/` と一緒に artifact `e2e-report`）。Node の依存の弱点は、CI の job `advisories` が `pnpm audit` で見る（手元では `cd e2e && pnpm audit`）。
