@@ -847,5 +847,40 @@ fn 上の帯の自動の読み直しの間は_先に落とし_止めている字
                 "{width}: 止めている字"
             );
         }
+        // 帯の字は 1 つの字で、前の字（時刻と数）と「 · 」でつなぐ。止めている字だけの時は、頭に空白も「·」も付けない。
+        let labels = band_labels(&harness, "auto reload off");
+        // 広い窓では、時刻と数と止めている字の 1 つの字を完全一致で見る（狭い窓では帯の字が入らず、止めている字は歯車の名で
+        // 言う。上の anywhere は歯車の名「Settings (auto reload off)」にも当たるので、帯の字が在るかは見ていない）。
+        if width >= 1280.0 {
+            assert_eq!(
+                labels,
+                ["Read all 2026-11-28 12:34 UTC · 5 rows · 4 pts · auto reload off"],
+                "{width}: 帯の字"
+            );
+        }
+        for label in labels {
+            assert!(
+                label == "auto reload off" || label.ends_with(" pts · auto reload off"),
+                "{width}: {label:?}"
+            );
+        }
     }
+}
+
+/// 上の帯の字（字の部品の名か値）で、`tail` で終わる物（歯車の読み上げの名「Settings (…)」は除く）。字の部品（`Role::Label`）
+/// だけを見る（egui は、字を選べるように、同じ字の `Role::TextRun` の子を足すため）。
+fn band_labels(harness: &Harness<'_, App>, tail: &str) -> Vec<String> {
+    harness
+        .query_all_by(|node| {
+            node.role() == Role::Label
+                && node
+                    .label()
+                    .or_else(|| node.value())
+                    .is_some_and(|l| l.ends_with(tail))
+        })
+        .filter_map(|node| {
+            let node = node.accesskit_node();
+            node.label().or_else(|| node.value())
+        })
+        .collect()
 }

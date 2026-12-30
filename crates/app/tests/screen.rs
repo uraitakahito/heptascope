@@ -115,6 +115,19 @@ fn loaded(answer: Frame) -> Harness<'static, App> {
     harness(app)
 }
 
+/// 上の帯の字（読めた時刻と数に、入れば自動の読み直しの間を空白 1 つで続けた 1 つの字）が、`head` で始まるか。
+/// 間の字が入るかは窓と字の長さで替わるので、時刻と数だけを見る試験が使う。
+fn band_starts(harness: &Harness<'_, App>, head: &str) -> bool {
+    harness
+        .query_all_by(|node| {
+            node.label()
+                .or_else(|| node.value())
+                .is_some_and(|l| l == head || l.starts_with(&format!("{head} ・ ")))
+        })
+        .next()
+        .is_some()
+}
+
 /// その名の部品が在るか。軸の名（`横: 時刻`・`X: モデル` など）は、後ろに「1 マス」の字が付いていても在るとみなす
 /// （[`axis_label`]）。
 fn shown(harness: &Harness<'_, App>, label: &str) -> bool {
@@ -411,10 +424,10 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
     // 色の凡例（カテゴリの名。金額の合計が大きい順）。
     assert!(shown(&harness, "claude-opus-5-5"));
     assert!(shown(&harness, "claude-haiku-5"));
-    // 上の帯: 読めた時刻（UTC）と、行と点の数。
+    // 上の帯: 読めた時刻（UTC）と、行と点の数と、自動の読み直しの間を 1 つの字に（「・」の前は、どれも空白 1 つ）。
     assert!(shown(
         &harness,
-        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点"
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
     ));
     assert_eq!(
         harness.state().status(),
@@ -6747,6 +6760,14 @@ fn 歯車で設定の画面を開き_間を選ぶとすぐ効いて覚える印�
     assert!(harness.state().settings_open());
     // 帯の下は設定の画面（左の盤・表・タイムラインは出さない）。
     assert!(shown(&harness, "読み直す間"));
+    // 名と初めの button の間は、button どうしの間（8）の 2 倍。
+    let name = harness.get_by_label("読み直す間").rect();
+    let first = harness.get_by_label("止める").rect();
+    let second = harness.get_by_label("5 分").rect();
+    assert!(
+        (first.left() - name.right() - 2.0 * (second.left() - first.right())).abs() < 0.5,
+        "{name:?} {first:?} {second:?}"
+    );
     assert!(shown(
         &harness,
         "設定は、このブラウザだけに覚える（ほかのブラウザでは、初めの値で開く）。"
@@ -6809,7 +6830,10 @@ fn 設定の画面の_この画面について_は版と_licenses_の_link() {
 #[test]
 fn 帯に自動の読み直しの間を出し_止めると止めている字と歯車の名で言う() {
     let mut harness = loaded(answer(sample()));
-    assert!(shown(&harness, "・ 10 分ごと"));
+    assert!(shown(
+        &harness,
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 10 分ごと"
+    ));
     assert!(harness.query_by_label(GEAR).is_some());
     harness.get_by_label(GEAR).click();
     harness.run();
@@ -6818,8 +6842,10 @@ fn 帯に自動の読み直しの間を出し_止めると止めている字と�
     harness.key_press(egui::Key::Escape);
     harness.run();
     assert_eq!(harness.state().status().refresh, "off");
-    assert!(shown(&harness, "・ 自動の読み直しは止めている"));
-    assert!(!shown(&harness, "・ 10 分ごと"));
+    assert!(shown(
+        &harness,
+        "2026-11-28 12:34 UTC にすべて読めた ・ 5 行 ・ 4 点 ・ 自動の読み直しは止めている"
+    ));
     // 止めている間は、歯車の読み上げの名でも言う（帯の字が入らない窓でも見える印と同じ時）。
     assert!(harness.query_by_label(GEAR).is_none());
     assert!(harness.query_by_label(GEAR_STOPPED).is_some());
@@ -7019,7 +7045,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
     let mut harness = harness(logs_app(true));
     let full = harness.state().status().points;
     assert!(
-        shown(
+        band_starts(
             &harness,
             &format!("2026-11-28 12:34 UTC にすべて読めた ・ 3 行 ・ {full} 点")
         ),
@@ -7039,7 +7065,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
     // 3 時間の内の c は、読んだ物（d だけ）で置き換わる。
     assert_eq!((status.read, status.rows), ("extend", 3));
     let points = status.points;
-    assert!(shown(
+    assert!(band_starts(
         &harness,
         &format!("2026-11-28 12:44 UTC に読み足した（直近 3 時間） ・ 3 行 ・ {points} 点")
     ));
@@ -7059,7 +7085,7 @@ fn 帯の字は_すべて読んだか読み足したかを分け_すべて読み
         (status.read, status.full_at.as_str()),
         ("full", "2026-11-28T12:45:01Z")
     );
-    assert!(shown(
+    assert!(band_starts(
         &harness,
         &format!("2026-11-28 12:45 UTC にすべて読めた ・ 3 行 ・ {full} 点")
     ));

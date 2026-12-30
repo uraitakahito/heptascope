@@ -1994,21 +1994,16 @@ impl App {
                     }
                     // 読めた時刻と数と自動の読み直しの間は、左の部品（「すべて読み直す」まで）との間に入りきる字だけを出す
                     // （[`App::top_texts`] の並びの、入る最初の物。左の部品に重ねない）。
-                    let spacing = ui.spacing().item_spacing.x;
                     let room = ui.available_width();
-                    let chosen = self.top_texts().into_iter().find(|(main, tail)| {
-                        let width = main.as_ref().map_or(0.0, |m| text_width(ui, m) + spacing)
-                            + tail.as_ref().map_or(0.0, |m| text_width(ui, m) + spacing);
-                        width + spacing <= room
-                    });
-                    if let Some((main, tail)) = chosen {
-                        // 右から左へ並べるので、後ろの字から置く。
-                        if let Some(tail) = tail {
-                            ui.label(tail);
-                        }
-                        if let Some(main) = main {
-                            ui.label(main);
-                        }
+                    let chosen = self
+                        .top_texts()
+                        .into_iter()
+                        .map(|(main, tail)| top_line(ui, main, tail))
+                        .find(|line| {
+                            widget_width(ui, line) + ui.spacing().item_spacing.x * 2.0 <= room
+                        });
+                    if let Some(line) = chosen {
+                        ui.label(line);
                     }
                 });
             });
@@ -2821,9 +2816,31 @@ pub(crate) fn fits_within(ui: &egui::Ui, text: &RichText, room: f32) -> bool {
     text_width(ui, text) + ui.spacing().item_spacing.x * 2.0 <= room
 }
 
+/// 上の帯の右の字（読めた時刻と数 `main` と、自動の読み直しの間 `tail`）を、空白 1 つでつないだ 1 つの字にする。
+/// 2 つの label に分けると、間に部品の間（`item_spacing`）が入り、`main` の中の「・」の前（空白 1 つ）より広くなるため。
+/// 色と大きさは、それぞれの字の物のまま。
+fn top_line(ui: &egui::Ui, main: Option<RichText>, tail: Option<RichText>) -> egui::WidgetText {
+    let joint = (main.is_some() && tail.is_some()).then(|| mute(" "));
+    let mut job = egui::text::LayoutJob::default();
+    for text in [main, joint, tail].into_iter().flatten() {
+        text.append_to(
+            &mut job,
+            ui.style(),
+            egui::FontSelection::Default,
+            ui.text_valign(),
+        );
+    }
+    job.into()
+}
+
 /// 字を折らずに組んだ時の幅。
 pub(crate) fn text_width(ui: &egui::Ui, text: &RichText) -> f32 {
-    egui::WidgetText::from(text.clone())
+    widget_width(ui, &egui::WidgetText::from(text.clone()))
+}
+
+/// 字（組んだ字も）を折らずに組んだ時の幅。
+fn widget_width(ui: &egui::Ui, text: &egui::WidgetText) -> f32 {
+    text.clone()
         .into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
