@@ -121,6 +121,7 @@ fn band_starts(harness: &Harness<'_, App>, head: &str) -> bool {
     harness
         .query_all_by(|node| {
             node.label()
+                .or_else(|| node.value())
                 .is_some_and(|l| l == head || l.starts_with(&format!("{head} ・ ")))
         })
         .next()
