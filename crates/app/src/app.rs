@@ -34,8 +34,8 @@ use crate::shown::Cap;
 use crate::space::{Lens, Raw, Renderer, Room, Timing, least};
 use crate::state::{
     Aligned, Aligns, Chosen, EXTEND_MS, FULL_EVERY_MS, Failure, Listed, Listing, Period, Pinned,
-    Refresh, Request, Screen, Slots, SpaceSlots, Spacings, Start, Status, Style, blank, eye_marks,
-    eye_of, letters, scale_id,
+    ReadLimit, Refresh, Request, Screen, Slots, SpaceSlots, Spacings, Start, Status, Style, blank,
+    eye_marks, eye_of, letters, scale_id,
 };
 use crate::strip::{self, Strip};
 use crate::table::{self, Sheet};
@@ -54,8 +54,8 @@ struct Loaded {
     view: View,
     /// まとめる前の行の数。
     rows: usize,
-    /// 途中までなら、その訳。
-    cut: Option<Cut>,
+    /// 途中までなら、その訳（`truncatedBy` の `pages`・`time`・`size`）と、誰が・どこで止めたか（[`Ending`]）。
+    ending: Ending,
     /// データソースが答えた時刻（RFC 3339）。
     as_of: Option<String>,
     /// 答えの期間（読めなければ無く、タイムラインも出さない）。
@@ -123,6 +123,61 @@ impl Unjoined {
     }
 }
 
+/// 出している答えが途中までの訳（知らせの帯の字・`data-cut-by`・`data-follow`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Partial {
+    /// heptascope の server が自分の上限で止めた（答えの header `Heptascope-Cut`。値は止めた訳）。
+    Limit(Cut),
+    /// header の無い途中まで（データソースが自分で切ったか、header を書かない古い server。誰が切ったかを決めつけない）。
+    Source,
+    /// 続きを読む間に、見る人が「ここで止める」で止めた。
+    Stopped,
+    /// データソースが、前に使った続きの印をまた返した（その答えの行は足していない）。
+    Looped,
+    /// 続きの問いを読めなかった（読めた所までを出している）。
+    Failed,
+}
+
+impl Partial {
+    /// 答え `frame`（続きを継いだ物も）と、その header の訳 `header` から決める途中まで（全部なら無い）。
+    fn of(frame: &Frame, header: Option<Cut>) -> Option<Self> {
+        match header {
+            Some(cut) => Some(Self::Limit(cut)),
+            None if frame.truncated => Some(Self::Source),
+            None => None,
+        }
+    }
+
+    /// 誰が切ったか（`data-cut-by`）。続きを止めた・巡った・読めなかった答えは、heptascope が止めた答えの続きなので `heptascope`。
+    fn by(self) -> &'static str {
+        match self {
+            Self::Source => "source",
+            Self::Limit(_) | Self::Stopped | Self::Looped | Self::Failed => "heptascope",
+        }
+    }
+}
+
+/// 出した答えの終わり方: 途中までの訳（`truncatedBy`）・誰がどこで止めたか・その読みで出した続きの問いの数。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Ending {
+    /// `truncatedBy` の訳（[`cut_of`]。結んだ点なら、初めの途中までの表の物）。
+    cut: Option<Cut>,
+    /// 途中までなら、その訳（結んだ点なら、初めの途中までの表の物）。
+    partial: Option<Partial>,
+    /// 続きの問いの数（結んだ点なら、表のみなの和）。
+    follows: usize,
+}
+
+/// 読みの回の、続きを読んでいる表: 元の問い（続きの問いは、これに `next` を付ける。窓は元のまま）・継いだ frame・使った続きの印
+/// （みな覚えて、巡りを見る）・出した続きの問いの数。
+#[derive(Debug)]
+struct Follow {
+    base: Request,
+    held: Frame,
+    used: Vec<String>,
+    turns: usize,
+}
+
 /// 読みの回の用（[`Round`]）。
 #[derive(Debug)]
 enum Errand {
@@ -130,8 +185,8 @@ enum Errand {
     Source,
     /// 入口の `#points=` の結びを、データソースの一覧の順に、データソースの既定の表の手がかりから探す（読めなかったデータソースの名）。
     Seek(Vec<String>),
-    /// 結びの表を、結びの `tables` の順に読む（読めた frame）。
-    Join(Joined, Vec<Frame>),
+    /// 結びの表を、結びの `tables` の順に読む（読めた frame と、その途中までの訳）。
+    Join(Joined, Vec<(Frame, Option<Partial>)>),
 }
 
 /// 読みの回: 1 つずつ読む問いの残りと、その用。回は、始めた時の期間・データソース・点の種類（`key`）の物で、答えが届いた時に今のと
@@ -146,6 +201,12 @@ struct Round {
     errand: Errand,
     /// 読み足しの回なら、持つ frame と継ぐ窓の始め（期間の全部の読みなら無い）。
     extend: Option<Extend>,
+    /// 続きを読んでいる表（無ければ、続きを読んでいない）。
+    follow: Option<Follow>,
+    /// この回で出した続きの問いの数（表のみなの和）。
+    follows: usize,
+    /// 見る人が「ここで止める」で止めた（この回の残りの表も、続きを読まない）。
+    stopped: bool,
 }
 
 /// 読み足しの回の、継ぐ物: 持つ frame（データソースのままなら 1 つ、結んだ点なら結びの `tables` の順）と、継いだ frame の窓の始め
@@ -166,6 +227,36 @@ fn cut_of(frame: &Frame) -> Option<Cut> {
         Some("time") => Some(Cut::Time),
         Some("size") => Some(Cut::Size),
         _ => None,
+    }
+}
+
+/// 続きの問いの答え `page` を、続きを読んでいる表 `follow` に継ぐ。継げない（巡った・合わない）時は、`follow` を継いだ所までのまま
+/// にして、止めた訳を返す: 答えの続きの印が、前に使った印なら（A → B → A も）、その答えの行を足さずに止める（読み続けないため）。
+/// 列の記述・窓などが合わなければ、読めなかった続きとして止める。
+fn continued(follow: &mut Follow, page: &Frame) -> Result<(), Partial> {
+    if page
+        .next
+        .as_ref()
+        .is_some_and(|next| follow.used.contains(next))
+    {
+        return Err(Partial::Looped);
+    }
+    match splice::follow(&follow.held, page) {
+        Ok(held) => {
+            follow.held = held;
+            Ok(())
+        }
+        Err(why) => {
+            // 訳は console に 1 行（log は wasm の入口だけが持つ）。
+            #[cfg(target_arch = "wasm32")]
+            log::warn!(
+                "続きのページを継げない（{why}）。読めた所までを出す: {}",
+                page.source.name
+            );
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = why;
+            Err(Partial::Failed)
+        }
     }
 }
 
@@ -425,6 +516,21 @@ pub struct App {
     lang_spots: Vec<Pos2>,
     /// 最後に描いた設定の画面の、自動の読み直しの間の button の中心（[`Refresh::ALL`] の順。描いていなければ空。`data-refresh-at`）。
     refresh_spots: Vec<Pos2>,
+    /// 読む量（設定の画面で選ぶ。入口がこのブラウザに覚える）。
+    read_limit: ReadLimit,
+    /// 見る人が読む量を選んだ（[`App::take_read_limit`] で入口が取り出して覚える）。
+    read_limit_chosen: bool,
+    /// 読みの通しの番号（[`App::serial`]）。読みを始める・「ここで止める」・期間やデータソースや点の種類の選び替え・読む量の替えで
+    /// 進める。答えは、問いを出した時の番号と一緒に渡され（[`App::answered`]）、今の番号でなければ捨てる。
+    serial: u64,
+    /// 出している問いの番号（答えか訳を待っている間だけ在る）。
+    asked_serial: Option<u64>,
+    /// 最後に描いた知らせの帯の「ここで止める」の中心（`data-stop-at`）。
+    stop_spot: Option<Pos2>,
+    /// 最後に描いた設定の画面の分類の中心（左に並ぶ順。描いていなければ空。`data-topics-at`）。
+    topic_spots: Vec<Pos2>,
+    /// 最後に描いた設定の画面の、読む量の button の中心（[`ReadLimit::ALL`] の順。描いていなければ空。`data-read-limit-at`）。
+    read_limit_spots: Vec<Pos2>,
 }
 
 /// 入口の URL の、開いて初めの答えで 1 度だけ当てる値（[`App::present`]）。データソースを替えたら捨てる。
@@ -554,10 +660,64 @@ impl App {
         join::gather(frames, self.tables_of())
     }
 
-    /// 読めた frame を渡す（欄の選びは frame の隠していない列）。読んでいる間に期間・データソース・点の種類を選び替えていたら、前の
-    /// 問いの答えなので、出さない。回の用ごとに: データソースのままなら出し、結びを探しているなら手がかりを見て、結びの表を読んで
-    /// いるなら、みな読めたら結んで出す。
+    /// 今の読みの通しの番号（[`App::poll`] が問いを返した直後に読めば、その問いの番号）。入口は、問いの答えをこの番号と一緒に
+    /// [`App::answered`] に渡す。
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    /// 今の読みを捨てる: 番号を進め（出している問いの答えは、届いても捨てる）、読みの回を外す。出している問いの答えが届くまでは
+    /// 「読んでいる間」のまま（データソースに聞くのは 1 つずつ）。
+    fn abandon(&mut self) {
+        self.serial += 1;
+        self.round = None;
+    }
+
+    /// 番号 `serial` の問いの答え（読めた frame と、header `Heptascope-Cut` の訳）か、読めなかった訳を渡す（ブラウザの入口）。
+    /// 出している問いの答えでなければ、何もしない。出している問いの答えでも、その後に読みを捨てていれば（番号が今の物でない。続きの
+    /// 問いの答えも）、読んでいる間を終えるだけで、捨てる。
+    pub fn answered(&mut self, serial: u64, answer: Result<(&Frame, Option<Cut>), Failure>) {
+        if self.asked_serial != Some(serial) {
+            return;
+        }
+        if serial != self.serial {
+            self.asked_serial = None;
+            self.loading = false;
+            return;
+        }
+        self.asked_serial = None;
+        match answer {
+            Ok((frame, header)) => self.take(frame, header),
+            Err(why) => self.refuse(why),
+        }
+    }
+
+    /// 出している問いの答えに、読めた frame を渡す（header `Heptascope-Cut` の無い答え。[`App::answered`] の短い形）。
     pub fn loaded(&mut self, frame: &Frame) {
+        self.answered(self.answering(), Ok((frame, None)));
+    }
+
+    /// 出している問いの番号（無ければ今の番号。短い形の答えを、出している問いの答えとして渡す）。
+    fn answering(&self) -> u64 {
+        self.asked_serial.unwrap_or(self.serial)
+    }
+
+    /// 出している問いの答えに、header `Heptascope-Cut`（訳 `cut`）の付いた frame を渡す（[`App::answered`] の短い形）。
+    pub fn loaded_cut(&mut self, frame: &Frame, cut: Cut) {
+        self.answered(self.answering(), Ok((frame, Some(cut))));
+    }
+
+    /// 出している問いの答えに、読めなかった訳を渡す（[`App::answered`] の短い形）。
+    pub fn failed(&mut self, why: Failure) {
+        self.answered(self.answering(), Err(why));
+    }
+
+    /// 読めた frame を受ける（欄の選びは frame の隠していない列）。読んでいる間に期間・データソース・点の種類を選び替えていたら、前の
+    /// 問いの答えなので、出さない。続きを読んでいる表なら、継いだ frame に足す（[`continued`]）。読む量が「止めない」で、
+    /// heptascope の server が上限で止めた（`header`）答えに続きの印が在れば、同じ問いに印を付けて続きを聞く。表を読み終えたら（か
+    /// 止めたら）、回の用ごとに: データソースのままなら出し、結びを探しているなら手がかりを見て、結びの表を読んでいるなら、みな
+    /// 読めたら結んで出す（[`App::settle`]）。
+    fn take(&mut self, frame: &Frame, header: Option<Cut>) {
         // 一覧がまだ無い間は、既定のデータソース（`source` を付けない問い）から読めた frame の名を、既定の名として覚える
         // （server は、frame のデータソースの名が設定の名と同じことを確かめて渡す）。
         if self.sources.is_none()
@@ -568,32 +728,93 @@ impl App {
         }
         self.titled(&frame.source.name, &frame.source.title);
         self.tabled(frame);
-        let Some(Round {
+        let Some(mut round) = self.arrived() else {
+            return;
+        };
+        let follow = match round.follow.take() {
+            Some(mut follow) => match continued(&mut follow, frame) {
+                Ok(()) => Some(follow),
+                Err(partial) => return self.settle(round, follow.held, Some(partial)),
+            },
+            None => None,
+        };
+        // 続きを聞く: 「止めない」で、heptascope の server が上限で止めた印（header）と続きの印が在る時だけ。データソースが切った
+        // 途中まで（header が無い）・読み足しの回・結びを探す回・「ここで止める」の後は、続けない。
+        let last = follow.as_ref().map_or(frame, |f| &f.held);
+        let next = last.next.clone().filter(|_| {
+            self.read_limit == ReadLimit::All
+                && header.is_some()
+                && round.extend.is_none()
+                && !round.stopped
+                && !matches!(round.errand, Errand::Seek(_))
+        });
+        let Some(next) = next else {
+            let held = follow.map_or_else(|| frame.clone(), |f| f.held);
+            let partial = Partial::of(&held, header);
+            return self.settle(round, held, partial);
+        };
+        let mut follow = follow.unwrap_or_else(|| Follow {
+            base: round.asked.clone(),
+            held: frame.clone(),
+            used: Vec::new(),
+            turns: 0,
+        });
+        follow.used.push(next.clone());
+        follow.turns += 1;
+        round.follows += 1;
+        round.queue.push_front(Request {
+            next: Some(next),
+            ..follow.base.clone()
+        });
+        // データソースのままなら、読めた行を出しておく（結んだ点は、表をみな読み終えてから結ぶ）。
+        if matches!(round.errand, Errand::Source) {
+            let ending = Ending {
+                cut: cut_of(&follow.held),
+                partial: Partial::of(&follow.held, header),
+                follows: round.follows,
+            };
+            self.joins = self.gather([&follow.held]);
+            self.show(&follow.held, ending);
+        }
+        round.follow = Some(follow);
+        self.round = Some(round);
+    }
+
+    /// 回の表を 1 つ読み終えた（か、続きを止めた）: `frame` はその表の（続きを継いだ）frame、`partial` は途中までの訳。回の用ごとに、
+    /// データソースのままなら出し、結びを探しているなら手がかりを見て、結びの表を読んでいるなら、みな読めたら結んで出す（残りの表が
+    /// 在れば、回を戻して次の表を読む）。
+    fn settle(&mut self, round: Round, frame: Frame, partial: Option<Partial>) {
+        let Round {
             key,
             asked,
             queue,
             errand,
             extend,
-        }) = self.arrived()
-        else {
-            return;
-        };
+            follow: _,
+            follows,
+            stopped,
+        } = round;
         match errand {
             Errand::Source => {
                 let frame = match &extend {
-                    Some(extend) => match self.spliced(extend, [frame]) {
+                    Some(extend) => match self.spliced(extend, [&frame]) {
                         Some(mut frames) => frames.remove(0),
                         None => return,
                     },
-                    None => frame.clone(),
+                    None => frame,
                 };
                 self.joins = self.gather([&frame]);
                 self.extending = extend.is_some();
-                self.show(&frame);
+                let ending = Ending {
+                    cut: cut_of(&frame),
+                    partial,
+                    follows,
+                };
+                self.show(&frame, ending);
             }
             Errand::Seek(missed) => {
                 let id = self.points.clone().unwrap_or_default();
-                if let Some(spec) = self.gather([frame]).into_iter().find(|j| j.id == id) {
+                if let Some(spec) = self.gather([&frame]).into_iter().find(|j| j.id == id) {
                     // 見つけた: 結びを述べたデータソースを今のデータソースにし（データソースのままに戻すと、そのデータソース）、すぐに結びの表を読む。
                     self.source = self.named(&frame.source.name);
                     self.spec = Some(spec);
@@ -608,12 +829,21 @@ impl App {
                         queue,
                         errand,
                         extend,
+                        follow: None,
+                        follows,
+                        stopped,
                     });
                 }
             }
             Errand::Join(spec, mut frames) => {
-                frames.push(frame.clone());
+                frames.push((frame, partial));
                 if queue.is_empty() {
+                    let ending = Ending {
+                        cut: frames.iter().find_map(|(f, _)| cut_of(f)),
+                        partial: frames.iter().find_map(|(_, p)| *p),
+                        follows,
+                    };
+                    let frames: Vec<Frame> = frames.into_iter().map(|(f, _)| f).collect();
                     let frames = match &extend {
                         Some(extend) => match self.spliced(extend, &frames) {
                             Some(frames) => frames,
@@ -622,7 +852,7 @@ impl App {
                         None => frames,
                     };
                     self.extending = extend.is_some();
-                    self.join(spec, frames);
+                    self.join(spec, frames, ending);
                     self.extending = false;
                 } else {
                     let errand = Errand::Join(spec, frames);
@@ -632,10 +862,38 @@ impl App {
                         queue,
                         errand,
                         extend,
+                        follow: None,
+                        follows,
+                        stopped,
                     });
                 }
             }
         }
+    }
+
+    /// 続きを読んでいる間の「ここで止める」: 番号を進めて（出している続きの問いの答えは、届いても捨てる）、継いだ所までを途中までとして
+    /// 出す。結びの表なら、その表を止めた所までにして、残りの表は続きを読まずに読む。続きを読んでいなければ、何もしない。
+    pub fn stop_following(&mut self) {
+        let Some(mut round) = self.round.take() else {
+            return;
+        };
+        let Some(follow) = round.follow.take() else {
+            self.round = Some(round);
+            return;
+        };
+        self.serial += 1;
+        round.stopped = true;
+        // まだ出していない続きの問い（頭に置いてある）は、出さない。
+        if round.queue.front().is_some_and(|r| r.next.is_some()) {
+            round.queue.pop_front();
+        }
+        self.settle(round, follow.held, Some(Partial::Stopped));
+    }
+
+    /// 続きを読んでいる間なら、その表の出した続きの問いの数と、継いだ行の数（帯の「N 回目・M 行」）。
+    fn following(&self) -> Option<(usize, usize)> {
+        let follow = self.round.as_ref()?.follow.as_ref()?;
+        Some((follow.turns, follow.held.rows()))
     }
 
     /// 入口の `#points=` の結びが、データソースの既定の表の手がかりに見つからなかった。読めなかったデータソース（`missed`）が在れば、無いとは
@@ -714,7 +972,7 @@ impl App {
 
     /// 結びの表をみな読めた: 読んだ表の手がかりの結びを集め直し（点の種類の段）、今の結びが在れば結んで出す。結べなければ、
     /// 描かずに訳を出す（前に結んで出した点は出したまま）。
-    fn join(&mut self, asked: Joined, frames: Vec<Frame>) {
+    fn join(&mut self, asked: Joined, frames: Vec<Frame>, ending: Ending) {
         self.joins = self.gather(&frames);
         let Some(spec) = self.joins.iter().find(|j| j.id == asked.id).cloned() else {
             self.unjoined = Some(Unjoined::Gone);
@@ -735,12 +993,11 @@ impl App {
                 let frame = join.frame.clone();
                 let view = View::from_join(&join);
                 let rows = frames.iter().map(Frame::rows).sum();
-                let cut = frames.iter().find_map(cut_of);
                 self.present(
                     &frame,
                     view,
                     rows,
-                    cut,
+                    ending,
                     Some(Joint {
                         joined: spec,
                         join,
@@ -752,22 +1009,16 @@ impl App {
         }
     }
 
-    /// 読めた frame を出す（データソースのまま）。途中までの訳（`truncatedBy`）は `pages`・`time`・`size` だけを読む。
-    fn show(&mut self, frame: &Frame) {
-        self.present(
-            frame,
-            View::from_frame(frame),
-            frame.rows(),
-            cut_of(frame),
-            None,
-        );
+    /// 読めた frame を出す（データソースのまま）。`ending` は途中までの訳と、その読みの続きの問いの数。
+    fn show(&mut self, frame: &Frame, ending: Ending) {
+        self.present(frame, View::from_frame(frame), frame.rows(), ending, None);
         if let Some(loaded) = &mut self.loaded {
             loaded.frame = Some(frame.clone());
         }
     }
 
-    /// 写し `view`（`frame` の写し。結んだ点なら、結んだ表 `frame` の写し）を出す。`rows` はまとめる前の行の数、`cut` は
-    /// 途中までの訳。
+    /// 写し `view`（`frame` の写し。結んだ点なら、結んだ表 `frame` の写し）を出す。`rows` はまとめる前の行の数、`ending` は
+    /// 途中までの訳と、その読みの続きの問いの数。
     ///
     /// 初めの答え（開いて初めの答えと、データソースか点の種類を替えて初めの答え）では、入口の URL の欄の引数を、その frame の列で
     /// 読み直す（[`App::assign`]）。
@@ -779,7 +1030,7 @@ impl App {
         frame: &Frame,
         view: View,
         rows: usize,
-        cut: Option<Cut>,
+        ending: Ending,
         joint: Option<Joint>,
     ) {
         let span = Span::parse(&frame.from, &frame.to);
@@ -837,7 +1088,7 @@ impl App {
             bars: span.map(|s| view.bars(s)).unwrap_or_default(),
             view,
             rows,
-            cut,
+            ending,
             as_of: frame.as_of.clone(),
             span,
             screens,
@@ -955,12 +1206,19 @@ impl App {
         self.room.refiltered(&self.matched);
     }
 
-    /// 読めなかった訳を渡す。前に読めた行は、出したままにする。読んでいる間に期間・データソース・点の種類を選び替えていたら、
-    /// 前の問いの訳なので、出さない。結びを探している間に読めないデータソースは飛ばし、結びの表を読めなければ、結びを描かずに訳を出す。
-    pub fn failed(&mut self, why: Failure) {
-        let Some(round) = self.arrived() else {
+    /// 読めなかった訳を受ける。前に読めた行は、出したままにする。読んでいる間に期間・データソース・点の種類を選び替えていたら、
+    /// 前の問いの訳なので、出さない。続きの問いを読めなければ、継いだ所までを途中まで（読めなかった）として出す（全部とは出さない）。
+    /// 結びを探している間に読めないデータソースは飛ばし、結びの表を読めなければ、結びを描かずに訳を出す。
+    fn refuse(&mut self, why: Failure) {
+        let Some(mut round) = self.arrived() else {
             return;
         };
+        if let Some(follow) = round.follow.take() {
+            // 訳は console に 1 行（log は wasm の入口だけが持つ）。
+            #[cfg(target_arch = "wasm32")]
+            log::warn!("続きを読めない（{why:?}）。読めた所までを出す");
+            return self.settle(round, follow.held, Some(Partial::Failed));
+        }
         match round.errand {
             Errand::Source => self.failure = Some(why),
             // 読めないデータソースは飛ばし、名を控える（終わりまで見つからなければ、「探しきれなかった」の訳に出す）。
@@ -1242,6 +1500,7 @@ impl App {
     /// 新しい frame の手がかりで初めから）・空間の目・表の並べ替えを捨て、すぐに読み直す。期間・最後に触った図・
     /// 割り（表の開け閉めも）・言語・絞りの字・解説は保つ。時の窓は外し、再生を止める（期間の選び替えと同じ）。
     fn restart(&mut self) {
+        self.abandon();
         self.wanted = true;
         self.loaded = None;
         self.failure = None;
@@ -1287,6 +1546,7 @@ impl App {
         {
             round.asked = request.clone();
             self.round = Some(round);
+            self.asked_serial = Some(self.serial);
             self.loading = true;
             return Some(request);
         }
@@ -1379,7 +1639,13 @@ impl App {
             queue,
             errand,
             extend,
+            follow: None,
+            follows: 0,
+            stopped: false,
         });
+        // 新しい読み: 番号を進める（前の読みの答えが遅れて届いても捨てる）。
+        self.serial += 1;
+        self.asked_serial = Some(self.serial);
         self.loading = true;
         Some(request)
     }
@@ -1608,12 +1874,17 @@ impl App {
             } else {
                 String::new()
             },
-            truncated: match loaded.and_then(|l| l.cut) {
-                Some(Cut::Pages) => "pages",
-                Some(Cut::Time) => "time",
-                Some(Cut::Size) => "size",
-                None => "false",
+            truncated: match loaded.map(|l| (l.ending.cut, l.ending.partial)) {
+                Some((Some(Cut::Pages), _)) => "pages",
+                Some((Some(Cut::Time), _)) => "time",
+                Some((Some(Cut::Size), _)) => "size",
+                // 途中までだが、訳を知らない（`truncatedBy` が無い・知らない字）。
+                Some((None, Some(_))) => "other",
+                _ => "false",
             },
+            cut_by: loaded
+                .and_then(|l| l.ending.partial)
+                .map_or("", Partial::by),
             z: if seen {
                 self.room.slots.z.clone()
             } else {
@@ -1808,6 +2079,40 @@ impl App {
                 .map(|at| settings::spot(*at))
                 .collect::<Vec<_>>()
                 .join(";"),
+            read_limit: self.read_limit.id(),
+            follow: match (self.following(), loaded) {
+                (Some(_), _) => "reading",
+                (None, Some(l)) if l.ending.follows > 0 => match l.ending.partial {
+                    Some(Partial::Stopped) => "stopped",
+                    Some(Partial::Looped) => "loop",
+                    Some(Partial::Failed) => "failed",
+                    // 続きを読み終えた（終わりのページか、データソースが自分で切ったページまで）。
+                    None | Some(Partial::Source) => "done",
+                    // 続きを読む間に、読みを捨てた（期間の替えなど。読み直す間は、読めた所までを出している）。
+                    Some(Partial::Limit(_)) => "",
+                },
+                _ => "",
+            },
+            follows: self
+                .round
+                .as_ref()
+                .map(|r| r.follows)
+                .filter(|n| *n > 0)
+                .or(loaded.map(|l| l.ending.follows))
+                .unwrap_or(0),
+            stop_at: self.stop_spot.map(settings::spot).unwrap_or_default(),
+            topics_at: self
+                .topic_spots
+                .iter()
+                .map(|at| settings::spot(*at))
+                .collect::<Vec<_>>()
+                .join(";"),
+            read_limit_at: self
+                .read_limit_spots
+                .iter()
+                .map(|at| settings::spot(*at))
+                .collect::<Vec<_>>()
+                .join(";"),
         }
     }
 
@@ -1853,6 +2158,8 @@ impl App {
             return;
         }
         self.refresh_spots.clear();
+        self.read_limit_spots.clear();
+        self.topic_spots.clear();
         // 右の盤（選んだ点）: 選んだ点が在る時と、空間の枚が見えている時（選んでいない時は、選び方の字）。
         if let Some(loaded) = &self.loaded
             && (self.room.chosen.is_some() || self.layout.visible().contains(&Pane::Space))
@@ -1947,6 +2254,7 @@ impl App {
                     {
                         self.mark();
                         self.period = period;
+                        self.abandon();
                         self.wanted = true;
                         // 期間を替えたら、時の窓を外し、再生を止める。
                         self.strip.clear();
@@ -1957,6 +2265,7 @@ impl App {
                     .add_enabled(!self.loading, egui::Button::new(t("top-reload")))
                     .clicked()
                 {
+                    self.abandon();
                     self.wanted = true;
                 }
                 let measured = ui.cursor().min.x - rest;
@@ -2142,55 +2451,93 @@ impl App {
         }
     }
 
-    /// 知らせの帯: 途中まで・届かない（前に読めた行を出している時）。
-    fn notices(&self, ui: &mut egui::Ui) {
-        let Some(loaded) = &self.loaded else {
-            return;
-        };
+    /// 知らせの帯: 続きを読んでいる間（と「ここで止める」）・途中まで（続きを読めなければ「もう 1 度」）・届かない（前に読めた行を
+    /// 出している時）。
+    fn notices(&mut self, ui: &mut egui::Ui) {
+        self.stop_spot = None;
         let mut lines = Vec::new();
         let source = self.source_name();
         let source = source.as_str();
-        if let Some(why) = self.failure {
-            lines.push(t_args(
-                "notice-failure",
-                &[
-                    ("title", why.title_for(source).into()),
-                    ("text", why.text_for(source).into()),
-                    ("time", clock(loaded.as_of.as_deref()).into()),
-                ],
-            ));
-        }
-        match (&loaded.joint, loaded.cut) {
-            // 結んだ点: 途中までの表ごとに 1 行。
-            (Some(joint), _) => {
-                for frame in joint.frames.iter().filter(|f| f.truncated) {
-                    lines.push(t_args(
-                        "notice-cut-joined",
-                        &[("table", i18n::table_name(frame).into())],
-                    ));
+        // 続きを読んでいる間（結んだ点で、まだ何も出していない時も出す）。
+        let following = self.following().map(|(turns, rows)| {
+            t_args(
+                "notice-following",
+                &[("turns", turns.into()), ("rows", rows.into())],
+            )
+        });
+        let mut retry = false;
+        if let Some(loaded) = &self.loaded {
+            if let Some(why) = self.failure {
+                lines.push(t_args(
+                    "notice-failure",
+                    &[
+                        ("title", why.title_for(source).into()),
+                        ("text", why.text_for(source).into()),
+                        ("time", clock(loaded.as_of.as_deref()).into()),
+                    ],
+                ));
+            }
+            let rows = loaded.rows;
+            // 止めた・巡った・読めなかった続き（データソースのままでも、結んだ点でも）。
+            match loaded.ending.partial.filter(|_| following.is_none()) {
+                Some(Partial::Stopped) => {
+                    lines.push(t_args("notice-follow-stopped", &[("rows", rows.into())]));
                 }
+                Some(Partial::Looped) => lines.push(t("notice-follow-looped")),
+                Some(Partial::Failed) => {
+                    lines.push(t_args("notice-follow-failed", &[("rows", rows.into())]));
+                    retry = true;
+                }
+                _ => {}
             }
-            (None, Some(Cut::Pages)) => lines.push(t("notice-cut-pages")),
-            (None, Some(Cut::Time)) => {
-                lines.push(t_args("notice-cut-time", &[("source", source.into())]));
+            // 上限で止めた答えに、設定で「止めない」を選べることを添える（「止めない」の時は添えない）。
+            let hint = |text: String| match self.read_limit {
+                ReadLimit::Stop => t_args("notice-cut-hint", &[("text", text.into())]),
+                ReadLimit::All => text,
+            };
+            // 続きを読んでいる間は、読めた所までの途中までの字を出さない（続きを読んでいる字だけ）。
+            let partial = loaded.ending.partial.filter(|_| following.is_none());
+            match (&loaded.joint, partial) {
+                // 結んだ点: 途中までの表ごとに 1 行。
+                (Some(joint), _) => {
+                    for frame in joint.frames.iter().filter(|f| f.truncated) {
+                        lines.push(t_args(
+                            "notice-cut-joined",
+                            &[("table", i18n::table_name(frame).into())],
+                        ));
+                    }
+                }
+                (None, Some(Partial::Limit(Cut::Pages))) => lines.push(hint(t("notice-cut-pages"))),
+                (None, Some(Partial::Limit(Cut::Time))) => {
+                    lines.push(hint(t_args(
+                        "notice-cut-time",
+                        &[("source", source.into())],
+                    )));
+                }
+                (None, Some(Partial::Limit(Cut::Size))) => lines.push(hint(t("notice-cut-size"))),
+                // header の無い途中まで（データソースが切った・古い server・知らない訳）: 誰が切ったかを決めつけない。
+                (None, Some(Partial::Source)) => {
+                    lines.push(t_args("notice-cut-source", &[("source", source.into())]));
+                }
+                (None, _) => {}
             }
-            (None, Some(Cut::Size)) => lines.push(t("notice-cut-size")),
-            (None, None) => {}
         }
-        if let Some(why) = &self.unjoined {
+        // 結べない訳・見つからない結び・データソースの読み替えは、前に読めた行を出している時だけ（読めていなければ、中央に出す）。
+        let shown = self.loaded.is_some();
+        if shown && let Some(why) = &self.unjoined {
             let (title, text) = self.unjoined_text(why);
             lines.push(t_args(
                 "notice-joined-failure",
                 &[("title", title.into()), ("text", text.into())],
             ));
         }
-        if let Some(id) = &self.missing {
+        if shown && let Some(id) = &self.missing {
             lines.push(t_args(
                 "notice-points-missing",
                 &[("join", id.as_str().into())],
             ));
         }
-        match &self.fallback {
+        match self.fallback.as_ref().filter(|_| shown) {
             Some(Fallback::Unlisted(name)) => lines.push(t_args(
                 "notice-source-unlisted",
                 &[
@@ -2207,16 +2554,37 @@ impl App {
             )),
             None => {}
         }
-        if lines.is_empty() {
+        if lines.is_empty() && following.is_none() {
             return;
         }
+        let mut stop = false;
         egui::Panel::top("notices")
             .frame(egui::Frame::new().fill(NOTICE_BG).inner_margin(8.0))
             .show(ui, |ui| {
+                if let Some(line) = following {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(line).color(NOTICE_FG));
+                        let button = ui.button(t("notice-follow-stop"));
+                        self.stop_spot = Some(button.rect.center());
+                        stop = button.clicked();
+                    });
+                }
                 for line in lines {
                     ui.label(RichText::new(line).color(NOTICE_FG));
                 }
+                // 続きを読めなかった: 初めから読み直す（読んでいる間は押せない）。
+                if retry
+                    && ui
+                        .add_enabled(!self.loading, egui::Button::new(t("retry")))
+                        .clicked()
+                {
+                    self.abandon();
+                    self.wanted = true;
+                }
             });
+        if stop {
+            self.stop_following();
+        }
     }
 
     /// 左の盤: データソースの切り替え（データソースが 2 つ以上の時だけ）と、今の画面の欄の割り当て（散布図は X 軸・Y 軸・色・大きさ、空間は

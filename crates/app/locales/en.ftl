@@ -56,7 +56,26 @@ notice-source-dropped = { $source } from #source is not in the data source list,
 notice-cut-pages = Partial: stopped at the page limit. Shorten the period to read all rows.
 notice-cut-time = Partial: stopped at the { $source } time limit. Shorten the period or reload later.
 notice-cut-size = Partial: stopped at the size limit. Shorten the period to read all rows.
-notice-cut-joined = Partial: the data source cut table { $table } short (keys without a partner and unmatched counts may grow).
+notice-cut-joined = Partial: the answer for table { $table } is partial (keys without a partner and unmatched counts may grow).
+# heptascope の server が上限で止めた答え（header Heptascope-Cut）で、読む量が「止める」の時、$text（notice-cut-pages などの字）に添える。
+notice-cut-hint = { $text } Set "Don't stop" in Settings to read all rows.
+# header の無い途中まで（データソースが切った・古い server・知らない訳）。誰が切ったかを決めつけない。
+notice-cut-source = Partial: the answer from { $source } is partial. Shortening the period may read all rows.
+# 読む量が「止めない」で、続きを読んでいる間（$turns は何回目の続きの問いか、$rows は継いだ行の数）。
+notice-following = Reading on: request { $turns } · { $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    } (rows read so far are shown)
+notice-follow-stop = Stop here
+notice-follow-stopped = Partial: stopped reading ({ $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    }).
+notice-follow-looped = Partial: stopped because the data source returned a continuation mark it had returned before.
+notice-follow-failed = Partial: could not read the rest ({ $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    }).
 notice-joined-failure = { $title }: { $text }
 notice-points-missing = No table describes the #points join "{ $join }", so the data source's own rows are shown.
 joined-failure-title = Cannot draw the join "{ $join }"
@@ -283,6 +302,10 @@ settings-about = About this screen
 settings-refresh-every = Reload every
 settings-refresh-note = While the screen is drawn, it reloads once the chosen interval has passed since the last load started (not in a hidden tab). When off, it does not reload on its own; it loads when you press Reload or change the period or data source.
 settings-browser = Settings are kept in this browser only (another browser opens with the defaults).
+settings-read = Read amount
+settings-read-limit = At the limit
+settings-read-note = "Stop" stops at heptascope's limits for one read (rows, pages, size, time) and shows the rows read so far. "Don't stop" asks for the rest of a stopped answer one request at a time with its continuation mark, and reads all rows (press "Stop here" in the band to stop; large amounts take time and use more browser memory). Answers the data source cut short itself are not continued either way.
+settings-read-browser = The read amount is kept in this browser only and not in the URL (other browsers and other people open with "Stop").
 settings-version = heptascope { $version }
 settings-licenses = Licenses of the software in this screen
 # 自動の読み直しの間の名（設定の画面の選び。帯の「every { $every }」にも入る）。
@@ -291,3 +314,5 @@ refresh-5 = 5 min
 refresh-10 = 10 min
 refresh-30 = 30 min
 refresh-60 = 1 hour
+read-limit-stop = Stop (at the limits)
+read-limit-all = Don't stop (read all)

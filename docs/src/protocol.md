@@ -21,7 +21,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 - `next`: 前の答えの `next`（ページの印）。中身はデータソースが決め、heptascope は読まずにそのまま返す。答えに `next` があれば、heptascope は同じ `from`・`to`・`table` に `next` を付けて続きを聞き、列ごとに継ぐ（[サーバーの API](api-reference/index.md) の「[ページを辿る](api-reference/index.md#section/ページを辿る)」）。
 - `table`: データソースが表をいくつか持つ時の、表の名。無ければデータソースの既定の表。答えの frame の `table` で名乗る（下の「表と結び」）。
 - 答え: `200` と `Content-Type: application/json`（引数 `; charset=…` は可）の frame 1 つ。誤りは `2xx` でない答え（本文は問わない。heptascope は `200` のほかの答えと、型の違う答えを、みな読めないとする）。frame は問いに合わせる: `source.name` は設定のデータソースの名、`from`・`to` は問いの `from`・`to` と同じ時刻（字はデータソースがそろえてよい）、問いに `table` があれば frame の `table` も同じ名。合わなければ、heptascope はその答えを読めないとする。heptascope は `GET` しか送らず、`Origin` と browser から来た header は渡さない。`Host` は、設定に書いた聞く先の `<host>:<port>` のまま。
-- 守り（heptascope の側）: 時間・同時に読む数（データソースみなで 1 つ）・答えの大きさ（データソースごと）の上限を持ち、超えればそのデータソースだけを「読めない」（502・503）にする。データソースの 1 ページの答えは 1 度で読み切り、ページの途中では切らない。答えに `next` があればページを辿り、ページの数・行の数・継いだ大きさ・時間の上限で、ページの境で止める（`truncated` と `truncatedBy` の `pages`・`size`・`time`、止めた所の `next` で知らせる）。データソースが自分で切った時は、データソースが `truncated` で知らせる（heptascope はそこで止め、続きを辿らない）。1 つの問いの中で、前に返した `next`（問いに付いて来た `next` も）を、切っていないページでまた返すと、heptascope は印が巡ったと見て、そのデータソースを「読めない」（502）にする（「[ページを辿る](api-reference/index.md#section/ページを辿る)」）。上限の数は [サーバーの API](api-reference/index.md) の「[上限](api-reference/index.md#section/上限)」。
+- 守り（heptascope の側）: 時間・同時に読む数（データソースみなで 1 つ）・答えの大きさ（データソースごと）の上限を持ち、超えればそのデータソースだけを「読めない」（502・503）にする。データソースの 1 ページの答えは 1 度で読み切り、ページの途中では切らない。答えに `next` があればページを辿り、ページの数・行の数・継いだ大きさ・時間の上限で、ページの境で止める（`truncated` と `truncatedBy` の `pages`・`size`・`time`、止めた所の `next` と、`/api/frame` の答えの header `Heptascope-Cut` で知らせる）。データソースが自分で切った時は、データソースが `truncated` で知らせる（heptascope はそこで止め、続きを辿らない。header は付かない）。1 つの問いの中で、前に返した `next`（問いに付いて来た `next` も）を、切っていないページでまた返すと、heptascope は印が巡ったと見て、そのデータソースを「読めない」（502）にする（「[ページを辿る](api-reference/index.md#section/ページを辿る)」）。画面は、設定の「読む量」が「止めない」の時だけ、header の在る答えの `next` で、同じ問いの続きを heptascope に聞いて継ぐ（[画面](ui.md) の「設定」）。データソースが自分で切った答えは、`next` が在っても続けて聞かない。上限の数は [サーバーの API](api-reference/index.md) の「[上限](api-reference/index.md#section/上限)」。
 
 ## frame
 
@@ -59,7 +59,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 | `fields` | 要る | 列の記述の並び（下の「列」）。並びは `values` と同じ |
 | `values` | 要る | 列ごとの値の配列の配列。どの列も同じ長さ。値の無い所は `null` |
 | `next` | 任意 | 次のページの印（字）。無いか `null` なら、これが終わりのページ |
-| `truncated`・`truncatedBy` | 任意 | データソースが自分の上限で切ったか（`truncatedBy` は字。画面に出す訳の手がかり）。heptascope がページを辿る内に自分の上限で止めた時は、heptascope が書く（`pages`・`size`・`time`） |
+| `truncated`・`truncatedBy` | 任意 | データソースが自分の上限で切ったか（`truncatedBy` は字。画面に出す訳の手がかり）。heptascope がページを辿る内に自分の上限で止めた時は、heptascope が書く（`pages`・`size`・`time`。`/api/frame` の答えの header `Heptascope-Cut` も付けるので、画面はどちらが切ったかを header で見分ける） |
 | `hints` | 任意 | 見せ方の手がかり（下の「手がかり」） |
 
 知らない欄は捨てる（下の「版」）。

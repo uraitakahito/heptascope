@@ -2,7 +2,7 @@
 //! 次に読む問い・読めなかった訳・`data-` の欄に書く今の状態。
 use heptascope_core::align::{self, Note};
 use heptascope_core::frame::{self, Hints, Role, ViewName};
-use heptascope_core::{Axes, Axis, ColumnRef, Eye, Frame, Key, Kind, Spacing, View, Window};
+use heptascope_core::{Axes, Axis, ColumnRef, Cut, Eye, Frame, Key, Kind, Spacing, View, Window};
 use time::OffsetDateTime;
 
 use crate::i18n::{t, t_args};
@@ -90,6 +90,54 @@ impl Refresh {
             Refresh::Thirty => t("refresh-30"),
             Refresh::Hour => t("refresh-60"),
         }
+    }
+}
+
+/// 読む量（設定の画面で選ぶ。このブラウザに覚える）: heptascope の server が自分の上限で止めた答え（header `Heptascope-Cut`）の
+/// 続きを読むか。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadLimit {
+    /// 上限で止める（続きを読まない）。初めの値（何も選んでいない・覚えた値が読めない時）。
+    #[default]
+    Stop,
+    /// 止めない: 続きの印 `next` で続きを聞き、継ぐ（上限は置かない。帯の「ここで止める」で止める）。
+    All,
+}
+
+impl ReadLimit {
+    /// 選べる値（設定の画面に出す順）。
+    pub const ALL: [ReadLimit; 2] = [ReadLimit::Stop, ReadLimit::All];
+
+    /// 覚える字・`data-read-limit` に書く字（`stop`・`all`）。
+    pub fn id(self) -> &'static str {
+        match self {
+            ReadLimit::Stop => "stop",
+            ReadLimit::All => "all",
+        }
+    }
+
+    /// [`ReadLimit::id`] の字を読む。知らない字は無い。
+    pub fn parse(id: &str) -> Option<ReadLimit> {
+        Self::ALL.into_iter().find(|limit| limit.id() == id)
+    }
+
+    /// 設定の画面に出す名（`止める（上限で止める）`・`止めない（全部読む）`）。
+    pub fn label(self) -> String {
+        match self {
+            ReadLimit::Stop => t("read-limit-stop"),
+            ReadLimit::All => t("read-limit-all"),
+        }
+    }
+}
+
+/// `/api/frame` の答えの header `Heptascope-Cut`（heptascope の server が自分の上限で止めた時だけ付ける。値は本文の
+/// `truncatedBy` と同じ字）を読む。無い・知らない値なら無い（誰が切ったかを決めつけない）。
+pub fn cut_header(value: Option<&str>) -> Option<Cut> {
+    match value?.trim() {
+        "pages" => Some(Cut::Pages),
+        "size" => Some(Cut::Size),
+        "time" => Some(Cut::Time),
+        _ => None,
     }
 }
 
@@ -1326,6 +1374,8 @@ pub struct Request {
     pub source: Option<String>,
     /// 読む表の名（結びの表）。データソースの既定の表なら無い（`table` を付けない）。
     pub table: Option<String>,
+    /// 続きの印（前の答えの `next`）。初めの問いなら無い（`next` を付けない）。
+    pub next: Option<String>,
 }
 
 impl Request {
@@ -1337,6 +1387,7 @@ impl Request {
             to: utc(to),
             source: None,
             table: None,
+            next: None,
         }
     }
 
@@ -1347,11 +1398,13 @@ impl Request {
             to: utc(now_ms.div_euclid(1000)),
             source: None,
             table: None,
+            next: None,
         }
     }
 
-    /// 読む先の path と引数（`/api/frame?from=…&to=…`。既定でないデータソースなら `&source=<名>` を、既定でない表なら `&table=<名>` を
-    /// 足す）。時刻は UTC の `Z` の字、データソースの名と表の名は英小文字・数字・`-` なので、そのまま書ける。
+    /// 読む先の path と引数（`/api/frame?from=…&to=…`。既定でないデータソースなら `&source=<名>` を、既定でない表なら `&table=<名>` を、
+    /// 続きの問いなら `&next=<印>` を足す）。時刻は UTC の `Z` の字、データソースの名と表の名は英小文字・数字・`-` なので、そのまま書ける。
+    /// 続きの印はデータソースが決める任意の字なので、引数の符号にする（[`query_text`]）。
     pub fn path(&self) -> String {
         let mut path = format!("/api/frame?from={}&to={}", self.from, self.to);
         if let Some(source) = &self.source {
@@ -1360,8 +1413,25 @@ impl Request {
         if let Some(table) = &self.table {
             path = format!("{path}&table={table}");
         }
+        if let Some(next) = &self.next {
+            path = format!("{path}&next={}", query_text(next));
+        }
         path
     }
+}
+
+/// 字を URL の引数の値に書ける形にする: 英数字と `-`・`.`・`_`・`~` のほかは、UTF-8 の byte ごとに `%XX`（server は
+/// `application/x-www-form-urlencoded` として読むので、空白も `+` も `%20`・`%2B` にする）。
+pub fn query_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// UNIX の秒を、UTC の RFC 3339 の字にする（字にできない時刻は空）。
@@ -1666,8 +1736,11 @@ pub struct Status {
     pub listed: usize,
     /// 絞りの字。
     pub filter: String,
-    /// 途中までなら、その訳（`pages`・`time`）。全部なら `false`。
+    /// 途中までなら、その訳（`pages`・`time`・`size`。訳を知らなければ `other`）。全部なら `false`。
     pub truncated: &'static str,
+    /// 途中までなら、誰が切ったか（`data-cut-by`。`heptascope`（server が自分の上限で止めた。header `Heptascope-Cut`）・`source`
+    /// （header が無い: データソースが切ったか、header を書かない古い server））。全部なら空。
+    pub cut_by: &'static str,
     /// 見えている枚（`scatter`・`space`・`table` の順で、見えている物を `,` でつなぐ）。
     pub panes: String,
     /// 表の並べ（`data-sort`。`-<列の id>` は大きい順、`<列の id>` は小さい順。並べていなければ空）。
@@ -1719,6 +1792,20 @@ pub struct Status {
     /// 設定の画面の、自動の読み直しの間の button の中心（`data-refresh-at`。[`Refresh::ALL`] の順に `;` でつなぐ）。設定の画面の
     /// その分類を開いていなければ空。
     pub refresh_at: String,
+    /// 読む量（`data-read-limit`。[`ReadLimit::id`]: `stop`・`all`）。
+    pub read_limit: &'static str,
+    /// 続きの読みの状態（`data-follow`。`reading`（続きを読んでいる）・`done`（続きを読み終えた）・`stopped`（「ここで止める」で
+    /// 止めた）・`loop`（同じ続きの印が巡って止めた）・`failed`（続きを読めなかった））。出している答えが続きを読まなかった物なら空。
+    pub follow: &'static str,
+    /// 今の（か、出している答えの）読みで出した続きの問いの数（`data-follows`）。
+    pub follows: usize,
+    /// 知らせの帯の「ここで止める」の中心（`data-stop-at`。`sources_at` と同じ `x,y`）。描いていなければ空。
+    pub stop_at: String,
+    /// 設定の画面の分類の中心（`data-topics-at`。左に並ぶ順に `;` でつなぐ）。設定の画面を開いていなければ空。
+    pub topics_at: String,
+    /// 設定の画面の、読む量の button の中心（`data-read-limit-at`。[`ReadLimit::ALL`] の順に `;` でつなぐ）。その分類を開いて
+    /// いなければ空。
+    pub read_limit_at: String,
 }
 
 #[cfg(test)]
@@ -1817,6 +1904,80 @@ mod tests {
             request.path(),
             "/api/frame?from=2026-11-21T12:34:56Z&to=2026-11-28T12:34:56Z&source=e2e&table=usage"
         );
+    }
+
+    #[test]
+    fn 続きの問いには_next_を引数の符号にして終わりに付ける() {
+        let mut request = Request::back(NOW, 7 * DAY);
+        assert_eq!(request.next, None);
+        request.source = Some("e2e".to_owned());
+        request.table = Some("usage".to_owned());
+        request.next = Some("a b+c&d=e#f/g%h?日本".to_owned());
+        assert_eq!(
+            request.path(),
+            "/api/frame?from=2026-11-21T12:34:56Z&to=2026-11-28T12:34:56Z&source=e2e&table=usage\
+             &next=a%20b%2Bc%26d%3De%23f%2Fg%25h%3F%E6%97%A5%E6%9C%AC"
+        );
+        // 符号にしない字はそのまま。
+        assert_eq!(query_text("Az09-._~"), "Az09-._~");
+        assert_eq!(query_text(""), "");
+    }
+
+    /// `application/x-www-form-urlencoded` の値として読む（server の serde_urlencoded と同じ読み方: `+` は空白、`%XX` は byte）。
+    fn form_decode(text: &str) -> String {
+        let bytes = text.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                b'+' => out.push(b' '),
+                b'%' => {
+                    out.push(u8::from_str_radix(&text[i + 1..i + 3], 16).unwrap());
+                    i += 2;
+                }
+                b => out.push(b),
+            }
+            i += 1;
+        }
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn 符号にした続きの印は_読み戻すと元の字で_引数の区切りの字を含まない() {
+        for next in [
+            "p 2+&#日本",
+            "+",
+            "&next=x",
+            "%20",
+            " ",
+            "a\nb",
+            "🙂",
+            "=?#&+% ",
+        ] {
+            let text = query_text(next);
+            assert!(
+                !text.contains(['&', '#', '+', ' ', '=', '?']),
+                "{next:?} → {text}"
+            );
+            assert_eq!(form_decode(&text), next);
+        }
+    }
+
+    #[test]
+    fn 読む量の字と_header_の訳() {
+        assert_eq!(ReadLimit::default(), ReadLimit::Stop);
+        for limit in ReadLimit::ALL {
+            assert_eq!(ReadLimit::parse(limit.id()), Some(limit));
+        }
+        assert_eq!(ReadLimit::ALL.map(ReadLimit::id), ["stop", "all"]);
+        assert_eq!(ReadLimit::parse("everything"), None);
+        assert_eq!(ReadLimit::parse("All"), None);
+        assert_eq!(cut_header(Some("pages")), Some(Cut::Pages));
+        assert_eq!(cut_header(Some("size")), Some(Cut::Size));
+        assert_eq!(cut_header(Some("time")), Some(Cut::Time));
+        assert_eq!(cut_header(Some("rows")), None);
+        assert_eq!(cut_header(Some("")), None);
+        assert_eq!(cut_header(None), None);
     }
 
     #[test]

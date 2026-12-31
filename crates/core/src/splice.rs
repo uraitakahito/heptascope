@@ -5,6 +5,9 @@
 //! 行は `time` の役の列で分ける: 持つ行のうち、読み足しの窓の始めより前の物を残し、読み足した行のうち、その窓に入る物を足す。
 //! 窓に入る時刻を `time` に書くのはデータソースの決まり（protocol.md の「パス」）で、外れた行（窓より前の時刻）は捨てる。
 //! 継げない時は [`Refused`] を返し、画面は持つ frame をそのまま出して、次を期間の全部の読みにする。
+//!
+//! ページの続き（[`follow`]）: heptascope の server が自分の上限で止めた答え（続きの印 `next` が在る）に、同じ問いに `next` を付けて
+//! 読んだ続きの frame を継ぐ。こちらは窓で分けず、行をみな足す（手がかり `appendOnly` も要らない）。
 
 use std::fmt;
 
@@ -124,6 +127,38 @@ pub fn splice(held: &Frame, diff: &Frame, from: &str) -> Result<Frame, Refused> 
         truncated: false,
         truncated_by: None,
         hints: diff.hints.clone(),
+    })
+}
+
+/// 持つ frame `held`（初めの答えか、前に継いだ物）に、その `next` で読んだ続きの frame `page` を継ぐ。
+///
+/// データソースの名・表・窓（`from`・`to`）・列の記述（読んだ後の名・型・役・見せる字・値の解説など）が同じでなければ断る。
+/// 行は `held` の行に `page` の行をみな、この順で足す。途中までの印（`truncated`・`truncatedBy`）と `next` は `page` の物（続きが
+/// まだ在るか・どこで止めたか）。題・答えた時刻・手がかりは `held` の物（server がページを継ぐ時に 1 ページ目の物を使うのと同じ）。
+pub fn follow(held: &Frame, page: &Frame) -> Result<Frame, Refused> {
+    if held.source.name != page.source.name || held.table != page.table {
+        return Err(Refused::Source);
+    }
+    if held.from != page.from || held.to != page.to {
+        return Err(Refused::Window);
+    }
+    if held.fields != page.fields {
+        return Err(Refused::Fields);
+    }
+    let kept: Vec<usize> = (0..held.rows()).collect();
+    let added: Vec<usize> = (0..page.rows()).collect();
+    let columns = held
+        .columns
+        .iter()
+        .zip(&page.columns)
+        .map(|(old, new)| joined(old, &kept, new, &added))
+        .collect();
+    Ok(Frame {
+        columns,
+        next: page.next.clone(),
+        truncated: page.truncated,
+        truncated_by: page.truncated_by.clone(),
+        ..held.clone()
     })
 }
 
@@ -337,6 +372,85 @@ mod tests {
                 v["values"] = json!([[null], ["a"], [1.0]]);
             }),
             Err(Refused::NullTime)
+        );
+    }
+
+    /// 続きのページで読んだ frame（窓は 12-01 の 1 日。`appendOnly` は書かない）。
+    fn page(rows: &[(&str, &str, f64)], next: Option<&str>) -> Frame {
+        let mut v = frame("2026-12-01T00:00:00.000Z", "2026-12-02T00:00:00.000Z", rows);
+        v["hints"] = json!({});
+        if let Some(next) = next {
+            v["truncated"] = json!(true);
+            v["truncatedBy"] = json!("pages");
+            v["next"] = json!(next);
+        }
+        read(&v)
+    }
+
+    #[test]
+    fn 続きのページは_行をみな後ろに足し_途中までの印と_next_は後の物() {
+        let first = page(&ALL[..2], Some("p 2+&#日本"));
+        let second = page(&ALL[2..4], Some("p3"));
+        let third = page(&ALL[4..], None);
+        let two = follow(&first, &second).unwrap();
+        assert_eq!(two.rows(), 4);
+        assert_eq!(two.next.as_deref(), Some("p3"));
+        assert!(two.truncated);
+        assert_eq!(two.truncated_by.as_deref(), Some("pages"));
+        let all = follow(&two, &third).unwrap();
+        // 1 度に読んだ物と同じ行と順（印は無く、途中までではない）。
+        assert_eq!(all, page(ALL, None));
+        assert_eq!(all.rows(), ALL.len());
+        assert!(!all.truncated && all.next.is_none() && all.truncated_by.is_none());
+    }
+
+    #[test]
+    fn 続きの題と答えた時刻と手がかりは_持つ側の物() {
+        let first = page(&ALL[..1], Some("a"));
+        let mut v = frame(
+            "2026-12-01T00:00:00.000Z",
+            "2026-12-02T00:00:00.000Z",
+            &ALL[1..2],
+        );
+        v["source"]["title"] = json!({"ja": "後の題"});
+        v["asOf"] = json!("2026-12-02T00:00:09.000Z");
+        let joined = follow(&first, &read(&v)).unwrap();
+        assert_eq!(joined.source, first.source);
+        assert_eq!(joined.as_of, first.as_of);
+        assert_eq!(joined.hints, first.hints);
+        assert_eq!(joined.rows(), 2);
+    }
+
+    #[test]
+    fn 続きのページが合わない時は訳を返す() {
+        let held = page(&ALL[..1], Some("a"));
+        let base = || {
+            let mut v = frame(
+                "2026-12-01T00:00:00.000Z",
+                "2026-12-02T00:00:00.000Z",
+                &ALL[1..2],
+            );
+            v["hints"] = json!({});
+            v
+        };
+        let try_with = |edit: &dyn Fn(&mut Value)| {
+            let mut v = base();
+            edit(&mut v);
+            follow(&held, &read(&v))
+        };
+        assert!(try_with(&|_| {}).is_ok());
+        assert_eq!(try_with(&|v| v["table"] = json!("u")), Err(Refused::Source));
+        assert_eq!(
+            try_with(&|v| v["source"]["name"] = json!("other")),
+            Err(Refused::Source)
+        );
+        assert_eq!(
+            try_with(&|v| v["to"] = json!("2026-12-03T00:00:00.000Z")),
+            Err(Refused::Window)
+        );
+        assert_eq!(
+            try_with(&|v| v["fields"][2]["unit"] = json!("USD")),
+            Err(Refused::Fields)
         );
     }
 
