@@ -5,6 +5,9 @@
 //! 行は `time` の役の列で分ける: 持つ行のうち、読み足しの窓の始めより前の物を残し、読み足した行のうち、その窓に入る物を足す。
 //! 窓に入る時刻を `time` に書くのはデータソースの決まり（protocol.md の「パス」）で、外れた行（窓より前の時刻）は捨てる。
 //! 継げない時は [`Refused`] を返し、画面は持つ frame をそのまま出して、次を期間の全部の読みにする。
+//!
+//! ページの続き（[`follow`]）: heptascope の server が自分の上限で止めた答え（続きの印 `next` が在る）に、同じ問いに `next` を付けて
+//! 読んだ続きの frame を継ぐ。こちらは窓で分けず、行をみな足す（手がかり `appendOnly` も要らない）。
 
 use std::fmt;
 
@@ -125,6 +128,45 @@ pub fn splice(held: &Frame, diff: &Frame, from: &str) -> Result<Frame, Refused> 
         truncated_by: None,
         hints: diff.hints.clone(),
     })
+}
+
+/// 持つ frame `held`（初めの答えか、前に継いだ物）の後ろに、その `next` で読んだ続きの frame `page` を継ぐ（`held` を書き替える。
+/// `page` の列は `held` の列の後ろへ移すので、行の写しを作らない）。
+///
+/// データソースの名・表・窓（`from`・`to`）・列の記述（読んだ後の名・型・役・見せる字・値の解説など）が同じでなければ断り、
+/// `held` は替えない。行は `held` の行の後ろに `page` の行をみな、この順で足す。途中までの印（`truncated`・`truncatedBy`）と `next`
+/// は `page` の物（続きがまだ在るか・どこで止めたか）。題・答えた時刻・手がかりは `held` の物（server がページを継ぐ時に 1 ページ目の
+/// 物を使うのと同じ）。
+pub fn follow(held: &mut Frame, page: Frame) -> Result<(), Refused> {
+    if held.source.name != page.source.name || held.table != page.table {
+        return Err(Refused::Source);
+    }
+    if held.from != page.from || held.to != page.to {
+        return Err(Refused::Window);
+    }
+    // 列の記述が等しければ列の数と種類も等しいが、書き替える前に確かめる（途中まで書き替えて断らないため）。
+    let same = held.columns.len() == page.columns.len()
+        && held
+            .columns
+            .iter()
+            .zip(&page.columns)
+            .all(|(old, new)| std::mem::discriminant(old) == std::mem::discriminant(new));
+    if held.fields != page.fields || !same {
+        return Err(Refused::Fields);
+    }
+    for (old, new) in held.columns.iter_mut().zip(page.columns) {
+        match (old, new) {
+            (Column::Time(old), Column::Time(new)) => old.extend(new),
+            (Column::Text(old), Column::Text(new)) => old.extend(new),
+            (Column::Number(old), Column::Number(new)) => old.extend(new),
+            // 上で種類が等しいと確かめたので、来ない。
+            _ => {}
+        }
+    }
+    held.next = page.next;
+    held.truncated = page.truncated;
+    held.truncated_by = page.truncated_by;
+    Ok(())
 }
 
 /// 列 `old` の行 `kept` と、列 `new` の行 `added` を、この順に並べた列（同じ種類の列。列の記述が等しいので、種類も等しい）。
@@ -337,6 +379,94 @@ mod tests {
                 v["values"] = json!([[null], ["a"], [1.0]]);
             }),
             Err(Refused::NullTime)
+        );
+    }
+
+    /// 続きのページで読んだ frame（窓は 12-01 の 1 日。`appendOnly` は書かない）。
+    fn page(rows: &[(&str, &str, f64)], next: Option<&str>) -> Frame {
+        let mut v = frame("2026-12-01T00:00:00.000Z", "2026-12-02T00:00:00.000Z", rows);
+        v["hints"] = json!({});
+        if let Some(next) = next {
+            v["truncated"] = json!(true);
+            v["truncatedBy"] = json!("pages");
+            v["next"] = json!(next);
+        }
+        read(&v)
+    }
+
+    #[test]
+    fn 続きのページは_行をみな後ろに足し_途中までの印と_next_は後の物() {
+        let first = page(&ALL[..2], Some("p 2+&#日本"));
+        let second = page(&ALL[2..4], Some("p3"));
+        let third = page(&ALL[4..], None);
+        let mut two = first;
+        follow(&mut two, second).unwrap();
+        assert_eq!(two.rows(), 4);
+        assert_eq!(two.next.as_deref(), Some("p3"));
+        assert!(two.truncated);
+        assert_eq!(two.truncated_by.as_deref(), Some("pages"));
+        let mut all = two;
+        follow(&mut all, third).unwrap();
+        // 1 度に読んだ物と同じ行と順（印は無く、途中までではない）。
+        assert_eq!(all, page(ALL, None));
+        assert_eq!(all.rows(), ALL.len());
+        assert!(!all.truncated && all.next.is_none() && all.truncated_by.is_none());
+    }
+
+    #[test]
+    fn 続きの題と答えた時刻と手がかりは_持つ側の物() {
+        let first = page(&ALL[..1], Some("a"));
+        let mut v = frame(
+            "2026-12-01T00:00:00.000Z",
+            "2026-12-02T00:00:00.000Z",
+            &ALL[1..2],
+        );
+        v["source"]["title"] = json!({"ja": "後の題"});
+        v["asOf"] = json!("2026-12-02T00:00:09.000Z");
+        let mut joined = first.clone();
+        follow(&mut joined, read(&v)).unwrap();
+        assert_eq!(joined.source, first.source);
+        assert_eq!(joined.as_of, first.as_of);
+        assert_eq!(joined.hints, first.hints);
+        assert_eq!(joined.rows(), 2);
+    }
+
+    #[test]
+    fn 続きのページが合わない時は訳を返す() {
+        let held = page(&ALL[..1], Some("a"));
+        let base = || {
+            let mut v = frame(
+                "2026-12-01T00:00:00.000Z",
+                "2026-12-02T00:00:00.000Z",
+                &ALL[1..2],
+            );
+            v["hints"] = json!({});
+            v
+        };
+        let try_with = |edit: &dyn Fn(&mut Value)| {
+            let mut v = base();
+            edit(&mut v);
+            let mut kept = held.clone();
+            let result = follow(&mut kept, read(&v));
+            // 断った時は、持つ frame を替えない。
+            if result.is_err() {
+                assert_eq!(kept, held);
+            }
+            result
+        };
+        assert!(try_with(&|_| {}).is_ok());
+        assert_eq!(try_with(&|v| v["table"] = json!("u")), Err(Refused::Source));
+        assert_eq!(
+            try_with(&|v| v["source"]["name"] = json!("other")),
+            Err(Refused::Source)
+        );
+        assert_eq!(
+            try_with(&|v| v["to"] = json!("2026-12-03T00:00:00.000Z")),
+            Err(Refused::Window)
+        );
+        assert_eq!(
+            try_with(&|v| v["fields"][2]["unit"] = json!("USD")),
+            Err(Refused::Fields)
         );
     }
 

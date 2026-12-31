@@ -13,12 +13,13 @@ use std::sync::{Arc, Mutex};
 
 use heptascope_app::{
     Aligns, App, EXTEND_MS, FULL_EVERY_MS, Failure, Lang, Listed, Listing, Period, REFRESH_MS,
-    Refresh, Renderer, Request, Scene, Screen, Slots, SpaceSlots, Spacings, Status, Timing,
+    ReadLimit, Refresh, Renderer, Request, Scene, Screen, Slots, SpaceSlots, Spacings, Status,
+    Timing,
 };
 use heptascope_core::frame::{JoinTable, Joined, Link, Require, Term, Text, ValueNote, ValueNotes};
 use heptascope_core::{
-    Answer, Events, Eye, Frame, Matrix, ORIGIN, Rect, Spacing, Span, View, Window, events_frame,
-    project, usage_frame,
+    Answer, Cut, Events, Eye, Frame, Matrix, ORIGIN, Rect, Spacing, Span, View, Window,
+    events_frame, project, usage_frame,
 };
 
 /// 試験の道具: 行の無い見本の使用量の frame の写し（欄の id と刻み方を読む試験の列）。
@@ -93,6 +94,21 @@ fn cut(by: &str) -> Frame {
     json["truncated"] = json!(true);
     json["truncatedBy"] = json!(by);
     answer(json)
+}
+
+/// 途中までで切れ、続きの印 `next` の在る答え。
+fn cut_with_next(by: &str, next: &str) -> Frame {
+    let mut frame = cut(by);
+    frame.next = Some(next.to_owned());
+    frame
+}
+
+/// 初めの読みに、header `Heptascope-Cut`（訳 `cut`）の付いた答えを渡した画面。
+fn loaded_with_cut(answer: Frame, cut: Cut) -> Harness<'static, App> {
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded_cut(&answer, cut);
+    harness(app)
 }
 
 /// 画面を、試験の枠に載せる。
@@ -234,6 +250,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             to: "2026-11-28T12:34:56Z".to_owned(),
             source: None,
             table: None,
+            next: None,
         })
     );
     assert!(app.loading());
@@ -303,6 +320,14 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             gear_at: String::new(),
             lang_at: String::new(),
             refresh_at: String::new(),
+            cut_by: "",
+            read_limit: "stop",
+            follow: "",
+            follows: 0,
+            stop_at: String::new(),
+            retry_at: String::new(),
+            topics_at: String::new(),
+            read_limit_at: String::new(),
         }
     );
     let harness = harness(app);
@@ -332,6 +357,7 @@ fn 期間の_1_時間と_1_日は_今から_1_時間と_1_日を遡って読む(
                 to: "2026-11-28T12:34:56Z".to_owned(),
                 source: None,
                 table: None,
+                next: None,
             }),
             "{hash}"
         );
@@ -376,6 +402,7 @@ fn 初めの状態を渡すと_その期間で読み_その割り当てで出す
             to: "2026-11-28T12:34:56Z".to_owned(),
             source: None,
             table: None,
+            next: None,
         })
     );
     assert_eq!(app.status().state, "loading");
@@ -494,6 +521,14 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             gear_at: harness.state().status().gear_at,
             lang_at: harness.state().status().lang_at,
             refresh_at: String::new(),
+            cut_by: "",
+            read_limit: "stop",
+            follow: "",
+            follows: 0,
+            stop_at: String::new(),
+            retry_at: String::new(),
+            topics_at: String::new(),
+            read_limit_at: String::new(),
         }
     );
     assert!(!harness.state().loading());
@@ -605,6 +640,7 @@ fn 初めて開いて届かない時は_訳と_もう_1_度_の_button_を出す
             to: "2026-11-28T12:34:58Z".to_owned(),
             source: None,
             table: None,
+            next: None,
         })
     );
     // 読んでいる間は、読んでいる字に戻る。
@@ -743,30 +779,75 @@ fn 読んでいる間に期間を替えたら_前の期間の答えと訳は出�
 }
 
 #[test]
-fn 途中までの答えには_訳ごとの帯を出す() {
+fn heptascope_の上限で止めた答えには_訳ごとの帯に設定の案内を添える() {
+    let hint = "設定で「止めない」にすると全部を読めます。";
     let pages = "途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。";
     let time = "途中まで: castlist を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。";
-    let harness = loaded(cut("pages"));
-    assert!(shown(&harness, pages));
-    assert!(!shown(&harness, time));
-    assert_eq!(harness.state().status().truncated, "pages");
-    // 切れていても、読めた行は図にする。
-    assert!(shown(&harness, "横: 時刻"));
-
-    let harness = loaded(cut("time"));
-    assert!(shown(&harness, time));
-    assert!(!shown(&harness, pages));
-    assert_eq!(harness.state().status().truncated, "time");
-
-    // 外のデータソースのページを継いだ大きさの上限で止めた答え。
     let size = "途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。";
-    let harness = loaded(cut("size"));
-    assert!(shown(&harness, size));
-    assert!(!shown(&harness, pages));
-    assert_eq!(harness.state().status().truncated, "size");
-
+    for (by, cut, text) in [
+        ("pages", Cut::Pages, pages),
+        ("time", Cut::Time, time),
+        ("size", Cut::Size, size),
+    ] {
+        let harness = loaded_with_cut(cut_with_next(by, "n1"), cut);
+        assert!(shown(&harness, &format!("{text}{hint}")), "{by}");
+        let status = harness.state().status();
+        assert_eq!((status.truncated, status.cut_by), (by, "heptascope"));
+        assert_eq!((status.follow, status.follows), ("", 0));
+        // 「止める」なので、続きを聞かない。
+        let mut harness = harness;
+        assert_eq!(harness.state_mut().poll(NOW + 1000), None, "{by}");
+        // 切れていても、読めた行は図にする。
+        assert!(shown(&harness, "横: 時刻"));
+    }
     let harness = loaded(answer(sample()));
     assert!(harness.query_by_label_contains("途中まで").is_none());
+    assert_eq!(harness.state().status().cut_by, "");
+}
+
+#[test]
+fn header_の無い途中までは_誰が切ったかを決めつけない字にし_止めないでも続けない() {
+    let text =
+        "途中まで: castlist の答えは途中までです。期間を短くすると、全部を読めることがあります。";
+    for limit in ReadLimit::ALL {
+        for (by, truncated) in [
+            ("pages", "pages"),
+            ("size", "size"),
+            ("time", "time"),
+            ("rows", "other"),
+        ] {
+            let mut app = App::new().with_read_limit(limit);
+            assert!(app.poll(NOW).is_some());
+            // 続きの印が在っても、header が無ければ続けない（データソースが切った・古い server）。知らない訳の字も。
+            let mut frame = cut_with_next("pages", "n1");
+            frame.truncated_by = Some(by.to_owned());
+            app.loaded(&frame);
+            assert_eq!(app.poll(NOW + 1000), None, "{limit:?} {by}");
+            let status = app.status();
+            assert_eq!(
+                (status.truncated, status.cut_by, status.follows),
+                (truncated, "source", 0),
+                "{limit:?} {by}"
+            );
+            let harness = harness(app);
+            assert!(shown(&harness, text), "{limit:?} {by}");
+            assert!(!shown(
+                &harness,
+                "設定で「止めない」にすると全部を読めます。"
+            ));
+            assert!(
+                harness
+                    .query_by_label_contains("上限で止めました")
+                    .is_none()
+            );
+        }
+    }
+    // truncatedBy の無い途中までも同じ。
+    let mut json = sample();
+    json["truncated"] = json!(true);
+    let harness = loaded(answer(json));
+    assert!(shown(&harness, text));
+    assert_eq!(harness.state().status().truncated, "other");
 }
 
 #[test]
@@ -814,6 +895,7 @@ fn 前に読み始めてから_10_分たつと読み直しを求め_たたなけ
             to: "2026-11-28T12:44:56Z".to_owned(),
             source: None,
             table: None,
+            next: None,
         })
     );
     assert!(app.loading());
@@ -1185,6 +1267,14 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             gear_at: opened.state().status().gear_at,
             lang_at: opened.state().status().lang_at,
             refresh_at: String::new(),
+            cut_by: "",
+            read_limit: "stop",
+            follow: "",
+            follows: 0,
+            stop_at: String::new(),
+            retry_at: String::new(),
+            topics_at: String::new(),
+            read_limit_at: String::new(),
         }
     );
     assert!(
@@ -1603,7 +1693,7 @@ fn 空間でも_行が_0_の時はその旨の字_知らせの帯も出す() {
     let mut harness = space(cut("pages"));
     assert!(shown(
         &harness,
-        "途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。"
+        "途中まで: castlist の答えは途中までです。期間を短くすると、全部を読めることがあります。"
     ));
     assert!(shown(&harness, "X: モデル"));
     assert!(harness.state_mut().poll(NOW + REFRESH_MS).is_some());
@@ -4433,21 +4523,35 @@ fn 外のデータソースの読み込み中と届かない時と行が無い�
         &harness,
         "e2e に届きません（サーバーが e2e に聞けません）。出しているのは、2026-11-28 12:30 UTC に読めた行です。"
     ));
-    // 途中まで（時間の上限）。
+    // 途中まで（時間の上限。heptascope の server が止めた）。
     let mut json = runs();
     json["truncated"] = json!(true);
     json["truncatedBy"] = json!("time");
     assert!(harness.state_mut().poll(NOW + 3 * REFRESH_MS).is_some());
+    harness
+        .state_mut()
+        .loaded_cut(&stub_frame(json.clone()), Cut::Time);
+    harness.run();
+    assert!(shown(
+        &harness,
+        "途中まで: e2e を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。\
+         設定で「止めない」にすると全部を読めます。"
+    ));
+    // header の無い途中まで（データソースが切った）も、データソースの名を出す。
+    assert!(harness.state_mut().poll(NOW + 3 * REFRESH_MS + 1).is_none());
+    harness.get_by_label(RELOAD).click();
+    harness.run();
+    assert!(harness.state_mut().poll(NOW + 3 * REFRESH_MS + 2).is_some());
     harness.state_mut().loaded(&stub_frame(json));
     harness.run();
     assert!(shown(
         &harness,
-        "途中まで: e2e を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。"
+        "途中まで: e2e の答えは途中までです。期間を短くすると、全部を読めることがあります。"
     ));
     // 行が無い。
     let mut json = runs();
     json["values"] = json!([[], [], [], []]);
-    assert!(harness.state_mut().poll(NOW + 4 * REFRESH_MS).is_some());
+    assert!(harness.state_mut().poll(NOW + 4 * REFRESH_MS + 2).is_some());
     harness.state_mut().loaded(&stub_frame(json));
     harness.run();
     assert!(shown(&harness, "この期間に、e2e の行は有りません。"));
@@ -5130,6 +5234,7 @@ fn 結びを選ぶと_結びの表をみな読んで結び_点の数と欄と_da
             to: first.to.clone(),
             source: Some(STUB.to_owned()),
             table: Some("usage".to_owned()),
+            next: None,
         }
     );
     assert_eq!(
@@ -5365,7 +5470,7 @@ fn 結びの表のどれかが途中までなら_どの表かを帯に出す() {
     assert_eq!((status.state, status.truncated), ("ready", "time"));
     assert!(shown(
         &harness,
-        "途中まで: 表 CI の回・usage はデータソースが途中で切りました（相手の無い鍵と、結べなかった物の数が増えることがあります）。"
+        "途中まで: 表 CI の回・usage の答えは途中までです（相手の無い鍵と、結べなかった物の数が増えることがあります）。"
     ));
 }
 
@@ -7045,6 +7150,7 @@ fn 足すだけの表は_自動の読み直しで持つ答えの終わりから_
             to: "2026-11-28T12:44:56Z".to_owned(),
             source: None,
             table: None,
+            next: None,
         }
     );
     // 3 時間の内の行（c）は読んだ物で置き換わり、新しい行（d）が足される。窓より前の時刻の行（決まりから外れた物）は捨てる。
@@ -7343,4 +7449,554 @@ fn 結んだ点で_1_つの表に手がかりが無ければ_結ぶ表みな期�
     let at = NOW + 1000 + REFRESH_MS;
     let request = harness.state_mut().poll(at).unwrap();
     assert_eq!(request.from, whole(at).from);
+}
+
+// ---- 読む量（HEPTASCOPE-20）: 止める・止めない と、続きの印 next で続きを読んで継ぐ ----
+
+/// 続きを読んでいる間の帯の button。
+const STOP_HERE: &str = "ここで止める";
+
+/// 記録の表の 1 ページ（`request` の窓・行 `rows`）。`next` が在れば、heptascope の server がページの上限で止めた形（`truncated`・
+/// `truncatedBy: "pages"`・`next`）。
+fn log_page(request: &Request, rows: &[(&str, &str, f64)], next: Option<&str>) -> Frame {
+    let mut frame = log_frame(request, rows, false);
+    if let Some(next) = next {
+        frame.truncated = true;
+        frame.truncated_by = Some("pages".to_owned());
+        frame.next = Some(next.to_owned());
+    }
+    frame
+}
+
+/// 「止めない」で初めの問いを出し、heptascope の server が止めた初めのページ（行は `LOGS` の初めの 1 つ・印 `next`）を渡した画面と、
+/// 初めの問い。
+fn following(next: &str) -> (App, Request) {
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).expect("初めの読み");
+    app.loaded_cut(&log_page(&first, &LOGS[..1], Some(next)), Cut::Pages);
+    (app, first)
+}
+
+/// 続きの問い（初めの問い `first` に印 `next` を付けた物）。
+fn continued(first: &Request, next: &str) -> Request {
+    Request {
+        next: Some(next.to_owned()),
+        ..first.clone()
+    }
+}
+
+#[test]
+fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終えた答えで選ぶ() {
+    // 全部を 1 度に読んだ画面で点を 1 つずつ選び、その URL を作る。初めのページ（a・b）だけの答えでは見つからない点（続きの
+    // ページの行 c の点）の URL を使う。
+    let mut full = App::starting("#view=space");
+    let request = full.poll(NOW).expect("初めの読み");
+    full.loaded(&log_frame(&request, LOGS, false));
+    let mut harness = harness(full);
+    let mut picks = Vec::new();
+    for i in 0..harness.state().status().points {
+        let Some(at) = harness.state().spot(i) else {
+            continue;
+        };
+        click_at(&mut harness, at);
+        let selected = harness.state().status().selected;
+        if !selected.is_empty() {
+            picks.push((selected, url(&harness)));
+        }
+    }
+    let in_first_page = |written: &str| {
+        let mut app = App::starting(written);
+        let request = app.poll(NOW).expect("初めの読み");
+        app.loaded(&log_frame(&request, &LOGS[..2], false));
+        !crate::harness(app).state().status().selected.is_empty()
+    };
+    let (pick, written) = picks
+        .into_iter()
+        .find(|(_, written)| !in_first_page(written))
+        .expect("続きのページの行の点を選べる");
+    assert!(written.contains("pick="), "{written}");
+
+    // その URL を「止めない」で開く: 初めのページ（a・b）には c が無いが、続きを読む間は選びを捨てない。
+    let mut app = App::starting(&written).with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).expect("初めの読み");
+    app.loaded_cut(&log_page(&first, &LOGS[..2], Some("p2")), Cut::Pages);
+    let mut harness = crate::harness(app);
+    assert_eq!(harness.state().status().follow, "reading");
+    assert_eq!(harness.state().status().selected, "");
+    // 続きを読む間は、まだ開いて初めの答えとしない（URL の字も書かない）。
+    assert_eq!(harness.state().url(), None);
+    assert_eq!(
+        harness.state_mut().poll(NOW + 1000),
+        Some(continued(&first, "p2"))
+    );
+    harness
+        .state_mut()
+        .loaded(&log_page(&first, &LOGS[2..], None));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!((status.follow, status.rows), ("done", LOGS.len()));
+    assert_eq!(status.selected, pick);
+    assert_eq!(url(&harness), written);
+}
+
+#[test]
+fn 続きの読みが読み直しの間より長くても_読み終えた時から間を数える() {
+    let (mut app, first) = following("a");
+    // 続きの問いは、初めの問いから読み直しの間を越えて出す（続きの読みが長い）。
+    let late = NOW + 2 * REFRESH_MS;
+    assert_eq!(app.poll(late), Some(continued(&first, "a")));
+    app.loaded(&log_page(&first, &LOGS[1..2], None));
+    assert_eq!(app.status().follow, "done");
+    // 読み終えた途端には、次の全部の読みを始めない。
+    assert_eq!(app.poll(late + 1), None);
+    assert_eq!(app.poll(late + REFRESH_MS - 1), None);
+    // 読み終えた時から間がたてば、初めから読む。
+    let request = app.poll(late + REFRESH_MS).expect("間がたてば読み直す");
+    assert_eq!(request.next, None);
+}
+
+#[test]
+fn 止めないで_header_と続きの印が在れば_初めの問いのまま印を付けて続きを聞き_列ごとに継ぐ() {
+    let token = "p 2+&#日本";
+    let (mut app, first) = following(token);
+    // 読めた行は出したまま、続きを読む。
+    let status = app.status();
+    assert_eq!(
+        (status.state, status.rows, status.follow, status.follows),
+        ("ready", 1, "reading", 1)
+    );
+    assert_eq!((status.truncated, status.cut_by), ("pages", "heptascope"));
+    // 続きの問いは、時がたっても、初めの問いの窓・データソース・表のまま（今の時刻で窓を作り直さない）。
+    let request = app.poll(NOW + 5 * 60_000).expect("続きを聞く");
+    assert_eq!(request, continued(&first, token));
+    assert_eq!(
+        request.path(),
+        "/api/frame?from=2026-10-28T12:34:56Z&to=2026-11-28T12:34:56Z&next=p%202%2B%26%23%E6%97%A5%E6%9C%AC"
+    );
+    let mut harness = harness(app);
+    assert!(shown(
+        &harness,
+        "続きを読んでいます: 1 回目・1 行（読めた行は出しています）"
+    ));
+    assert!(shown(&harness, STOP_HERE));
+    assert!(!harness.state().status().stop_at.is_empty());
+    // 読んでいる間は、上限で止めた字を出さない。
+    assert!(
+        harness
+            .query_by_label_contains("上限で止めました")
+            .is_none()
+    );
+    // 2 ページ目も止めた: また続きを聞く。
+    harness
+        .state_mut()
+        .loaded_cut(&log_page(&first, &LOGS[1..2], Some("p3")), Cut::Pages);
+    harness.run();
+    assert_eq!(harness.state().status().rows, 2);
+    assert!(shown(
+        &harness,
+        "続きを読んでいます: 2 回目・2 行（読めた行は出しています）"
+    ));
+    let request = harness.state_mut().poll(NOW + 6 * 60_000).unwrap();
+    assert_eq!(request, continued(&first, "p3"));
+    // 終わりのページ（印も header も無い）: 全部を読んだ。
+    harness
+        .state_mut()
+        .loaded(&log_page(&first, &LOGS[2..], None));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!((status.rows, status.follow, status.follows), (3, "done", 2));
+    assert_eq!((status.truncated, status.cut_by), ("false", ""));
+    assert_eq!(status.stop_at, "");
+    assert!(harness.query_by_label_contains("途中まで").is_none());
+    assert!(
+        harness
+            .query_by_label_contains("続きを読んでいます")
+            .is_none()
+    );
+    // 行は、1 度に読んだ物と同じ順（列ごとに足した）。
+    let mut whole_app = App::new();
+    let request = whole_app.poll(NOW).unwrap();
+    whole_app.loaded(&log_frame(&request, LOGS, false));
+    assert_eq!(harness.state().status().points, whole_app.status().points);
+    // 次の自動の読み直しは、続きを読み終えた時（最後の続きの問いを出した枚）から数える。初めから読み、続きの印は付けない。
+    let settled = NOW + 6 * 60_000;
+    assert_eq!(harness.state_mut().poll(settled + REFRESH_MS - 1), None);
+    assert_eq!(
+        harness.state_mut().poll(settled + REFRESH_MS),
+        Some(whole(settled + REFRESH_MS))
+    );
+}
+
+#[test]
+fn 止めないでも_header_か続きの印の無い答えは続けない() {
+    // header は在るが、続きの印が無い。
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).unwrap();
+    let mut page = log_page(&first, LOGS, Some("x"));
+    page.next = None;
+    app.loaded_cut(&page, Cut::Size);
+    assert_eq!(app.poll(NOW + 1000), None);
+    let status = app.status();
+    assert_eq!(
+        (status.follow, status.follows, status.cut_by),
+        ("", 0, "heptascope")
+    );
+    // 「止めない」の時は、設定の案内を添えない。
+    let harness = harness(app);
+    assert!(shown(
+        &harness,
+        "途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。"
+    ));
+    // 印は在るが、header が無い（データソースが切った・古い server）。
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).unwrap();
+    app.loaded(&log_page(&first, LOGS, Some("x")));
+    assert_eq!(app.poll(NOW + 1000), None);
+    assert_eq!(app.status().cut_by, "source");
+    // 「止める」なら、header と印が在っても続けない。
+    let mut app = App::new();
+    assert_eq!(app.read_limit(), ReadLimit::Stop);
+    let first = app.poll(NOW).unwrap();
+    app.loaded_cut(&log_page(&first, LOGS, Some("x")), Cut::Pages);
+    assert_eq!(app.poll(NOW + 1000), None);
+    assert_eq!(app.status().follows, 0);
+}
+
+#[test]
+fn 読みを捨てた後に届いた古い番号の答えは_続きの答えも捨てる() {
+    let (app, first) = following("a");
+    let mut harness = harness(app);
+    let request = harness.state_mut().poll(NOW + 1000).unwrap();
+    assert_eq!(request, continued(&first, "a"));
+    let old = harness.state().serial();
+    // 続きを読んでいる間に期間を替えた: 番号が進む。
+    harness.get_by_label("7 日").click();
+    harness.run();
+    assert!(harness.state().serial() > old);
+    assert_eq!(harness.state().status().follow, "");
+    // 前の番号の続きの答えが届く: 足さない（出していた行のまま）。
+    let page = log_page(&first, &LOGS[1..], None);
+    harness.state_mut().answered(old, Ok((page.clone(), None)));
+    harness.run();
+    assert_eq!(harness.state().status().rows, 1);
+    // 新しい期間で初めから読む（続きの印を付けない）。
+    let request = harness.state_mut().poll(NOW + 2000).unwrap();
+    assert_eq!(request.next, None);
+    assert_eq!(request.from, "2026-11-21T12:34:58Z");
+    let now = harness.state().serial();
+    assert!(now > old);
+    // 出している問いのほかの番号の答え（遅れて、もう 1 度届いた物）は、何もしない（読んでいる間のまま）。
+    harness.state_mut().answered(old, Ok((page.clone(), None)));
+    assert!(harness.state().loading());
+    let week = log_frame(&request, LOGS, false);
+    harness.state_mut().answered(now, Ok((week.clone(), None)));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!((status.rows, status.follow), (3, ""));
+    assert!(!harness.state().loading());
+}
+
+#[test]
+fn データソースが前に使った続きの印をまた返したら_その答えの行を足さずに止める() {
+    // A → B → A の巡り。
+    let (mut app, first) = following("A");
+    assert_eq!(app.poll(NOW + 1000), Some(continued(&first, "A")));
+    app.loaded_cut(&log_page(&first, &LOGS[1..2], Some("B")), Cut::Pages);
+    assert_eq!(app.poll(NOW + 2000), Some(continued(&first, "B")));
+    app.loaded_cut(&log_page(&first, &LOGS[2..], Some("A")), Cut::Pages);
+    // 3 つ目の答えの行は足さず、もう聞かない。
+    assert_eq!(app.poll(NOW + 3000), None);
+    let status = app.status();
+    assert_eq!((status.rows, status.follow, status.follows), (2, "loop", 2));
+    assert_eq!((status.truncated, status.cut_by), ("pages", "heptascope"));
+    let harness = harness(app);
+    assert!(shown(
+        &harness,
+        "途中まで: データソースが前と同じ続きの印を返したので止めました。"
+    ));
+    // すぐに同じ印を返す（A → A）も同じ。
+    let (mut app, first) = following("A");
+    assert!(app.poll(NOW + 1000).is_some());
+    app.loaded_cut(&log_page(&first, &LOGS[1..2], Some("A")), Cut::Pages);
+    assert_eq!(app.poll(NOW + 2000), None);
+    assert_eq!((app.status().rows, app.status().follow), (1, "loop"));
+}
+
+#[test]
+fn 続きの答えがデータソースの切ったページなら_前の印と同じでも巡りと見ずに継ぎ_そこで止める() {
+    let (mut app, first) = following("A");
+    assert_eq!(app.poll(NOW + 1000), Some(continued(&first, "A")));
+    // header の無い答え（データソースが自分で切った）。印は前に使った A と同じだが、そこから続けないので巡りではない。
+    let mut page = log_page(&first, &LOGS[1..2], Some("A"));
+    page.truncated_by = Some("size".to_owned());
+    app.loaded(&page);
+    assert_eq!(app.poll(NOW + 2000), None);
+    let status = app.status();
+    assert_eq!((status.rows, status.follow, status.follows), (2, "done", 1));
+    assert_eq!((status.truncated, status.cut_by), ("size", "source"));
+    let harness = harness(app);
+    assert!(!shown(
+        &harness,
+        "途中まで: データソースが前と同じ続きの印を返したので止めました。"
+    ));
+}
+
+#[test]
+fn 続きの問いが読めなければ_読めた行を出したまま途中までにし_もう_1_度で初めから読み直す() {
+    for why in [
+        Failure::SourceUnreadable,
+        Failure::Source,
+        Failure::Busy,
+        Failure::Unreadable,
+    ] {
+        let (mut app, _) = following("a");
+        assert!(app.poll(NOW + 1000).is_some());
+        app.failed(why);
+        let status = app.status();
+        assert_eq!(
+            (status.state, status.rows, status.follow, status.truncated),
+            ("ready", 1, "failed", "pages"),
+            "{why:?}"
+        );
+        let mut harness = harness(app);
+        assert!(
+            shown(&harness, "途中まで: 続きを読めませんでした（1 行）。"),
+            "{why:?}"
+        );
+        // 届かない時の帯（前に読めた行）ではなく、途中まで。
+        assert!(harness.query_by_label_contains("出しているのは").is_none());
+        assert_eq!(harness.state_mut().poll(NOW + 2000), None);
+        assert!(!harness.state().status().retry_at.is_empty());
+        harness.get_by_label("もう 1 度").click();
+        harness.run();
+        let request = harness
+            .state_mut()
+            .poll(NOW + 3000)
+            .expect("初めから読み直す");
+        assert_eq!(request.next, None, "{why:?}");
+        assert_eq!(request.from, "2026-10-28T12:34:59Z");
+    }
+    // 窓や列の記述の違う続きの答えも、読めなかった続き（足さない）。
+    let (mut app, first) = following("a");
+    assert!(app.poll(NOW + 1000).is_some());
+    let mut other = first.clone();
+    other.to = "2026-11-28T12:35:56Z".to_owned();
+    app.loaded_cut(&log_page(&other, &LOGS[1..], Some("b")), Cut::Pages);
+    assert_eq!(app.poll(NOW + 2000), None);
+    assert_eq!((app.status().rows, app.status().follow), (1, "failed"));
+}
+
+#[test]
+fn ここで止めると_継いだ所までを出し_出していた続きの答えは捨て_次の自動の読み直しは初めから() {
+    let (app, first) = following("a");
+    let mut harness = harness(app);
+    assert_eq!(
+        harness.state_mut().poll(NOW + 1000),
+        Some(continued(&first, "a"))
+    );
+    let old = harness.state().serial();
+    harness.get_by_label(STOP_HERE).click();
+    harness.run();
+    assert!(harness.state().serial() > old);
+    let status = harness.state().status();
+    assert_eq!(
+        (status.rows, status.follow, status.follows),
+        (1, "stopped", 1)
+    );
+    assert_eq!((status.truncated, status.cut_by), ("pages", "heptascope"));
+    assert_eq!(status.stop_at, "");
+    assert!(shown(&harness, "途中まで: 読むのを止めました（1 行）。"));
+    assert!(!shown(&harness, STOP_HERE));
+    // 止める前に出した続きの問いの答え: 足さない。
+    harness
+        .state_mut()
+        .loaded_cut(&log_page(&first, &LOGS[1..2], Some("b")), Cut::Pages);
+    harness.run();
+    assert_eq!(harness.state().status().rows, 1);
+    assert!(!harness.state().loading());
+    assert_eq!(harness.state_mut().poll(NOW + 2000), None);
+    // 次の自動の読み直しは、止めた時（最後に渡された時刻 NOW + 1000）から間を数え、初めから読む（止めた読みの続きはしない）。
+    let stopped = NOW + 1000;
+    assert_eq!(harness.state_mut().poll(stopped + REFRESH_MS - 1), None);
+    assert_eq!(
+        harness.state_mut().poll(stopped + REFRESH_MS),
+        Some(whole(stopped + REFRESH_MS))
+    );
+
+    // 続きの問いを出す前に止めた: その問いは出さない。
+    let (app, _) = following("a");
+    let mut harness = crate::harness(app);
+    harness.get_by_label(STOP_HERE).click();
+    harness.run();
+    assert_eq!(harness.state_mut().poll(NOW + 1000), None);
+    assert_eq!(harness.state().status().follow, "stopped");
+}
+
+#[test]
+fn 足すだけの表は_続きを読み終えた後だけ読み足し_止めた答えは次を全部の読みにする() {
+    let page = |request: &Request, rows: &[(&str, &str, f64)], next: Option<&str>| {
+        let mut frame = log_page(request, rows, next);
+        frame.hints.append_only = true;
+        frame
+    };
+    // 読み終えた: 次の自動の読み直しは、直近だけを読み足す。
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).unwrap();
+    app.loaded_cut(&page(&first, &LOGS[..1], Some("a")), Cut::Pages);
+    assert!(app.poll(NOW + 1000).is_some());
+    app.loaded(&page(&first, &LOGS[1..], None));
+    assert_eq!(app.status().follow, "done");
+    // 間は、続きを読み終えた時（最後に渡された時刻 NOW + 1000）から数える。
+    assert_eq!(app.poll(NOW + 1000 + REFRESH_MS - 1), None);
+    let request = app.poll(NOW + 1000 + REFRESH_MS).unwrap();
+    assert_eq!(request.from, "2026-11-28T09:34:56Z");
+    assert_eq!(request.next, None);
+    // 止めた: 次は期間の全部を読む。
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).unwrap();
+    app.loaded_cut(&page(&first, &LOGS[..1], Some("a")), Cut::Pages);
+    app.stop_following();
+    assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
+}
+
+#[test]
+fn 結んだ点は_表ごとに続きを読み終えてから結ぶ() {
+    let mut app = App::starting("#source=tracker").with_read_limit(ReadLimit::All);
+    app.sources_loaded(three());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(issues()));
+    let mut harness = harness(app);
+    press(&mut harness, JOIN_LABEL);
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    harness.state_mut().loaded(&stub_frame(issues()));
+    let usage = harness.state_mut().poll(NOW + 1000).expect("使用量の表");
+    let mut page1 = stub_frame(usage_rows(2));
+    page1.truncated = true;
+    page1.truncated_by = Some("pages".to_owned());
+    page1.next = Some("u 2".to_owned());
+    harness.state_mut().loaded_cut(&page1, Cut::Pages);
+    harness.run();
+    // まだ結ばない（読んでいる字と、続きを読んでいる帯）。
+    let status = harness.state().status();
+    assert_eq!((status.state, status.follow), ("loading", "reading"));
+    assert!(shown(
+        &harness,
+        "続きを読んでいます: 1 回目・5 行（読めた行は出しています）"
+    ));
+    let request = harness.state_mut().poll(NOW + 2000).unwrap();
+    assert_eq!(request, continued(&usage, "u 2"));
+    assert_eq!(request.table.as_deref(), Some("usage"));
+    harness.state_mut().loaded(&stub_frame(usage_rows(0)));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!(
+        (status.state, status.kind, status.follow, status.follows),
+        ("ready", "joined", "done", 1)
+    );
+    // 素の行は、課題の表と、使用量の表の 2 ページの和。
+    let issues_rows = stub_frame(issues()).rows();
+    assert_eq!(status.rows, issues_rows + 5 + 3);
+    assert_eq!(status.truncated, "false");
+}
+
+#[test]
+fn データソースが切った表と上限で止めた表を結んだ点は_止めないへ替えると初めから読み直す() {
+    let mut app = App::starting("#source=tracker");
+    app.sources_loaded(three());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(issues()));
+    let mut harness = harness(app);
+    press(&mut harness, JOIN_LABEL);
+    // 1 つ目の表（課題）は、データソースが自分で切った（header が無い）。
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    let mut issues_cut = stub_frame(issues());
+    issues_cut.truncated = true;
+    issues_cut.truncated_by = Some("size".to_owned());
+    harness.state_mut().loaded(&issues_cut);
+    // 2 つ目の表（使用量）は、heptascope が上限で止めた（header と続きの印が在る）。「止める」なので続けない。
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    let mut usage_cut = stub_frame(usage_rows(2));
+    usage_cut.truncated = true;
+    usage_cut.truncated_by = Some("pages".to_owned());
+    usage_cut.next = Some("u 2".to_owned());
+    harness.state_mut().loaded_cut(&usage_cut, Cut::Pages);
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!(
+        (status.state, status.kind, status.follow),
+        ("ready", "joined", "")
+    );
+    // 途中までの訳は、続きを読める表（heptascope が止めた表）の物。
+    assert_eq!((status.truncated, status.cut_by), ("pages", "heptascope"));
+    assert_eq!(harness.state_mut().poll(NOW + 2000), None);
+    // 「止めない」へ替えると、すぐ初めから（結びの初めの表から、続きの印を付けずに）読み直す。
+    harness.state_mut().choose_read_limit(ReadLimit::All);
+    let request = harness.state_mut().poll(NOW + 3000).expect("読み直す");
+    assert_eq!(request.next, None);
+    assert_eq!(request.source.as_deref(), Some("tracker"));
+}
+
+#[test]
+fn 設定の画面の読む量を選ぶとすぐ効いて覚える印が立ち_途中までの答えなら初めから読み直す() {
+    let mut harness = loaded_with_cut(cut_with_next("pages", "n1"), Cut::Pages);
+    assert_eq!(harness.state().status().read_limit, "stop");
+    harness.get_by_label(GEAR).click();
+    harness.run();
+    let topics = harness.state().status().topics_at;
+    assert_eq!(topics.split(';').count(), 3, "{topics}");
+    assert_eq!(harness.state().status().read_limit_at, "");
+    harness.get_by_label("読む量").click();
+    harness.run();
+    assert!(shown(&harness, "止める（上限で止める）"));
+    assert!(shown(&harness, "止めない（全部読む）"));
+    assert!(shown(
+        &harness,
+        "読む量は、このブラウザだけに覚える（URL には書かない。ほかのブラウザ・ほかの人は、初めの値の「止める」で開く）。"
+    ));
+    let at = harness.state().status().read_limit_at;
+    assert_eq!(at.split(';').count(), ReadLimit::ALL.len(), "{at}");
+    harness.get_by_label("止めない（全部読む）").click();
+    harness.run();
+    assert_eq!(harness.state().read_limit(), ReadLimit::All);
+    assert_eq!(harness.state().status().read_limit, "all");
+    assert_eq!(harness.state_mut().take_read_limit(), Some(ReadLimit::All));
+    assert_eq!(harness.state_mut().take_read_limit(), None);
+    // 選び直しても、覚え直さない。
+    harness.get_by_label("止めない（全部読む）").click();
+    harness.run();
+    assert_eq!(harness.state_mut().take_read_limit(), None);
+    // heptascope の上限で止めた答えを出していたので、すぐ初めから読み直す（URL は替えない）。
+    let request = harness.state_mut().poll(NOW + 1000).expect("読み直す");
+    assert_eq!(request.next, None);
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert_eq!(harness.state().status().read_limit_at, "");
+    assert_eq!(harness.state().status().topics_at, "");
+    // 全部を出している時に替えても、読み直さない（次の読みから効く）。
+    let mut app = App::new();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    app.choose_read_limit(ReadLimit::All);
+    assert_eq!(app.poll(NOW + 1000), None);
+    // 覚えた値で開く（with_read_limit）時は、覚え直す印を立てない。
+    let mut app = App::new().with_read_limit(ReadLimit::All);
+    assert_eq!(app.read_limit(), ReadLimit::All);
+    assert_eq!(app.take_read_limit(), None);
+}
+
+#[test]
+fn 続きを読んでいる間に読む量を止めるに替えると_今の読みを捨てて初めから読む() {
+    let (mut app, _) = following("a");
+    assert!(app.poll(NOW + 1000).is_some());
+    let old = app.serial();
+    app.choose_read_limit(ReadLimit::Stop);
+    assert!(app.serial() > old);
+    assert_eq!(app.status().follow, "");
+    // 出していた続きの問いの答えは捨て、届いた後に初めから読む。
+    assert_eq!(app.poll(NOW + 2000), None);
+    app.loaded(&log_frame(&whole(NOW), &LOGS[1..], false));
+    assert_eq!(app.status().rows, 1);
+    let request = app.poll(NOW + 3000).expect("初めから読む");
+    assert_eq!(request.next, None);
+    assert_eq!(request.from, "2026-10-28T12:34:59Z");
 }

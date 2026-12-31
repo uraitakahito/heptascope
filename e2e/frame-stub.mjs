@@ -1,4 +1,4 @@
-// データソースの代わり: 受け渡しの frame（heptascope/1）を返すデータソースを 3 つ（heptascope の設定 HEPTASCOPE_SOURCES に書く）。
+// データソースの代わり: 受け渡しの frame（heptascope/1）を返すデータソースを 6 つ（heptascope の設定 HEPTASCOPE_SOURCES に書く）。
 // - パス /records と /records-configured （データソースの名は records）: 使用量の見本。表は 3 つ（usage が既定の表。?table=usage・
 //   ?table=events・?table=work）。列と手がかり（表の一覧 tables・初めの割り当て defaults・主の量 primary・図 views・結び joined の
 //   usage-events と usage-work）は、AI の使用量の記録を持つデータソースが frame の口で返す形。行は、起きた時の「今」から 1 度だけ
@@ -14,7 +14,20 @@
 // - パス /tracker （データソースの名は tracker）: 既定の表は、課題の見積もり（時刻・課題・状態・見積もりの点数。4 行。課題 A-1・A-2・
 //   A-3 と、課題の無い行）。手がかりの joined で、自分の表と e2e の usage の表の結び issue-cost（課題で結び、この表の課題を
 //   みな残す）を述べる（受け渡しの定め: 結びは、その結びに入る表の frame が述べる）。tests/helpers.ts の JOINED。
-// 知らないパス・知らない表・読めない from と to は 404。
+// - パス /pages （データソースの名は pages）: ページで返す形（受け渡しの next）。150 ページ・1 ページ 2 行（全部で 300 行）。行の時刻は、
+//   問いの窓 [from, to) を 300 に等しく分けた所（同じ from・to の問いなら、どのページも同じ時刻）。列は時刻・名（偶数の行 even・
+//   奇数の行 odd）・数（行の番号 0〜299）。ページ n（0 から）の next は、ページ n+1 を指す印「ページ <n+1>+&#」（URL の符号にすると
+//   形の替わる空白・+・&・# と、日本語を含める）で、終わりのページは null。heptascope は 1 つの問いで 64 ページ（server の上限
+//   SOURCE_MAX_PAGES）まで辿るので、1 つ目の問いは 128 行（next は「ページ 64+&#」）・2 つ目は 128 行（「ページ 128+&#」）・3 つ目は
+//   残りの 44 行で終わる。tests/helpers.ts の PAGED。
+// - パス /pages-slow （名は pages-slow）: /pages と同じ形で、1000 ページ（2000 行）。next の在るページは、返す前に 1 ページごとに
+//   25 ms 待つ（1 つの問いの 64 ページで 1.6 秒ほど。server の 15 秒の期限に入る）。続きを読む途中で止める試験に使う。
+// - パス /pages-broken （名は pages-broken）: /pages と同じ形で 150 ページ。ただしページ 100（0 から）を聞かれると 502 を返す
+//   （heptascope の 2 つ目の問いの途中。heptascope はその問いを 502 にし、画面は続きを読めなかったと見る）。next の在るページは、
+//   返す前に 10 ms 待つ（続きを読む間 reading を、試験が見られる長さにする）。tests/helpers.ts の PAGED。
+// - パス /source-cut （名は source-cut）: データソースが自分で切った答え（truncated・truncatedBy: size）の 1 ページ（2 行）。next も
+//   書く（heptascope は、データソースが切った答えの続きを辿らず、そのまま返す）。
+// 知らないパス・知らない表・読めない from と to は 404。ページの知らない印（next）は 400。読めないページ（/pages-broken）は 502。
 // 待ち受ける所は、環境変数 FRAME_STUB_LISTEN（<host>:<port>。既定は 127.0.0.1:0）。port が 0 なら空いた port を取り、取った port を
 // 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。heptascope-server と同じ形）。
 import { createServer } from 'node:http';
@@ -515,15 +528,79 @@ function issues({ base }) {
   };
 }
 
-/** パスと表の名 → 表を作る物（受けるのは、問いの窓の初め from・終わり to と、e2e・tracker の行の元 base。どれもミリ秒）。 */
+// ---- pages・pages-slow・source-cut（ページで返す形） ----
+
+/** 1 ページの行の数。 */
+const PAGE_ROWS = 2;
+/** ページ n（0 から）を指す印（受け渡しの next）。 */
+const pageMark = (n) => `ページ ${n}+&#`;
+/** 印 next が指すページの番号（next が無ければ 0。知らない印・`pages` ページの外は undefined）。 */
+function pageOf(next, pages) {
+  if (next === null) return 0;
+  const match = /^ページ ([1-9][0-9]*)\+&#$/.exec(next);
+  const n = match ? Number(match[1]) : NaN;
+  return n < pages ? n : undefined;
+}
+
+/** 表を作る物が、そのページを読めない（502 で返す）と知らせる印。 */
+const BROKEN = Symbol('broken');
+
+/** ページで返す形の frame（next・truncated は呼ぶ側が足す）。行は [時刻（ミリ秒）, 行の番号]。 */
+const pageFrame = (name, rows) => ({
+  source: { name, title: both('ページの見本（試験）', 'Paged sample (test)') },
+  fields: [
+    { name: 'time', type: 'datetime', role: 'time', label: both('時刻', 'Time') },
+    { name: 'name', type: 'string', role: 'dimension', label: both('名', 'Name') },
+    { name: 'count', type: 'integer', role: 'measure', label: both('数', 'Count') },
+  ],
+  values: columns(
+    rows.map(([t, i]) => [new Date(t).toISOString(), i % 2 === 0 ? 'even' : 'odd', i]),
+    3,
+  ),
+  hints: { primary: 'count' },
+});
+
+/**
+ * 名 `name` の、`pages` ページで返すデータソース。印の在るページは、返す前に `wait` ミリ秒待つ。行 i（0 から）の時刻は、窓
+ * [from, to) を行の数に等しく分けた i 番目の区画の中ほど。知らない印は undefined（400）。
+ */
+const paged = (name, pages, wait = 0, broken = undefined) => async ({ from, to, next }) => {
+  const page = pageOf(next, pages);
+  if (page === undefined) return undefined;
+  if (page === broken) return BROKEN;
+  const more = page + 1 < pages;
+  if (more && wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  const total = pages * PAGE_ROWS;
+  const rows = Array.from({ length: PAGE_ROWS }, (_, k) => {
+    const i = page * PAGE_ROWS + k;
+    return [from + Math.floor(((i + 0.5) * (to - from)) / total), i];
+  });
+  return { ...pageFrame(name, rows), next: more ? pageMark(page + 1) : null };
+};
+
+/** データソースが自分で切った答え（1 ページ・2 行。next は在るが、truncated なので heptascope は辿らない）。 */
+const sourceCut = ({ from, to, next }) => {
+  if (next !== null) return undefined;
+  const rows = [0, 1].map((i) => [from + Math.floor(((i + 0.5) * (to - from)) / 2), i]);
+  return { ...pageFrame('source-cut', rows), next: pageMark(1), truncated: true, truncatedBy: 'size' };
+};
+
+/**
+ * パスと表の名 → 表を作る物（受けるのは、問いの窓の初め from・終わり to と、e2e・tracker の行の元 base（どれもミリ秒）と、ページの
+ * 印 next（無ければ null）。返すのは frame の欄か、その Promise。undefined なら 400）。
+ */
 const TABLES = {
   '/': { '': runs, usage },
   '/tracker': { '': issues },
   '/records': recordTables(false),
   '/records-configured': recordTables(true),
+  '/pages': { '': paged('pages', 150) },
+  '/pages-slow': { '': paged('pages-slow', 1000, 25) },
+  '/pages-broken': { '': paged('pages-broken', 150, 10, 100) },
+  '/source-cut': { '': sourceCut },
 };
 
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', 'http://127.0.0.1');
   const from = url.searchParams.get('from');
   const to = url.searchParams.get('to');
@@ -537,6 +614,17 @@ const server = createServer((request, response) => {
   }
   // to の前の、区切りの揃った 1 時間の枠の初め（to より前なので、窓の中）。
   const base = Math.floor(Date.parse(to) / HOUR) * HOUR - HOUR;
+  const made = await make({ from: Date.parse(from), to: Date.parse(to), base, next: url.searchParams.get('next') });
+  if (!made) {
+    response.writeHead(400);
+    response.end();
+    return;
+  }
+  if (made === BROKEN) {
+    response.writeHead(502);
+    response.end();
+    return;
+  }
   const body = {
     protocol: 'heptascope/1',
     from,
@@ -544,7 +632,7 @@ const server = createServer((request, response) => {
     asOf: new Date(now()).toISOString(),
     next: null,
     truncated: false,
-    ...make({ from: Date.parse(from), to: Date.parse(to), base }),
+    ...made,
   };
   response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(body));

@@ -40,8 +40,9 @@ pub use pace::Look;
 pub use space::{Dots, EDGE, FILL, Renderer, Scene, Timing};
 pub use state::{
     Aligned, Aligns, Chosen, EXTEND_MS, FULL_EVERY_MS, Failure, Listed, Listing, Period, Pinned,
-    REFRESH_MS, Refresh, Request, Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots, Spacings, Start,
-    Status, Step, Style, blank, letters, read, read_sources, scale_id,
+    REFRESH_MS, ReadLimit, Refresh, Request, Rewrite, SETTLE_MS, Screen, Slots, SpaceSlots,
+    Spacings, Start, Status, Step, Style, blank, cut_header, letters, query_text, read,
+    read_sources, scale_id,
 };
 
 // 試験（tests/）が使う。

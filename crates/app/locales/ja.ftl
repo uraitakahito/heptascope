@@ -40,7 +40,17 @@ notice-source-dropped = #source の { $source } はデータソースの一覧�
 notice-cut-pages = 途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。
 notice-cut-time = 途中まで: { $source } を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。
 notice-cut-size = 途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。
-notice-cut-joined = 途中まで: 表 { $table } はデータソースが途中で切りました（相手の無い鍵と、結べなかった物の数が増えることがあります）。
+notice-cut-joined = 途中まで: 表 { $table } の答えは途中までです（相手の無い鍵と、結べなかった物の数が増えることがあります）。
+# heptascope の server が上限で止めた答え（header Heptascope-Cut）で、読む量が「止める」の時、$text（notice-cut-pages などの字）に添える。
+notice-cut-hint = { $text }設定で「止めない」にすると全部を読めます。
+# header の無い途中まで（データソースが切った・古い server・知らない訳）。誰が切ったかを決めつけない。
+notice-cut-source = 途中まで: { $source } の答えは途中までです。期間を短くすると、全部を読めることがあります。
+# 読む量が「止めない」で、続きを読んでいる間（$turns は何回目の続きの問いか、$rows は継いだ行の数）。
+notice-following = 続きを読んでいます: { $turns } 回目・{ $rows } 行（読めた行は出しています）
+notice-follow-stop = ここで止める
+notice-follow-stopped = 途中まで: 読むのを止めました（{ $rows } 行）。
+notice-follow-looped = 途中まで: データソースが前と同じ続きの印を返したので止めました。
+notice-follow-failed = 途中まで: 続きを読めませんでした（{ $rows } 行）。
 notice-joined-failure = { $title }: { $text }
 notice-points-missing = #points の結び「{ $join }」を述べた表が見つからないので、データソースのままで出しています。
 joined-failure-title = 結び「{ $join }」を描けません
@@ -246,6 +256,10 @@ settings-about = この画面について
 settings-refresh-every = 読み直す間
 settings-refresh-note = 画面を描いている間、前に読み始めてから、選んだ間がたつと読み直す（隠れた tab では読まない）。止めると、間では読まず、「読み直す」を押した時や、期間・データソースを替えた時に読む。
 settings-browser = 設定は、このブラウザだけに覚える（ほかのブラウザでは、初めの値で開く）。
+settings-read = 読む量
+settings-read-limit = 上限に届いた時
+settings-read-note = 「止める」は、heptascope が 1 回に読む量の上限（行・ページ・大きさ・時間）で止め、読めた所までを出す。「止めない」は、上限で止めた答えの続きを続きの印で 1 つずつ聞いて継ぎ、全部を読む（読む間は、帯の「ここで止める」で止められる。量が多いと時間がかかり、ブラウザの memory を多く使う）。データソースが自分で切った答えは、どちらでも続きを聞かない。
+settings-read-browser = 読む量は、このブラウザだけに覚える（URL には書かない。ほかのブラウザ・ほかの人は、初めの値の「止める」で開く）。
 settings-version = heptascope { $version }
 settings-licenses = この画面に入っているソフトウェアのライセンス
 # 自動の読み直しの間の名（設定の画面の選び。帯の「{ $every }ごと」にも入る）。
@@ -254,3 +268,5 @@ refresh-5 = 5 分
 refresh-10 = 10 分
 refresh-30 = 30 分
 refresh-60 = 1 時間
+read-limit-stop = 止める（上限で止める）
+read-limit-all = 止めない（全部読む）

@@ -5,7 +5,7 @@
 //   HEPTASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
 // 見本の行は、frame-stub.mjs が、試験の「今」（下の NOW）から作る（パス /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
-// heptascope は 5 つ起こす。どれも HEPTASCOPE_SOURCES の初め（既定のデータソース）が records:
+// heptascope は 6 つ起こす。どれも HEPTASCOPE_SOURCES の初め（既定のデータソース）が records:
 //   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も値の解説も無い）
 //   - だれも待ち受けていない port（127.0.0.1:1）に向けた物（データソースに届かない時の画面を見る。tests/unreachable.spec.ts）
 //   - 見本の /records-configured（列の用語の項・値からの link・値の解説を frame が持つ。行き先は起こさない）に向けた物
@@ -14,6 +14,8 @@
 //     書いた物（tests/sources.spec.ts）
 //   - records に続けて、frame-stub.mjs の 2 つのデータソース（e2e と tracker。tracker の表が、e2e の usage の表との結びを述べる）を
 //     書いた物（tests/joins.spec.ts）
+//   - records に続けて、frame-stub.mjs のページで返す 4 つのデータソース（pages・pages-slow・pages-broken・source-cut）を書いた物
+//     （tests/read-limit.spec.ts。画面は #source=<名> で開く）
 import { defineConfig } from '@playwright/test';
 
 // port は、server が 127.0.0.1:0 で待ち受けて自分で取り、起きた行（listen=127.0.0.1:<port>）で知らせる。webServer の wait が
@@ -115,6 +117,21 @@ export default defineConfig({
       command: heptascope([`records=${stub('/records')}`, `e2e=${stub('/')}`, `tracker=${stub('/tracker')}`]),
       env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
       wait: listening('heptascope_e2e_joins_port'),
+      timeout: 600_000,
+      reuseExistingServer: false,
+    },
+    {
+      // ページで返すデータソースを 4 つ（heptascope の上限を越えるページの pages・続きの遅い pages-slow・続きの途中で 502 を返す
+      // pages-broken・データソースが自分で切る source-cut）、records に続けて設定した heptascope（読む量の「止める／止めない」）。
+      command: heptascope([
+        `records=${stub('/records')}`,
+        `pages=${stub('/pages')}`,
+        `pages-slow=${stub('/pages-slow')}`,
+        `pages-broken=${stub('/pages-broken')}`,
+        `source-cut=${stub('/source-cut')}`,
+      ]),
+      env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
+      wait: listening('heptascope_e2e_pages_port'),
       timeout: 600_000,
       reuseExistingServer: false,
     },

@@ -2,12 +2,13 @@
 //!
 //! 形は lightboard の設定の画面にそろえる: 上の帯の右の端の歯車で開き、帯の下を、左に分類・右に項目の画面に替える。歯車を
 //! もう 1 度押すか Esc か「← 元の画面へ（Esc）」で、開く前の画面に戻る（割り当て・選んだ点・目・時の窓は替えない）。選ぶと
-//! すぐ効き、保存の button は無い。設定は URL に書かない（このブラウザに覚える。覚えるのは入口。[`App::take_refresh`]）。
+//! すぐ効き、保存の button は無い。設定は URL に書かない（このブラウザに覚える。覚えるのは入口。[`App::take_refresh`]・
+//! [`App::take_read_limit`]）。
 use egui::{Pos2, RichText, Sense, Stroke};
 
-use super::{App, link_text, mute, queue_open};
+use super::{App, Partial, link_text, mute, queue_open};
 use crate::i18n::{t, t_args};
-use crate::state::Refresh;
+use crate::state::{ReadLimit, Refresh};
 use crate::theme::{BG, NOTICE_FG};
 
 /// 歯車の大きさ（lightboard の歯車と同じ）。
@@ -19,16 +20,19 @@ pub(super) enum Topic {
     /// 自動の読み直しの間。
     #[default]
     Refresh,
+    /// 読む量（heptascope の上限で止めるか）。
+    Read,
     /// 版と licenses。
     About,
 }
 
 impl Topic {
-    const ALL: [Topic; 2] = [Topic::Refresh, Topic::About];
+    const ALL: [Topic; 3] = [Topic::Refresh, Topic::Read, Topic::About];
 
     fn name(self) -> String {
         match self {
             Topic::Refresh => t("settings-refresh"),
+            Topic::Read => t("settings-read"),
             Topic::About => t("settings-about"),
         }
     }
@@ -109,6 +113,38 @@ impl App {
         }
     }
 
+    /// 今の読む量。
+    pub fn read_limit(&self) -> ReadLimit {
+        self.read_limit
+    }
+
+    /// 読む量を決める（入口が、このブラウザに覚えた値を渡す）。覚えた値を書き戻す印は立てない。
+    pub fn with_read_limit(mut self, limit: ReadLimit) -> Self {
+        self.read_limit = limit;
+        self
+    }
+
+    /// 見る人が読む量を選んだ: すぐ効く。読んでいる間か、出している答えが替えた設定で替わりうる途中まで（heptascope の上限・
+    /// 止めた・巡った・読めなかった）なら、今の読みを捨てて（番号を進める）、初めから読み直す。全部を出している時と、データソースが
+    /// 切った途中までの時は、読み直さない（次の読みから効く）。URL には書かない（[`App::mark`] を呼ばない）。
+    pub fn choose_read_limit(&mut self, limit: ReadLimit) {
+        if self.read_limit == limit {
+            return;
+        }
+        self.read_limit = limit;
+        self.read_limit_chosen = true;
+        let partial = self.loaded.as_ref().and_then(|l| l.ending.partial);
+        if self.loading || self.round.is_some() || partial.is_some_and(|p| p != Partial::Source) {
+            self.abandon();
+            self.wanted = true;
+        }
+    }
+
+    /// 見る人が選んだ読む量を取り出す（取り出した後は無い）。ブラウザの入口が毎枚呼び、このブラウザに覚える。
+    pub fn take_read_limit(&mut self) -> Option<ReadLimit> {
+        std::mem::take(&mut self.read_limit_chosen).then_some(self.read_limit)
+    }
+
     /// 見る人が選んだ自動の読み直しの間を取り出す（取り出した後は無い）。ブラウザの入口が毎枚呼び、このブラウザに覚える。
     pub fn take_refresh(&mut self) -> Option<Refresh> {
         std::mem::take(&mut self.refresh_chosen).then_some(self.refresh)
@@ -126,13 +162,18 @@ impl App {
             .exact_size(200.0)
             .show(ui, |ui| {
                 ui.add_space(6.0);
+                let mut spots = Vec::new();
                 for each in Topic::ALL {
-                    if ui.selectable_label(topic == each, each.name()).clicked() {
+                    let response = ui.selectable_label(topic == each, each.name());
+                    spots.push(response.rect.center());
+                    if response.clicked() {
                         self.settings = Some(each);
                     }
                 }
+                self.topic_spots = spots;
             });
         self.refresh_spots.clear();
+        self.read_limit_spots.clear();
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(10.0))
             .show(ui, |ui| {
@@ -149,6 +190,7 @@ impl App {
                         ui.label(RichText::new(topic.name()).strong().size(17.0));
                         match topic {
                             Topic::Refresh => self.refresh_topic(ui),
+                            Topic::Read => self.read_topic(ui),
                             Topic::About => about_topic(ui),
                         }
                     });
@@ -178,6 +220,33 @@ impl App {
         ui.label(mute(&t("settings-refresh-note")));
         ui.add_space(10.0);
         ui.label(mute(&t("settings-browser")));
+    }
+}
+
+impl App {
+    /// 読む量の分類: 「止める（上限で止める）」「止めない（全部読む）」。
+    fn read_topic(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(6.0);
+        let mut chosen = self.read_limit;
+        let mut spots = Vec::new();
+        ui.horizontal_wrapped(|ui| {
+            // 名と button の間は、button どうしの間の 2 倍（自動の読み直しの間と同じ）。
+            ui.label(t("settings-read-limit"));
+            ui.add_space(ui.spacing().item_spacing.x);
+            for limit in ReadLimit::ALL {
+                let response = ui.selectable_label(chosen == limit, limit.label());
+                spots.push(response.rect.center());
+                if response.clicked() {
+                    chosen = limit;
+                }
+            }
+        });
+        self.read_limit_spots = spots;
+        self.choose_read_limit(chosen);
+        ui.add_space(4.0);
+        ui.label(mute(&t("settings-read-note")));
+        ui.add_space(10.0);
+        ui.label(mute(&t("settings-read-browser")));
     }
 }
 

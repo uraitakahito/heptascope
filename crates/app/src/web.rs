@@ -3,13 +3,16 @@
 //! ここは薄い層: 初めの状態（期間・画面・欄の割り当て・データソース・点の種類）を URL の `#` の引数から決め、開いた時に `/api/sources`
 //! を読んでデータソースの一覧を渡し（読めなければ、画面が求めた時（読み直し）に読み直す）、空間の点の GPU の描き手を画面に渡し、
 //! 今の時刻を画面に渡し（再生は、その時刻の差で進む）、求められたら `/api/frame`（外のデータソースなら `?source=<名>` を、結びの
-//! 既定でない表なら `&table=<名>` を付けて）を読み、frame か訳を画面に渡す（結びの表は、画面が 1 つずつ求める）。
+//! 既定でない表なら `&table=<名>` を、続きの問いなら `&next=<印>` を付けて）を読み、frame と答えの header `Heptascope-Cut`（heptascope の
+//! server が自分の上限で止めた印）か、訳を、問いを出した時の読みの番号と一緒に画面に渡す（結びの表と続きの問いは、画面が 1 つずつ求める。
+//! 古い番号の答えは画面が捨てる）。
 //! 画面の今の状態は、`document.body` の `data-` の欄に書く（状態が変わった時だけ）。
 //! 言語は、入口の `boot.js` が決めて `<html lang>` に書いた物を、起きた時に読む（決めは `boot.js` の 1 か所だけ）。
 //! 画面で言語を替えたら、`<html lang>` を書き替える。
-//! このブラウザに覚えるのは、自動の読み直しの間（[`REFRESH_KEY`]。起きた時に読んで画面に渡す）と、上の帯の選び箱で選んだ言語
-//! （[`LANG_KEY`]。読むのは `boot.js`）の 2 つだけ（localStorage）。書くのは、見る人が選んだ時だけ（[`App::take_refresh`]・
-//! [`App::take_lang`]）。localStorage が使えなければ、覚えずに動く（console に警告 1 行）。データ（行）は覚えない。
+//! このブラウザに覚えるのは、自動の読み直しの間（[`REFRESH_KEY`]。起きた時に読んで画面に渡す）と、読む量（[`READ_KEY`]。同じ）と、
+//! 上の帯の選び箱で選んだ言語（[`LANG_KEY`]。読むのは `boot.js`）の 3 つだけ（localStorage）。書くのは、見る人が選んだ時だけ
+//! （[`App::take_refresh`]・[`App::take_read_limit`]・[`App::take_lang`]）。localStorage が使えなければ、覚えずに動く（console に
+//! 警告 1 行）。データ（行）は覚えない。
 //! 画面で条件（期間・図・欄・データソース・時の窓・絞り・言語など）を替えたら、落ち着いてから URL の `#` を今の条件に
 //! 書き替える（[`Rewrite`]。読み直さない・戻るの履歴を増やさない）。読み込み直すと、その `#` を読んで同じ条件で開く。
 use std::cell::Cell;
@@ -18,13 +21,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eframe::egui_wgpu::{WgpuSetup, wgpu};
-use heptascope_core::Frame;
+use heptascope_core::{Cut, Frame};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 use crate::i18n::{Lang, t};
 use crate::light::{DEPTH_BITS, Light};
-use crate::state::{Failure, Listing, Refresh, Request, Rewrite, Status, Step, read, read_sources};
+use crate::state::{
+    Failure, Listing, ReadLimit, Refresh, Request, Rewrite, Status, Step, cut_header, read,
+    read_sources,
+};
 use crate::{App, theme};
 
 /// 画面を描いている間、次の読み直しの時を見るために、描き直す間。
@@ -33,12 +39,19 @@ const TICK: Duration = Duration::from_secs(5);
 /// 自動の読み直しの間を覚える localStorage の key（値は [`Refresh::id`]）。
 const REFRESH_KEY: &str = "heptascope-refresh";
 
+/// 読む量を覚える localStorage の key（値は [`ReadLimit::id`]）。
+const READ_KEY: &str = "heptascope-read";
+
+/// heptascope の server が自分の上限で止めた時だけ、`/api/frame` の答えに付ける header の名（値は本文の `truncatedBy` と同じ字）。
+const CUT_HEADER: &str = "Heptascope-Cut";
+
 /// 上の帯の選び箱で選んだ言語を覚える localStorage の key（値は [`Lang::id`]）。読むのは `boot.js`（同じ字。
 /// `crates/app/tests/locales.rs` が照らす）。
 const LANG_KEY: &str = "heptascope-lang";
 
-/// 読んだ結果の置き場（読み終えた側が置き、描く側が取る）。
-type Inbox = Arc<Mutex<Option<Result<Frame, Failure>>>>;
+/// 読んだ結果の置き場（読み終えた側が置き、描く側が取る）: 問いを出した時の読みの番号（[`App::serial`]）と、frame と header
+/// `Heptascope-Cut` の訳か、読めなかった訳。問いは 1 つずつ出すので、置き場は 1 つ。
+type Inbox = Arc<Mutex<Option<(u64, Result<(Frame, Option<Cut>), Failure>)>>>;
 
 /// データソースの一覧の読みの結果の置き場（読めなければ `None` を置く）。
 type SourcesInbox = Arc<Mutex<Option<Option<Listing>>>>;
@@ -104,6 +117,7 @@ impl WebHandle {
                         app: App::starting(&hash())
                             .with_lang(lang())
                             .with_refresh(refresh())
+                            .with_read_limit(read_limit())
                             .with_renderer(Box::new(Light::new(state))),
                         returned,
                         ..Shell::default()
@@ -196,6 +210,17 @@ fn refresh() -> Refresh {
     })
 }
 
+/// 覚えた読む量。覚えていない・読めない・知らない値なら既定（止める）。
+fn read_limit() -> ReadLimit {
+    let Some(id) = storage().and_then(|storage| storage.get_item(READ_KEY).ok().flatten()) else {
+        return ReadLimit::default();
+    };
+    ReadLimit::parse(&id).unwrap_or_else(|| {
+        log::warn!("覚えた読む量「{id}」を知らないので、既定の「止める」で開く");
+        ReadLimit::default()
+    })
+}
+
 /// このブラウザに `key` の値を覚える。書けなければ、覚えずに続ける（console に警告 1 行）。
 fn remember(key: &str, value: &str) {
     if let Some(storage) = storage()
@@ -259,10 +284,9 @@ impl eframe::App for Shell {
             self.app.cpu(seconds);
         }
         let result = self.inbox.lock().ok().and_then(|mut inbox| inbox.take());
-        match result {
-            Some(Ok(frame)) => self.app.loaded(&frame),
-            Some(Err(why)) => self.app.failed(why),
-            None => {}
+        if let Some((serial, answer)) = result {
+            // frame は写さずに渡す（大きい答えを、続きを継ぐ間に 2 つ持たないため）。
+            self.app.answered(serial, answer);
         }
         match self.sources.lock().ok().and_then(|mut names| names.take()) {
             Some(Some(listing)) => self.app.listing_loaded(listing),
@@ -275,7 +299,12 @@ impl eframe::App for Shell {
         // 今の時刻（UNIX の時刻。ミリ秒）。小数は切り捨てる。
         let now_ms = web_sys::js_sys::Date::now() as i64;
         if let Some(request) = self.app.poll(now_ms) {
-            fetch(&request, self.inbox.clone(), ui.ctx().clone());
+            fetch(
+                &request,
+                self.app.serial(),
+                self.inbox.clone(),
+                ui.ctx().clone(),
+            );
         }
         self.app.ui(ui);
         for url in self.app.take_opens() {
@@ -284,6 +313,9 @@ impl eframe::App for Shell {
         // 見る人が選んだ時だけ、このブラウザに覚える。
         if let Some(refresh) = self.app.take_refresh() {
             remember(REFRESH_KEY, refresh.id());
+        }
+        if let Some(limit) = self.app.take_read_limit() {
+            remember(READ_KEY, limit.id());
         }
         if let Some(lang) = self.app.take_lang() {
             remember(LANG_KEY, lang.id());
@@ -333,18 +365,20 @@ fn open(url: &str) {
     }
 }
 
-/// `/api/frame` を読み、結果を `inbox` に置いて、描き直しを求める。
-fn fetch(request: &Request, inbox: Inbox, ctx: egui::Context) {
+/// `/api/frame` を読み、結果（frame と header `Heptascope-Cut` の訳か、読めなかった訳）を、問いの読みの番号 `serial` と一緒に `inbox`
+/// に置いて、描き直しを求める。
+fn fetch(request: &Request, serial: u64, inbox: Inbox, ctx: egui::Context) {
     ehttp::fetch(ehttp::Request::get(request.path()), move |response| {
         let result = match response {
-            Ok(response) => read(response.status, &response.bytes),
+            Ok(response) => read(response.status, &response.bytes)
+                .map(|frame| (frame, cut_header(response.headers.get(CUT_HEADER)))),
             Err(error) => {
                 log::warn!("/api/frame を読めない: {error}");
                 Err(Failure::Connect)
             }
         };
         if let Ok(mut inbox) = inbox.lock() {
-            *inbox = Some(result);
+            *inbox = Some((serial, result));
         }
         ctx.request_repaint();
     });
@@ -373,7 +407,8 @@ fn fetch_sources(inbox: SourcesInbox, ctx: egui::Context) {
 /// `data-probe-color`・`data-probe-floor`・`data-probe-outside`・`data-origin`・`data-window`・`data-playing`・`data-inside`・`data-listed`・`data-filter`・`data-panes`・`data-sheet`・`data-sort`・`data-eye`・`data-truncated`・`data-as-of`・`data-lang`・
 /// `data-source`・`data-sources`・`data-sources-at`・`data-kind`・`data-joined`・`data-kinds`・`data-kinds-at`・`data-unmatched`・
 /// `data-raw-rows`・`data-join-failure`・`data-refresh`・`data-read`・`data-full-at`・`data-settings`・`data-gear-at`・`data-lang-at`・
-/// `data-refresh-at`）。
+/// `data-refresh-at`・`data-cut-by`・`data-read-limit`・`data-follow`・`data-follows`・`data-stop-at`・`data-topics-at`・
+/// `data-read-limit-at`）。
 fn write(status: &Status) {
     let Some(body) = web_sys::window()
         .and_then(|window| window.document())
@@ -457,6 +492,16 @@ fn write(status: &Status) {
         ("gearAt", status.gear_at.clone()),
         ("langAt", status.lang_at.clone()),
         ("refreshAt", status.refresh_at.clone()),
+        // `cutBy`・`readLimit`・`stopAt`・`retryAt`・`topicsAt`・`readLimitAt` は、属性の名では `data-cut-by`・`data-read-limit`・
+        // `data-stop-at`・`data-retry-at`・`data-topics-at`・`data-read-limit-at`。
+        ("cutBy", status.cut_by.to_owned()),
+        ("readLimit", status.read_limit.to_owned()),
+        ("follow", status.follow.to_owned()),
+        ("follows", status.follows.to_string()),
+        ("stopAt", status.stop_at.clone()),
+        ("retryAt", status.retry_at.clone()),
+        ("topicsAt", status.topics_at.clone()),
+        ("readLimitAt", status.read_limit_at.clone()),
     ] {
         if let Err(error) = data.set(name, &value) {
             log::warn!("data-{name} を書けない: {error:?}");

@@ -47,6 +47,37 @@ export const FRAME_STUB = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_FRAME_S
 export const WITH_JOINS = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_JOINS_PORT}`;
 
 /**
+ * ページで返すデータソースを 3 つ（frame-stub.mjs の pages・pages-slow・source-cut）、records に続けて設定した heptascope
+ * （playwright.config.ts の 6 つ目の heptascope）。
+ */
+export const WITH_PAGES = `http://127.0.0.1:${process.env.HEPTASCOPE_E2E_PAGES_PORT}`;
+
+/**
+ * ページで返すデータソース（frame-stub.mjs）の名と、画面が数える数。heptascope は 1 つの問いで 64 ページ（server の上限
+ * SOURCE_MAX_PAGES）まで辿り、そこで止めて、最後に読めたページの next を付けて返す。
+ */
+export const PAGED = {
+  /** 150 ページ・1 ページ 2 行（300 行）。 */
+  pages: {
+    name: 'pages',
+    /** みな読んだ行の数。 */
+    rows: 300,
+    /** heptascope が 1 つの問いで読む行の数（64 ページ × 2 行）。 */
+    cut: 128,
+    /** 画面が続きを聞く問いの next（URL の符号を解いた字）。3 つ目の問いの 44 行で終わる。 */
+    nexts: ['ページ 64+&#', 'ページ 128+&#'],
+  },
+  /** 1000 ページ（2000 行）。next の在るページは 25 ms 待って返す。 */
+  slow: { name: 'pages-slow', rows: 2000 },
+  /**
+   * /pages と同じ形で、ページ 100 を 502 で返す。heptascope の 1 つ目の問いは 128 行で、2 つ目の問い（続き）は 502 になる。
+   */
+  broken: { name: 'pages-broken', cut: 128 },
+  /** データソースが自分で切った答え（truncatedBy: size・next 在り）の 1 ページ・2 行。 */
+  cut: { name: 'source-cut', rows: 2 },
+};
+
+/**
  * frame-stub.mjs の tracker の表が述べる結び（tracker の課題の見積もりの表と、e2e の usage の表を、課題で結ぶ。課題の表の
  * 課題をみな残す）を、画面が結んだ時の数。
  */
