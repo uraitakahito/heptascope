@@ -69,6 +69,10 @@ export const PAGED = {
   },
   /** 1000 ページ（2000 行）。next の在るページは 25 ms 待って返す。 */
   slow: { name: 'pages-slow', rows: 2000 },
+  /**
+   * /pages と同じ形で、ページ 100 を 502 で返す。heptascope の 1 つ目の問いは 128 行で、2 つ目の問い（続き）は 502 になる。
+   */
+  broken: { name: 'pages-broken', cut: 128 },
   /** データソースが自分で切った答え（truncatedBy: size・next 在り）の 1 ページ・2 行。 */
   cut: { name: 'source-cut', rows: 2 },
 };

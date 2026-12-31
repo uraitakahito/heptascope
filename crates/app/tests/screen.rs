@@ -325,6 +325,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             follow: "",
             follows: 0,
             stop_at: String::new(),
+            retry_at: String::new(),
             topics_at: String::new(),
             read_limit_at: String::new(),
         }
@@ -525,6 +526,7 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             follow: "",
             follows: 0,
             stop_at: String::new(),
+            retry_at: String::new(),
             topics_at: String::new(),
             read_limit_at: String::new(),
         }
@@ -1270,6 +1272,7 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             follow: "",
             follows: 0,
             stop_at: String::new(),
+            retry_at: String::new(),
             topics_at: String::new(),
             read_limit_at: String::new(),
         }
@@ -7602,7 +7605,7 @@ fn 読みを捨てた後に届いた古い番号の答えは_続きの答えも�
     assert_eq!(harness.state().status().follow, "");
     // 前の番号の続きの答えが届く: 足さない（出していた行のまま）。
     let page = log_page(&first, &LOGS[1..], None);
-    harness.state_mut().answered(old, Ok((&page, None)));
+    harness.state_mut().answered(old, Ok((page.clone(), None)));
     harness.run();
     assert_eq!(harness.state().status().rows, 1);
     // 新しい期間で初めから読む（続きの印を付けない）。
@@ -7612,10 +7615,10 @@ fn 読みを捨てた後に届いた古い番号の答えは_続きの答えも�
     let now = harness.state().serial();
     assert!(now > old);
     // 出している問いのほかの番号の答え（遅れて、もう 1 度届いた物）は、何もしない（読んでいる間のまま）。
-    harness.state_mut().answered(old, Ok((&page, None)));
+    harness.state_mut().answered(old, Ok((page.clone(), None)));
     assert!(harness.state().loading());
     let week = log_frame(&request, LOGS, false);
-    harness.state_mut().answered(now, Ok((&week, None)));
+    harness.state_mut().answered(now, Ok((week.clone(), None)));
     harness.run();
     let status = harness.state().status();
     assert_eq!((status.rows, status.follow), (3, ""));
@@ -7673,6 +7676,7 @@ fn 続きの問いが読めなければ_読めた行を出したまま途中ま�
         // 届かない時の帯（前に読めた行）ではなく、途中まで。
         assert!(harness.query_by_label_contains("出しているのは").is_none());
         assert_eq!(harness.state_mut().poll(NOW + 2000), None);
+        assert!(!harness.state().status().retry_at.is_empty());
         harness.get_by_label("もう 1 度").click();
         harness.run();
         let request = harness
@@ -7799,6 +7803,43 @@ fn 結んだ点は_表ごとに続きを読み終えてから結ぶ() {
     let issues_rows = stub_frame(issues()).rows();
     assert_eq!(status.rows, issues_rows + 5 + 3);
     assert_eq!(status.truncated, "false");
+}
+
+#[test]
+fn データソースが切った表と上限で止めた表を結んだ点は_止めないへ替えると初めから読み直す() {
+    let mut app = App::starting("#source=tracker");
+    app.sources_loaded(three());
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(issues()));
+    let mut harness = harness(app);
+    press(&mut harness, JOIN_LABEL);
+    // 1 つ目の表（課題）は、データソースが自分で切った（header が無い）。
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    let mut issues_cut = stub_frame(issues());
+    issues_cut.truncated = true;
+    issues_cut.truncated_by = Some("size".to_owned());
+    harness.state_mut().loaded(&issues_cut);
+    // 2 つ目の表（使用量）は、heptascope が上限で止めた（header と続きの印が在る）。「止める」なので続けない。
+    assert!(harness.state_mut().poll(NOW + 1000).is_some());
+    let mut usage_cut = stub_frame(usage_rows(2));
+    usage_cut.truncated = true;
+    usage_cut.truncated_by = Some("pages".to_owned());
+    usage_cut.next = Some("u 2".to_owned());
+    harness.state_mut().loaded_cut(&usage_cut, Cut::Pages);
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!(
+        (status.state, status.kind, status.follow),
+        ("ready", "joined", "")
+    );
+    // 途中までの訳は、続きを読める表（heptascope が止めた表）の物。
+    assert_eq!((status.truncated, status.cut_by), ("pages", "heptascope"));
+    assert_eq!(harness.state_mut().poll(NOW + 2000), None);
+    // 「止めない」へ替えると、すぐ初めから（結びの初めの表から、続きの印を付けずに）読み直す。
+    harness.state_mut().choose_read_limit(ReadLimit::All);
+    let request = harness.state_mut().poll(NOW + 3000).expect("読み直す");
+    assert_eq!(request.next, None);
+    assert_eq!(request.source.as_deref(), Some("tracker"));
 }
 
 #[test]

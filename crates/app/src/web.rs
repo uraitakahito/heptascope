@@ -284,9 +284,9 @@ impl eframe::App for Shell {
             self.app.cpu(seconds);
         }
         let result = self.inbox.lock().ok().and_then(|mut inbox| inbox.take());
-        if let Some((serial, result)) = result {
-            let answer = result.as_ref().map(|(frame, cut)| (frame, *cut));
-            self.app.answered(serial, answer.map_err(|why| *why));
+        if let Some((serial, answer)) = result {
+            // frame は写さずに渡す（大きい答えを、続きを継ぐ間に 2 つ持たないため）。
+            self.app.answered(serial, answer);
         }
         match self.sources.lock().ok().and_then(|mut names| names.take()) {
             Some(Some(listing)) => self.app.listing_loaded(listing),
@@ -492,13 +492,14 @@ fn write(status: &Status) {
         ("gearAt", status.gear_at.clone()),
         ("langAt", status.lang_at.clone()),
         ("refreshAt", status.refresh_at.clone()),
-        // `cutBy`・`readLimit`・`stopAt`・`topicsAt`・`readLimitAt` は、属性の名では `data-cut-by`・`data-read-limit`・`data-stop-at`・
-        // `data-topics-at`・`data-read-limit-at`。
+        // `cutBy`・`readLimit`・`stopAt`・`retryAt`・`topicsAt`・`readLimitAt` は、属性の名では `data-cut-by`・`data-read-limit`・
+        // `data-stop-at`・`data-retry-at`・`data-topics-at`・`data-read-limit-at`。
         ("cutBy", status.cut_by.to_owned()),
         ("readLimit", status.read_limit.to_owned()),
         ("follow", status.follow.to_owned()),
         ("follows", status.follows.to_string()),
         ("stopAt", status.stop_at.clone()),
+        ("retryAt", status.retry_at.clone()),
         ("topicsAt", status.topics_at.clone()),
         ("readLimitAt", status.read_limit_at.clone()),
     ] {

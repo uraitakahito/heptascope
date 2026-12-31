@@ -1,13 +1,8 @@
 // 読む量の「止める／止めない」（docs/src/ui.md の「設定」）。相手は、ページで返すデータソース（e2e/frame-stub.mjs の pages・pages-slow・
-// source-cut）を設定した heptascope（playwright.config.ts の 6 つ目の heptascope）。選んだ値は、このブラウザの localStorage
+// pages-broken・source-cut）を設定した heptascope（playwright.config.ts の 6 つ目の heptascope）。選んだ値は、このブラウザの localStorage
 // （heptascope-read）に覚える。heptascope は 1 つの問いで 64 ページまで辿り、自分の上限で止めた時だけ答えに header Heptascope-Cut を
 // 付ける。画面は「止めない」の時、その header が在り本文に next が在る時だけ、同じ問いに next を付けて続きを聞き、列ごとに継ぐ。
 // 画面は canvas 1 枚なので、歯車・設定の分類・button は、画面が data- の欄に書く中心で押す。
-//
-// 落ちる見込み: header Heptascope-Cut を付ける server の変更（別の PR）が main に入るまで、同じ commit の heptascope-server は header を
-// 付けないので、画面は heptascope の上限で止めた答えをデータソースが切った物と見る。だから次の 3 つは、その PR が入るまで落ちる
-// （飛ばさない）: 「既定は止める…」（data-cut-by が source）・「設定の画面で止めないを選ぶと…」と「続きを読んでいる間に…」（続きを
-// 聞かない）。
 import type { Page } from '@playwright/test';
 import { PAGED, WITH_PAGES, body, collectProblems, openReady, test, expect } from './helpers';
 
@@ -127,6 +122,33 @@ test('「止めない」で続きを読んでいる間に「ここで止める�
   await expect(body(page)).toHaveAttribute('data-follow', 'stopped');
   await expect(body(page)).not.toHaveAttribute('data-truncated', 'false');
   expect(problems).toEqual([]);
+});
+
+test('「止めない」で続きの問いが読めなければ、読めた所までを途中までとして出し、「もう 1 度」で初めから読み直す', async ({ page }) => {
+  const problems = collectProblems(page);
+  const asked = frameRequests(page);
+  await remember(page, 'all');
+  await page.goto(`${WITH_PAGES}/#source=${PAGED.broken.name}`);
+  await expect(body(page)).toHaveAttribute('data-follow', 'failed');
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-rows', String(PAGED.broken.cut));
+  // 全部とは出さない: 途中までの印が残り、heptascope が止めた答えの続き。
+  await expect(body(page)).not.toHaveAttribute('data-truncated', 'false');
+  await expect(body(page)).toHaveAttribute('data-cut-by', 'heptascope');
+  await expect(body(page)).toHaveAttribute('data-follows', '1');
+  const before = asked.length;
+  const retry = await at(page, 'data-retry-at');
+  await page.mouse.click(retry.x, retry.y);
+  // 初めの問い（next 無し）から読み直し、また続きを聞いて、また読めない。
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  expect(asked[before].searchParams.has('next'), '読み直しは初めの問いから').toBe(false);
+  await expect(body(page)).toHaveAttribute('data-follow', 'failed');
+  await expect.poll(() => asked.length).toBe(before + 2);
+  expect(asked[before + 1].searchParams.has('next')).toBe(true);
+  await expect(body(page)).toHaveAttribute('data-rows', String(PAGED.broken.cut));
+  // console に出る誤りは、ブラウザが書く「502 の答え」の行（続きの問いごとに 1 行）だけ。画面の誤りと CSP の違反は無い。
+  expect(problems).toHaveLength(2);
+  for (const problem of problems) expect(problem).toMatch(/^console: Failed to load resource: .*502/);
 });
 
 test('データソースが自分で切った答えは、「止めない」でも続きを聞かない（next が在っても）', async ({ page }) => {

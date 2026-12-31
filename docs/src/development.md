@@ -155,6 +155,7 @@ pnpm test
   - パス `/tracker`（名は `tracker`）: 課題の見積もりの表を返し、その手がかりの `joined` に、自分の表と `e2e` の `usage` の表の結び `issue-cost` を書く。
   - パス `/pages`（名は `pages`）: ページで返す形。150 ページ・1 ページ 2 行（300 行。時刻は問いの窓を 300 に等しく分けた所）。`next` の印は `ページ <n>+&#`（URL の符号にすると形の替わる空白・`+`・`&`・`#` と日本語を含める）。heptascope は 1 つの問いで 64 ページ（128 行）まで辿って止めるので、画面が「止めない」で続きを聞くと、問いは 3 つ（続きは 2 つ）。
   - パス `/pages-slow`（名は `pages-slow`）: `/pages` と同じ形で 1000 ページ（2000 行）。`next` の在るページは 25 ms 待って返す（続きを読む途中で止める試験に使う）。
+  - パス `/pages-broken`（名は `pages-broken`）: `/pages` と同じ形で 150 ページ。ページ 100 を聞かれると 502 を返す（heptascope の 2 つ目の問いの途中。続きを読めなかった時の帯と「もう 1 度」を見る）。
   - パス `/source-cut`（名は `source-cut`）: データソースが自分で切った答え（`truncated`・`truncatedBy: "size"`。`next` も書く）の 1 ページ・2 行。
 - **heptascope の 6 つ**: どれも `HEPTASCOPE_SOURCES` の初め（既定のデータソース）が `records`。
   - `/records` に向けた物（データソースは 1 つ。多くの試験が開く）。
@@ -162,7 +163,7 @@ pnpm test
   - `/records-configured` に向けた物（`e2e/tests/notes.spec.ts`・`e2e/tests/terms.spec.ts`・`e2e/tests/links.spec.ts`。用語集・解説のページ・link の行き先は起こさない。画面は link を出すだけ）。
   - `records` に続けて `e2e` を書いた物（`HEPTASCOPE_SOURCES=records=…/records,e2e=…/`。前の名 `HEPTASCOPE_SOURCE_ALIASES=e2e-old=e2e` も書く。`e2e/tests/sources.spec.ts`）。
   - `records` に続けて `e2e` と `tracker` を書いた物（データソースをまたぐ結びを見る。`e2e/tests/joins.spec.ts`）。
-  - `records` に続けて `pages`・`pages-slow`・`source-cut` を書いた物（読む量の「止める／止めない」と続きの読みを見る。画面は `#source=<名>` で開く。`e2e/tests/read-limit.spec.ts`）。
+  - `records` に続けて `pages`・`pages-slow`・`pages-broken`・`source-cut` を書いた物（読む量の「止める／止めない」と続きの読みを見る。画面は `#source=<名>` で開く。`e2e/tests/read-limit.spec.ts`）。
 <!-- check-wording: off -->
 - **見本の行**（`e2e/frame-stub.mjs` の `records`。起きた時の「今」から 1 度だけ決める。ブラウザの試験では「今」を下の「試験の今」に決める。初めの確かめ `e2e/tests/ready.setup.ts` が、ほかの試験より先に、数える形かを見る）: セッションは 3 つ（役割と課題の在る `se.1`・`tpm.1` と、どちらも無い `other.1`）、モデルは 2 つ、行は 8 つ。6 行は 2 時間前の時（UTC）の内（うち 2 行は、同じセッション・同じ 10 分の枠・同じモデル・同じ `agent` で、画面で 1 点にまとまる）、1 行は 10 日前、1 行は 40 日前。だから画面の数は、直近 7 日が 6 行・5 点、31 日が 7 行・6 点、90 日が 8 行・7 点。
 <!-- check-wording: on -->

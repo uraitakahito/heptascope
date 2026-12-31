@@ -22,9 +22,11 @@
 //   残りの 44 行で終わる。tests/helpers.ts の PAGED。
 // - パス /pages-slow （名は pages-slow）: /pages と同じ形で、1000 ページ（2000 行）。next の在るページは、返す前に 1 ページごとに
 //   25 ms 待つ（1 つの問いの 64 ページで 1.6 秒ほど。server の 15 秒の期限に入る）。続きを読む途中で止める試験に使う。
+// - パス /pages-broken （名は pages-broken）: /pages と同じ形で 150 ページ。ただしページ 100（0 から）を聞かれると 502 を返す
+//   （heptascope の 2 つ目の問いの途中。heptascope はその問いを 502 にし、画面は続きを読めなかったと見る）。tests/helpers.ts の PAGED。
 // - パス /source-cut （名は source-cut）: データソースが自分で切った答え（truncated・truncatedBy: size）の 1 ページ（2 行）。next も
 //   書く（heptascope は、データソースが切った答えの続きを辿らず、そのまま返す）。
-// 知らないパス・知らない表・読めない from と to は 404。ページの知らない印（next）は 400。
+// 知らないパス・知らない表・読めない from と to は 404。ページの知らない印（next）は 400。読めないページ（/pages-broken）は 502。
 // 待ち受ける所は、環境変数 FRAME_STUB_LISTEN（<host>:<port>。既定は 127.0.0.1:0）。port が 0 なら空いた port を取り、取った port を
 // 起きた行（listen=<host>:<port>）で知らせる（playwright.config.ts の webServer の wait が読む。heptascope-server と同じ形）。
 import { createServer } from 'node:http';
@@ -539,6 +541,9 @@ function pageOf(next, pages) {
   return n < pages ? n : undefined;
 }
 
+/** 表を作る物が、そのページを読めない（502 で返す）と知らせる印。 */
+const BROKEN = Symbol('broken');
+
 /** ページで返す形の frame（next・truncated は呼ぶ側が足す）。行は [時刻（ミリ秒）, 行の番号]。 */
 const pageFrame = (name, rows) => ({
   source: { name, title: both('ページの見本（試験）', 'Paged sample (test)') },
@@ -558,9 +563,10 @@ const pageFrame = (name, rows) => ({
  * 名 `name` の、`pages` ページで返すデータソース。印の在るページは、返す前に `wait` ミリ秒待つ。行 i（0 から）の時刻は、窓
  * [from, to) を行の数に等しく分けた i 番目の区画の中ほど。知らない印は undefined（400）。
  */
-const paged = (name, pages, wait = 0) => async ({ from, to, next }) => {
+const paged = (name, pages, wait = 0, broken = undefined) => async ({ from, to, next }) => {
   const page = pageOf(next, pages);
   if (page === undefined) return undefined;
+  if (page === broken) return BROKEN;
   const more = page + 1 < pages;
   if (more && wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   const total = pages * PAGE_ROWS;
@@ -589,6 +595,7 @@ const TABLES = {
   '/records-configured': recordTables(true),
   '/pages': { '': paged('pages', 150) },
   '/pages-slow': { '': paged('pages-slow', 1000, 25) },
+  '/pages-broken': { '': paged('pages-broken', 150, 0, 100) },
   '/source-cut': { '': sourceCut },
 };
 
@@ -609,6 +616,11 @@ const server = createServer(async (request, response) => {
   const made = await make({ from: Date.parse(from), to: Date.parse(to), base, next: url.searchParams.get('next') });
   if (!made) {
     response.writeHead(400);
+    response.end();
+    return;
+  }
+  if (made === BROKEN) {
+    response.writeHead(502);
     response.end();
     return;
   }

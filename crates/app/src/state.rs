@@ -1801,6 +1801,8 @@ pub struct Status {
     pub follows: usize,
     /// 知らせの帯の「ここで止める」の中心（`data-stop-at`。`sources_at` と同じ `x,y`）。描いていなければ空。
     pub stop_at: String,
+    /// 知らせの帯の、続きを読めなかった時の「もう 1 度」の中心（`data-retry-at`。`sources_at` と同じ `x,y`）。描いていなければ空。
+    pub retry_at: String,
     /// 設定の画面の分類の中心（`data-topics-at`。左に並ぶ順に `;` でつなぐ）。設定の画面を開いていなければ空。
     pub topics_at: String,
     /// 設定の画面の、読む量の button の中心（`data-read-limit-at`。[`ReadLimit::ALL`] の順に `;` でつなぐ）。その分類を開いて

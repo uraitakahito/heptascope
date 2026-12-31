@@ -130,36 +130,43 @@ pub fn splice(held: &Frame, diff: &Frame, from: &str) -> Result<Frame, Refused> 
     })
 }
 
-/// 持つ frame `held`（初めの答えか、前に継いだ物）に、その `next` で読んだ続きの frame `page` を継ぐ。
+/// 持つ frame `held`（初めの答えか、前に継いだ物）の後ろに、その `next` で読んだ続きの frame `page` を継ぐ（`held` を書き替える。
+/// `page` の列は `held` の列の後ろへ移すので、行の写しを作らない）。
 ///
-/// データソースの名・表・窓（`from`・`to`）・列の記述（読んだ後の名・型・役・見せる字・値の解説など）が同じでなければ断る。
-/// 行は `held` の行に `page` の行をみな、この順で足す。途中までの印（`truncated`・`truncatedBy`）と `next` は `page` の物（続きが
-/// まだ在るか・どこで止めたか）。題・答えた時刻・手がかりは `held` の物（server がページを継ぐ時に 1 ページ目の物を使うのと同じ）。
-pub fn follow(held: &Frame, page: &Frame) -> Result<Frame, Refused> {
+/// データソースの名・表・窓（`from`・`to`）・列の記述（読んだ後の名・型・役・見せる字・値の解説など）が同じでなければ断り、
+/// `held` は替えない。行は `held` の行の後ろに `page` の行をみな、この順で足す。途中までの印（`truncated`・`truncatedBy`）と `next`
+/// は `page` の物（続きがまだ在るか・どこで止めたか）。題・答えた時刻・手がかりは `held` の物（server がページを継ぐ時に 1 ページ目の
+/// 物を使うのと同じ）。
+pub fn follow(held: &mut Frame, page: Frame) -> Result<(), Refused> {
     if held.source.name != page.source.name || held.table != page.table {
         return Err(Refused::Source);
     }
     if held.from != page.from || held.to != page.to {
         return Err(Refused::Window);
     }
-    if held.fields != page.fields {
+    // 列の記述が等しければ列の数と種類も等しいが、書き替える前に確かめる（途中まで書き替えて断らないため）。
+    let same = held.columns.len() == page.columns.len()
+        && held
+            .columns
+            .iter()
+            .zip(&page.columns)
+            .all(|(old, new)| std::mem::discriminant(old) == std::mem::discriminant(new));
+    if held.fields != page.fields || !same {
         return Err(Refused::Fields);
     }
-    let kept: Vec<usize> = (0..held.rows()).collect();
-    let added: Vec<usize> = (0..page.rows()).collect();
-    let columns = held
-        .columns
-        .iter()
-        .zip(&page.columns)
-        .map(|(old, new)| joined(old, &kept, new, &added))
-        .collect();
-    Ok(Frame {
-        columns,
-        next: page.next.clone(),
-        truncated: page.truncated,
-        truncated_by: page.truncated_by.clone(),
-        ..held.clone()
-    })
+    for (old, new) in held.columns.iter_mut().zip(page.columns) {
+        match (old, new) {
+            (Column::Time(old), Column::Time(new)) => old.extend(new),
+            (Column::Text(old), Column::Text(new)) => old.extend(new),
+            (Column::Number(old), Column::Number(new)) => old.extend(new),
+            // 上で種類が等しいと確かめたので、来ない。
+            _ => {}
+        }
+    }
+    held.next = page.next;
+    held.truncated = page.truncated;
+    held.truncated_by = page.truncated_by;
+    Ok(())
 }
 
 /// 列 `old` の行 `kept` と、列 `new` の行 `added` を、この順に並べた列（同じ種類の列。列の記述が等しいので、種類も等しい）。
@@ -392,12 +399,14 @@ mod tests {
         let first = page(&ALL[..2], Some("p 2+&#日本"));
         let second = page(&ALL[2..4], Some("p3"));
         let third = page(&ALL[4..], None);
-        let two = follow(&first, &second).unwrap();
+        let mut two = first;
+        follow(&mut two, second).unwrap();
         assert_eq!(two.rows(), 4);
         assert_eq!(two.next.as_deref(), Some("p3"));
         assert!(two.truncated);
         assert_eq!(two.truncated_by.as_deref(), Some("pages"));
-        let all = follow(&two, &third).unwrap();
+        let mut all = two;
+        follow(&mut all, third).unwrap();
         // 1 度に読んだ物と同じ行と順（印は無く、途中までではない）。
         assert_eq!(all, page(ALL, None));
         assert_eq!(all.rows(), ALL.len());
@@ -414,7 +423,8 @@ mod tests {
         );
         v["source"]["title"] = json!({"ja": "後の題"});
         v["asOf"] = json!("2026-12-02T00:00:09.000Z");
-        let joined = follow(&first, &read(&v)).unwrap();
+        let mut joined = first.clone();
+        follow(&mut joined, read(&v)).unwrap();
         assert_eq!(joined.source, first.source);
         assert_eq!(joined.as_of, first.as_of);
         assert_eq!(joined.hints, first.hints);
@@ -436,7 +446,13 @@ mod tests {
         let try_with = |edit: &dyn Fn(&mut Value)| {
             let mut v = base();
             edit(&mut v);
-            follow(&held, &read(&v))
+            let mut kept = held.clone();
+            let result = follow(&mut kept, read(&v));
+            // 断った時は、持つ frame を替えない。
+            if result.is_err() {
+                assert_eq!(kept, held);
+            }
+            result
         };
         assert!(try_with(&|_| {}).is_ok());
         assert_eq!(try_with(&|v| v["table"] = json!("u")), Err(Refused::Source));

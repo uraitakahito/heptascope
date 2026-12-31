@@ -14,7 +14,7 @@
 //     書いた物（tests/sources.spec.ts）
 //   - records に続けて、frame-stub.mjs の 2 つのデータソース（e2e と tracker。tracker の表が、e2e の usage の表との結びを述べる）を
 //     書いた物（tests/joins.spec.ts）
-//   - records に続けて、frame-stub.mjs のページで返す 3 つのデータソース（pages・pages-slow・source-cut）を書いた物
+//   - records に続けて、frame-stub.mjs のページで返す 4 つのデータソース（pages・pages-slow・pages-broken・source-cut）を書いた物
 //     （tests/read-limit.spec.ts。画面は #source=<名> で開く）
 import { defineConfig } from '@playwright/test';
 
@@ -121,12 +121,13 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // ページで返すデータソースを 3 つ（heptascope の上限を越えるページの pages・続きの遅い pages-slow・データソースが自分で切る
-      // source-cut）、records に続けて設定した heptascope（読む量の「止める／止めない」）。
+      // ページで返すデータソースを 4 つ（heptascope の上限を越えるページの pages・続きの遅い pages-slow・続きの途中で 502 を返す
+      // pages-broken・データソースが自分で切る source-cut）、records に続けて設定した heptascope（読む量の「止める／止めない」）。
       command: heptascope([
         `records=${stub('/records')}`,
         `pages=${stub('/pages')}`,
         `pages-slow=${stub('/pages-slow')}`,
+        `pages-broken=${stub('/pages-broken')}`,
         `source-cut=${stub('/source-cut')}`,
       ]),
       env: { HEPTASCOPE_LISTEN: '127.0.0.1:0' },
