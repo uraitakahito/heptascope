@@ -7487,20 +7487,33 @@ fn continued(first: &Request, next: &str) -> Request {
 
 #[test]
 fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終えた答えで選ぶ() {
-    // 全部を 1 度に読んだ画面で、続きのページに入る行（c）の点を選び、その URL を作る。
+    // 全部を 1 度に読んだ画面で点を 1 つずつ選び、その URL を作る。初めのページ（a・b）だけの答えでは見つからない点（続きの
+    // ページの行 c の点）の URL を使う。
     let mut full = App::starting("#view=space");
     let request = full.poll(NOW).expect("初めの読み");
     full.loaded(&log_frame(&request, LOGS, false));
     let mut harness = harness(full);
-    let pick = (0..LOGS.len())
-        .find_map(|i| {
-            let at = harness.state().spot(i)?;
-            click_at(&mut harness, at);
-            let selected = harness.state().status().selected;
-            selected.ends_with("/c").then_some(selected)
-        })
-        .expect("c の点を選べる");
-    let written = url(&harness);
+    let mut picks = Vec::new();
+    for i in 0..harness.state().status().points {
+        let Some(at) = harness.state().spot(i) else {
+            continue;
+        };
+        click_at(&mut harness, at);
+        let selected = harness.state().status().selected;
+        if !selected.is_empty() {
+            picks.push((selected, url(&harness)));
+        }
+    }
+    let in_first_page = |written: &str| {
+        let mut app = App::starting(written);
+        let request = app.poll(NOW).expect("初めの読み");
+        app.loaded(&log_frame(&request, &LOGS[..2], false));
+        !crate::harness(app).state().status().selected.is_empty()
+    };
+    let (pick, written) = picks
+        .into_iter()
+        .find(|(_, written)| !in_first_page(written))
+        .expect("続きのページの行の点を選べる");
     assert!(written.contains("pick="), "{written}");
 
     // その URL を「止めない」で開く: 初めのページ（a・b）には c が無いが、続きを読む間は選びを捨てない。
@@ -7605,11 +7618,12 @@ fn 止めないで_header_と続きの印が在れば_初めの問いのまま�
     let request = whole_app.poll(NOW).unwrap();
     whole_app.loaded(&log_frame(&request, LOGS, false));
     assert_eq!(harness.state().status().points, whole_app.status().points);
-    // 続きを読み終えても、次の自動の読み直しは、初めに読み始めた時から数える。初めから読み、続きの印は付けない。
-    assert_eq!(harness.state_mut().poll(NOW + REFRESH_MS - 1), None);
+    // 次の自動の読み直しは、続きを読み終えた時（最後の続きの問いを出した枚）から数える。初めから読み、続きの印は付けない。
+    let settled = NOW + 6 * 60_000;
+    assert_eq!(harness.state_mut().poll(settled + REFRESH_MS - 1), None);
     assert_eq!(
-        harness.state_mut().poll(NOW + REFRESH_MS),
-        Some(whole(NOW + REFRESH_MS))
+        harness.state_mut().poll(settled + REFRESH_MS),
+        Some(whole(settled + REFRESH_MS))
     );
 }
 
@@ -7801,10 +7815,12 @@ fn ここで止めると_継いだ所までを出し_出していた続きの答
     assert_eq!(harness.state().status().rows, 1);
     assert!(!harness.state().loading());
     assert_eq!(harness.state_mut().poll(NOW + 2000), None);
-    // 次の自動の読み直しは、初めから（止めた読みの続きはしない）。
+    // 次の自動の読み直しは、止めた時（最後に渡された時刻 NOW + 1000）から間を数え、初めから読む（止めた読みの続きはしない）。
+    let stopped = NOW + 1000;
+    assert_eq!(harness.state_mut().poll(stopped + REFRESH_MS - 1), None);
     assert_eq!(
-        harness.state_mut().poll(NOW + REFRESH_MS),
-        Some(whole(NOW + REFRESH_MS))
+        harness.state_mut().poll(stopped + REFRESH_MS),
+        Some(whole(stopped + REFRESH_MS))
     );
 
     // 続きの問いを出す前に止めた: その問いは出さない。
@@ -7830,7 +7846,9 @@ fn 足すだけの表は_続きを読み終えた後だけ読み足し_止めた
     assert!(app.poll(NOW + 1000).is_some());
     app.loaded(&page(&first, &LOGS[1..], None));
     assert_eq!(app.status().follow, "done");
-    let request = app.poll(NOW + REFRESH_MS).unwrap();
+    // 間は、続きを読み終えた時（最後に渡された時刻 NOW + 1000）から数える。
+    assert_eq!(app.poll(NOW + 1000 + REFRESH_MS - 1), None);
+    let request = app.poll(NOW + 1000 + REFRESH_MS).unwrap();
     assert_eq!(request.from, "2026-11-28T09:34:56Z");
     assert_eq!(request.next, None);
     // 止めた: 次は期間の全部を読む。
