@@ -136,15 +136,19 @@ test('「止めない」で続きの問いが読めなければ、読めた所�
   await expect(body(page)).not.toHaveAttribute('data-truncated', 'false');
   await expect(body(page)).toHaveAttribute('data-cut-by', 'heptascope');
   await expect(body(page)).toHaveAttribute('data-follows', '1');
+  await expect.poll(() => problems.length).toBe(1);
   const before = asked.length;
   const retry = await at(page, 'data-retry-at');
   await page.mouse.click(retry.x, retry.y);
-  // 初めの問い（next 無し）から読み直し、また続きを聞いて、また読めない。
+  // 初めの問い（next 無し）から読み直し、また続きを聞く（続きを読む間は reading。押す前の failed のままでは進まない）。
   await expect.poll(() => asked.length).toBeGreaterThan(before);
   expect(asked[before].searchParams.has('next'), '読み直しは初めの問いから').toBe(false);
-  await expect(body(page)).toHaveAttribute('data-follow', 'failed');
+  await expect(body(page)).toHaveAttribute('data-follow', 'reading');
   await expect.poll(() => asked.length).toBe(before + 2);
   expect(asked[before + 1].searchParams.has('next')).toBe(true);
+  // 2 度目の続きも読めない: ブラウザが 2 つ目の「502 の答え」を書いてから、帯がまた failed になる。
+  await expect.poll(() => problems.length).toBe(2);
+  await expect(body(page)).toHaveAttribute('data-follow', 'failed');
   await expect(body(page)).toHaveAttribute('data-rows', String(PAGED.broken.cut));
   // console に出る誤りは、ブラウザが書く「502 の答え」の行（続きの問いごとに 1 行）だけ。画面の誤りと CSP の違反は無い。
   expect(problems).toHaveLength(2);

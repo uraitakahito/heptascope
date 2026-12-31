@@ -231,11 +231,18 @@ fn cut_of(frame: &Frame) -> Option<Cut> {
     }
 }
 
-/// 続きの問いの答え `page` を、続きを読んでいる表の継いだ frame `held` の後ろに継ぐ（`page` の行は `held` へ移る）。継げない
-/// （巡った・合わない）時は、`held` を継いだ所までのままにして、止めた訳を返す: 答えの続きの印が、前に使った印 `used` なら
-/// （A → B → A も）、その答えの行を足さずに止める（読み続けないため）。列の記述・窓などが合わなければ、読めなかった続きとして止める。
-fn continued(used: &[String], held: &mut Frame, page: Frame) -> Result<(), Partial> {
-    if page.next.as_ref().is_some_and(|next| used.contains(next)) {
+/// 続きの問いの答え `page`（`header` はその答えの header `Heptascope-Cut` の訳）を、続きを読んでいる表の継いだ frame `held` の
+/// 後ろに継ぐ（`page` の行は `held` へ移る）。継げない（巡った・合わない）時は、`held` を継いだ所までのままにして、止めた訳を返す:
+/// heptascope が上限で止めた答え（header が在る）の続きの印が、前に使った印 `used` なら（A → B → A も）、その答えの行を足さずに
+/// 止める（読み続けないため）。header の無い答え（データソースが自分で切ったページ）は、そこから続けないので巡りと見ずに継ぐ
+/// （server が、データソースの切ったページを巡りと見ないのと同じ）。列の記述・窓などが合わなければ、読めなかった続きとして止める。
+fn continued(
+    used: &[String],
+    held: &mut Frame,
+    page: Frame,
+    header: Option<Cut>,
+) -> Result<(), Partial> {
+    if header.is_some() && page.next.as_ref().is_some_and(|next| used.contains(next)) {
         return Err(Partial::Looped);
     }
     #[cfg(target_arch = "wasm32")]
@@ -733,7 +740,7 @@ impl App {
                 mut held,
                 used,
                 turns,
-            }) => match continued(&used, &mut held, frame) {
+            }) => match continued(&used, &mut held, frame, header) {
                 Ok(()) => (held, Some((base, used, turns))),
                 Err(partial) => return self.settle(round, held, Some(partial)),
             },
@@ -768,7 +775,8 @@ impl App {
                 follows: round.follows,
             };
             self.joins = self.gather([&held]);
-            self.present(&held, View::from_frame(&held), held.rows(), ending, None);
+            let view = View::from_frame(&held);
+            self.present(&held, view, held.rows(), ending, None, true);
         }
         round.follow = Some(Follow {
             base,
@@ -793,6 +801,13 @@ impl App {
             follows,
             stopped,
         } = round;
+        // 続きを読んだ表を読み終えた（か止めた）: 自動の読み直しの間は、ここから数える（続きの読みが間より長くても、読み終えた途端に
+        // 次の全部の読みを始めない）。時刻は最後に渡された今（[`App::poll`]。答えは枚の間に届く）。
+        if follows > 0
+            && let Some(at) = self.polled_at
+        {
+            self.asked_at = Some(at);
+        }
         match errand {
             Errand::Source => {
                 let frame = match &extend {
@@ -1008,6 +1023,7 @@ impl App {
                         join,
                         frames,
                     }),
+                    false,
                 );
             }
             Err(why) => self.unjoined = Some(Unjoined::Join(why)),
@@ -1016,14 +1032,21 @@ impl App {
 
     /// 読めた frame を出す（データソースのまま）。`ending` は途中までの訳と、その読みの続きの問いの数。
     fn show(&mut self, frame: Frame, ending: Ending) {
-        self.present(&frame, View::from_frame(&frame), frame.rows(), ending, None);
+        self.present(
+            &frame,
+            View::from_frame(&frame),
+            frame.rows(),
+            ending,
+            None,
+            false,
+        );
         if let Some(loaded) = &mut self.loaded {
             loaded.frame = Some(frame);
         }
     }
 
     /// 写し `view`（`frame` の写し。結んだ点なら、結んだ表 `frame` の写し）を出す。`rows` はまとめる前の行の数、`ending` は
-    /// 途中までの訳と、その読みの続きの問いの数。
+    /// 途中までの訳と、その読みの続きの問いの数。`interim` は、続きを読む間に出す途中の答え（読めた行を出しておくだけ）。
     ///
     /// 初めの答え（開いて初めの答えと、データソースか点の種類を替えて初めの答え）では、入口の URL の欄の引数を、その frame の列で
     /// 読み直す（[`App::assign`]）。
@@ -1037,6 +1060,7 @@ impl App {
         rows: usize,
         ending: Ending,
         joint: Option<Joint>,
+        interim: bool,
     ) {
         let span = Span::parse(&frame.from, &frame.to);
         let hints = &frame.hints;
@@ -1062,7 +1086,8 @@ impl App {
         self.room.slots.fit_shape(&view);
         // 入口の URL の表の並べ・選んだ点・空間の目は、開いて初めの答えで 1 度だけ当てる（割り当てが決まり、目が初めに
         // 戻った後。選んだ点は、下の引き直しの道で探し、無ければ選ばない。並べは、表が並べる時に列が無ければ初めの並べ）。
-        if !self.opened {
+        // 続きを読む間の途中の答えでは当てず、続きを読み終えた（か止めた）答えで当てる（選んだ点が後の続きの行に在っても選ぶ）。
+        if !self.opened && !interim {
             let waiting = std::mem::take(&mut self.waiting);
             if let Some(eye) = waiting.eye {
                 self.room.eye = eye_of(eye);
@@ -1106,8 +1131,9 @@ impl App {
         self.matcher = None;
         self.refilter();
         // 開いて初めの答え: ここまでの替わり（無い欄を外す・窓を期間に収める）は画面が自らした物なので、この字を元にし、
-        // それより後の替わりだけを URL に書く。答えの前に見る人が替えていれば、元を持たない（すぐ書く）。
-        if !self.opened {
+        // それより後の替わりだけを URL に書く。答えの前に見る人が替えていれば、元を持たない（すぐ書く）。続きを読む間の途中の答えは、
+        // まだ開いて初めの答えとしない（上の 1 度きりの当てを、読み終えた答えに残す）。
+        if !self.opened && !interim {
             self.opened = true;
             self.url_base = (!self.early).then(|| self.url()).flatten();
         }
@@ -1313,9 +1339,11 @@ impl App {
             .as_ref()
             .filter(|round| matches!(round.errand, Errand::Source))
             .and_then(|round| round.follow.as_ref());
+        // 出している行の frame がどこにも無い（続きの途中の答えを出したまま、読みを捨てた）時は、集め直さず今の結びを残す
+        // （空の並びで集めると、点の種類の選びが次の答えまで消える）。
         if let Some(follow) = following {
             self.joins = self.gather([&follow.held]);
-        } else if let Some(loaded) = &self.loaded {
+        } else if let Some(loaded) = self.loaded.as_ref().filter(|l| !l.frames().is_empty()) {
             self.joins = self.gather(loaded.frames());
         }
     }

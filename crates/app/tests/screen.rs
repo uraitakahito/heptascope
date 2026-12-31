@@ -7486,6 +7486,63 @@ fn continued(first: &Request, next: &str) -> Request {
 }
 
 #[test]
+fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終えた答えで選ぶ() {
+    // 全部を 1 度に読んだ画面で、続きのページに入る行（c）の点を選び、その URL を作る。
+    let mut full = App::starting("#view=space");
+    let request = full.poll(NOW).expect("初めの読み");
+    full.loaded(&log_frame(&request, LOGS, false));
+    let mut harness = harness(full);
+    let pick = (0..LOGS.len())
+        .find_map(|i| {
+            let at = harness.state().spot(i)?;
+            click_at(&mut harness, at);
+            let selected = harness.state().status().selected;
+            selected.ends_with("/c").then_some(selected)
+        })
+        .expect("c の点を選べる");
+    let written = url(&harness);
+    assert!(written.contains("pick="), "{written}");
+
+    // その URL を「止めない」で開く: 初めのページ（a・b）には c が無いが、続きを読む間は選びを捨てない。
+    let mut app = App::starting(&written).with_read_limit(ReadLimit::All);
+    let first = app.poll(NOW).expect("初めの読み");
+    app.loaded_cut(&log_page(&first, &LOGS[..2], Some("p2")), Cut::Pages);
+    let mut harness = crate::harness(app);
+    assert_eq!(harness.state().status().follow, "reading");
+    assert_eq!(harness.state().status().selected, "");
+    // 続きを読む間は、まだ開いて初めの答えとしない（URL の字も書かない）。
+    assert_eq!(harness.state().url(), None);
+    assert_eq!(
+        harness.state_mut().poll(NOW + 1000),
+        Some(continued(&first, "p2"))
+    );
+    harness
+        .state_mut()
+        .loaded(&log_page(&first, &LOGS[2..], None));
+    harness.run();
+    let status = harness.state().status();
+    assert_eq!((status.follow, status.rows), ("done", LOGS.len()));
+    assert_eq!(status.selected, pick);
+    assert_eq!(url(&harness), written);
+}
+
+#[test]
+fn 続きの読みが読み直しの間より長くても_読み終えた時から間を数える() {
+    let (mut app, first) = following("a");
+    // 続きの問いは、初めの問いから読み直しの間を越えて出す（続きの読みが長い）。
+    let late = NOW + 2 * REFRESH_MS;
+    assert_eq!(app.poll(late), Some(continued(&first, "a")));
+    app.loaded(&log_page(&first, &LOGS[1..2], None));
+    assert_eq!(app.status().follow, "done");
+    // 読み終えた途端には、次の全部の読みを始めない。
+    assert_eq!(app.poll(late + 1), None);
+    assert_eq!(app.poll(late + REFRESH_MS - 1), None);
+    // 読み終えた時から間がたてば、初めから読む。
+    let request = app.poll(late + REFRESH_MS).expect("間がたてば読み直す");
+    assert_eq!(request.next, None);
+}
+
+#[test]
 fn 止めないで_header_と続きの印が在れば_初めの問いのまま印を付けて続きを聞き_列ごとに継ぐ() {
     let token = "p 2+&#日本";
     let (mut app, first) = following(token);
@@ -7649,6 +7706,25 @@ fn データソースが前に使った続きの印をまた返したら_その�
     app.loaded_cut(&log_page(&first, &LOGS[1..2], Some("A")), Cut::Pages);
     assert_eq!(app.poll(NOW + 2000), None);
     assert_eq!((app.status().rows, app.status().follow), (1, "loop"));
+}
+
+#[test]
+fn 続きの答えがデータソースの切ったページなら_前の印と同じでも巡りと見ずに継ぎ_そこで止める() {
+    let (mut app, first) = following("A");
+    assert_eq!(app.poll(NOW + 1000), Some(continued(&first, "A")));
+    // header の無い答え（データソースが自分で切った）。印は前に使った A と同じだが、そこから続けないので巡りではない。
+    let mut page = log_page(&first, &LOGS[1..2], Some("A"));
+    page.truncated_by = Some("size".to_owned());
+    app.loaded(&page);
+    assert_eq!(app.poll(NOW + 2000), None);
+    let status = app.status();
+    assert_eq!((status.rows, status.follow, status.follows), (2, "done", 1));
+    assert_eq!((status.truncated, status.cut_by), ("size", "source"));
+    let harness = harness(app);
+    assert!(!shown(
+        &harness,
+        "途中まで: データソースが前と同じ続きの印を返したので止めました。"
+    ));
 }
 
 #[test]

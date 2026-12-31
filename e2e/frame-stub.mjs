@@ -23,7 +23,8 @@
 // - パス /pages-slow （名は pages-slow）: /pages と同じ形で、1000 ページ（2000 行）。next の在るページは、返す前に 1 ページごとに
 //   25 ms 待つ（1 つの問いの 64 ページで 1.6 秒ほど。server の 15 秒の期限に入る）。続きを読む途中で止める試験に使う。
 // - パス /pages-broken （名は pages-broken）: /pages と同じ形で 150 ページ。ただしページ 100（0 から）を聞かれると 502 を返す
-//   （heptascope の 2 つ目の問いの途中。heptascope はその問いを 502 にし、画面は続きを読めなかったと見る）。tests/helpers.ts の PAGED。
+//   （heptascope の 2 つ目の問いの途中。heptascope はその問いを 502 にし、画面は続きを読めなかったと見る）。next の在るページは、
+//   返す前に 10 ms 待つ（続きを読む間 reading を、試験が見られる長さにする）。tests/helpers.ts の PAGED。
 // - パス /source-cut （名は source-cut）: データソースが自分で切った答え（truncated・truncatedBy: size）の 1 ページ（2 行）。next も
 //   書く（heptascope は、データソースが切った答えの続きを辿らず、そのまま返す）。
 // 知らないパス・知らない表・読めない from と to は 404。ページの知らない印（next）は 400。読めないページ（/pages-broken）は 502。
@@ -595,7 +596,7 @@ const TABLES = {
   '/records-configured': recordTables(true),
   '/pages': { '': paged('pages', 150) },
   '/pages-slow': { '': paged('pages-slow', 1000, 25) },
-  '/pages-broken': { '': paged('pages-broken', 150, 0, 100) },
+  '/pages-broken': { '': paged('pages-broken', 150, 10, 100) },
   '/source-cut': { '': sourceCut },
 };
 
