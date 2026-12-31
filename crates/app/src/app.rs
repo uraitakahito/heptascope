@@ -752,7 +752,7 @@ impl App {
         }
     }
 
-    /// 読めた frame を出す（データソースのまま）。途中までの訳（`truncatedBy`）は `pages`・`time` だけを読む。
+    /// 読めた frame を出す（データソースのまま）。途中までの訳（`truncatedBy`）は `pages`・`time`・`size` だけを読む。
     fn show(&mut self, frame: &Frame) {
         self.present(
             frame,
