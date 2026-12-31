@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get as route;
 use common::{Fake, get, json, refused, send, settings};
 use heptascope::Config;
@@ -146,6 +146,13 @@ fn repos(body: &str) -> Vec<String> {
         .iter()
         .map(|v| v.as_str().unwrap().to_owned())
         .collect()
+}
+
+/// 答えの header `Heptascope-Cut`（heptascope が自分の上限で止めた時だけ付く）の値。
+fn cut_header(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("heptascope-cut")
+        .map(|v| v.to_str().unwrap().to_owned())
 }
 
 /// 切れた答えを確かめる: 200・読める frame・`truncated: true`・`truncatedBy`・`next`・`repo` の列。
@@ -352,13 +359,14 @@ async fn 行とページの上限に届いたら_ページの境で止め_そこ
             ..Config::default()
         },
     );
-    let (status, _, body) = send(&app_rows, get(&ask())).await;
+    let (status, headers, body) = send(&app_rows, get(&ask())).await;
     assert_cut(
         (status, &body),
         "pages",
         Some("p3"),
         &["repo-1a", "repo-1b", "repo-2a", "repo-2b"],
     );
+    assert_eq!(cut_header(&headers).as_deref(), Some("pages"));
     assert_eq!(asked(&fake).len(), 2);
 
     // 行の数がちょうど上限でも、続きがあれば切れた印を付ける（続きが無ければ付けない）。
@@ -370,10 +378,11 @@ async fn 行とページの上限に届いたら_ページの境で止め_そこ
             ..Config::default()
         },
     );
-    let (status, _, body) = send(&app_exact, get(&ask())).await;
+    let (status, headers, body) = send(&app_exact, get(&ask())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let frame = Frame::parse(&body).unwrap();
     assert!(!frame.truncated, "{body}");
+    assert_eq!(cut_header(&headers), None);
     assert_eq!(repos(&body).len(), 6);
 
     // ページの上限 1: 1 ページ目で止める。1 ページだけでも、切れた印と次のページの印を付ける。
@@ -385,13 +394,14 @@ async fn 行とページの上限に届いたら_ページの境で止め_そこ
             ..Config::default()
         },
     );
-    let (status, _, body) = send(&app_pages, get(&ask())).await;
+    let (status, headers, body) = send(&app_pages, get(&ask())).await;
     assert_cut(
         (status, &body),
         "pages",
         Some("p2"),
         &["repo-1a", "repo-1b"],
     );
+    assert_eq!(cut_header(&headers).as_deref(), Some("pages"));
     assert_eq!(asked(&fake).len(), 1);
 }
 
@@ -416,13 +426,14 @@ async fn 継いだ大きさの上限は_次のページが上限いっぱいで�
             ..Config::default()
         },
     );
-    let (status, _, body) = send(&app, get(&ask())).await;
+    let (status, headers, body) = send(&app, get(&ask())).await;
     assert_cut(
         (status, &body),
         "size",
         Some("p3"),
         &["repo-1a", "repo-1b", "repo-2a", "repo-2b"],
     );
+    assert_eq!(cut_header(&headers).as_deref(), Some("size"));
     assert_eq!(asked(&fake).len(), 2);
 }
 
@@ -448,9 +459,10 @@ async fn 続きを読む内に全体の期限が来たら_読めたページま�
         },
     );
     let started = Instant::now();
-    let (status, _, body) = send(&app, get(&ask())).await;
+    let (status, headers, body) = send(&app, get(&ask())).await;
     let took = started.elapsed();
     assert_cut((status, &body), "time", Some("p2"), &["repo-1a", "repo-1b"]);
+    assert_eq!(cut_header(&headers).as_deref(), Some("time"));
     assert!(
         took >= Duration::from_millis(900) && took < Duration::from_millis(1400),
         "{took:?}"
@@ -471,13 +483,132 @@ async fn データソースが自分で切ったページで止め_その印と�
         (Some("p3"), ok(two_rows(3, ""))),
     ])
     .await;
-    let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
     assert_cut(
         (status, &body),
         "quota",
         Some("p3"),
         &["repo-1a", "repo-1b", "repo-2a", "repo-2b"],
     );
+    // データソースが切った答えには、heptascope が止めた header を付けない。
+    assert_eq!(cut_header(&headers), None);
+    assert_eq!(asked(&fake).len(), 2);
+}
+
+#[tokio::test]
+async fn データソースが自分で大きさの訳と続きの印を書いた答えと_heptascope_が大きさの上限で止めた答えは_header_だけで見分ける()
+ {
+    // データソースが 2 ページ目で、自分で `size` と `next` を書いて切る。
+    let fake = pages(vec![
+        (None, ok(two_rows(1, r#""next": "p2","#))),
+        (
+            Some("p2"),
+            ok(two_rows(
+                2,
+                r#""next": "p3", "truncated": true, "truncatedBy": "size","#,
+            )),
+        ),
+        (Some("p3"), ok(two_rows(3, ""))),
+    ])
+    .await;
+    let (status, by_source, source_body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    let want = ["repo-1a", "repo-1b", "repo-2a", "repo-2b"];
+    assert_cut((status, &source_body), "size", Some("p3"), &want);
+
+    // heptascope が継いだ大きさの上限で、同じ所（2 ページ目の後）で止める。
+    let one = two_rows(1, r#""next": "p2","#).len();
+    let fake = three_pages().await;
+    let app_size = app(
+        &fake,
+        Config {
+            source_max_bytes: 1024,
+            source_max_joined: one + 1024 + 100,
+            ..Config::default()
+        },
+    );
+    let (status, by_heptascope, cut_body) = send(&app_size, get(&ask())).await;
+    assert_cut((status, &cut_body), "size", Some("p3"), &want);
+
+    // 本文の印（truncated・truncatedBy・next）は同じで、header だけが違う。
+    assert_eq!(cut_header(&by_source), None);
+    assert_eq!(cut_header(&by_heptascope).as_deref(), Some("size"));
+}
+
+#[tokio::test]
+async fn 前に辿った続きの印がまた返ったら_巡りと見て継がずに_502() {
+    // A → B → A と巡る。
+    let fake = pages(vec![
+        (None, ok(two_rows(1, r#""next": "p2","#))),
+        (Some("p2"), ok(two_rows(2, r#""next": "p3","#))),
+        (Some("p3"), ok(two_rows(3, r#""next": "p2","#))),
+    ])
+    .await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    let (_, code) = refused(&headers, &body, "BadGateway");
+    assert_eq!(code, "errors.source.invalid", "{body}");
+    assert!(!body.contains("repo-1a"), "{body}");
+    assert_eq!(asked(&fake).len(), 3);
+
+    // 問いに付いて来た初めの印も、辿った印に数える: p2 から読み始め、p2 の答えがまた p2 を返せば、読み直さずに 502。
+    let fake = pages(vec![(Some("p2"), ok(two_rows(2, r#""next": "p2","#)))]).await;
+    let (status, headers, body) = send(
+        &app(&fake, Config::default()),
+        get(&format!("{}&next=p2", ask())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
+    let (_, code) = refused(&headers, &body, "BadGateway");
+    assert_eq!(code, "errors.source.invalid", "{body}");
+    assert_eq!(asked(&fake), vec![Some("p2".to_owned())]);
+}
+
+#[tokio::test]
+async fn データソースが自分で切ったページが前の印を返しても_巡りと見ず_その印をそのまま_200_で返す()
+{
+    // p2 から読み始め、データソースが p2 のページで自分で切って、また p2 から読めと返す（1 ページだけの答え）。
+    let fake = pages(vec![(
+        Some("p2"),
+        ok(two_rows(
+            2,
+            r#""next": "p2", "truncated": true, "truncatedBy": "quota","#,
+        )),
+    )])
+    .await;
+    let (status, headers, body) = send(
+        &app(&fake, Config::default()),
+        get(&format!("{}&next=p2", ask())),
+    )
+    .await;
+    assert_cut(
+        (status, &body),
+        "quota",
+        Some("p2"),
+        &["repo-2a", "repo-2b"],
+    );
+    assert_eq!(cut_header(&headers), None);
+    assert_eq!(asked(&fake), vec![Some("p2".to_owned())]);
+
+    // 継いだ後のページ（p1 → p2）で、データソースが切って初めの印 p2 を返す時も同じ。
+    let fake = pages(vec![
+        (None, ok(two_rows(1, r#""next": "p2","#))),
+        (
+            Some("p2"),
+            ok(two_rows(
+                2,
+                r#""next": "p2", "truncated": true, "truncatedBy": "quota","#,
+            )),
+        ),
+    ])
+    .await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    assert_cut(
+        (status, &body),
+        "quota",
+        Some("p2"),
+        &["repo-1a", "repo-1b", "repo-2a", "repo-2b"],
+    );
+    assert_eq!(cut_header(&headers), None);
     assert_eq!(asked(&fake).len(), 2);
 }
 
@@ -647,9 +778,11 @@ async fn ページが_1_つの答えは_values_を_2_度書いた本文でも_�
     let twice = two_rows(1, r#""values": [],"#);
     assert!(Frame::parse(&twice).is_ok());
     let fake = pages(vec![(None, ok(twice.clone()))]).await;
-    let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, twice);
+    // 継がない 1 ページの答えにも、heptascope が止めた header は付かない。
+    assert_eq!(cut_header(&headers), None);
 }
 
 #[tokio::test]

@@ -155,7 +155,10 @@ pub(crate) fn utc(t: OffsetDateTime) -> String {
         status = 200,
         description = "受け渡しの frame（`heptascope/1`）",
         content_type = "application/json",
-        headers(("Cache-Control" = String, description = "いつも `no-store`")),
+        headers(
+            ("Cache-Control" = String, description = "いつも `no-store`"),
+            ("Heptascope-Cut" = String, description = "heptascope が自分の上限で、データソースのページを辿るのを止めた時だけ付く（`pages`・`size`・`time`。本文の `truncatedBy` と同じ字）。データソースが自分で切った答え（本文の `truncated`）には付かない。画面は、これと本文の `next` が在る時だけ、`next` を付けて続きを聞ける"),
+        ),
     )),
 ))]
 pub(crate) async fn frame(

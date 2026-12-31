@@ -15,6 +15,8 @@
 //!   行（[`crate::SOURCE_MAX_ROWS`]）とページ（[`crate::SOURCE_MAX_PAGES`]）は `pages`、継いだ大きさ（[`crate::SOURCE_MAX_JOINED`]。次のページが
 //!   上限いっぱいでも越えない時だけ読む）は `size`、続きを読む内に来た全体の期限は `time`。期限のほかの訳で続きが読めなければ 502
 //!   （途中までの行を、切れた印の無いまま見せない）。データソースが自分で切ったページ（`truncated`）で止め、その印と訳はそのまま伝える。
+//!   heptascope が自分の上限で止めた時だけ、答えに header `Heptascope-Cut`（[`CUT_HEADER`]）を付ける（画面が、どちらが止めたかを見分ける）。
+//! - 1 つの問いの中で、前に辿った印（問いの初めの `next` も）がまた返ったら、巡りと見て継がずに 502。
 //!
 //! 守り:
 //! - `GET` だけを送る。送る header は `Host`（設定 `HEPTASCOPE_SOURCE_HOSTS` に書いた字。書かなければ聞く先の `<host>:<port>` のまま）と
@@ -30,14 +32,14 @@
 //! - ページ 1 つの本文は、読みながら数え、上限（[`crate::SOURCE_MAX_BYTES`]）を越えれば切って 502。
 //! - 200 でない答え（4xx は `errors.source.refused`、ほかは `errors.source.upstream`）・型が `application/json` でない答え・読めない frame・問いと合わない frame（データソースの名・`from`・`to`・問いに
 //!   書いた `table`）は 502。訳は記録（stdout）に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
-use axum::http::{Request, StatusCode, header};
+use axum::http::{HeaderName, HeaderValue, Request, StatusCode, header};
 use axum::response::Response;
 use heptascope_core::frame::{Frame, SourceTable, Text as Title, slug};
 use http_body_util::{BodyExt, Empty, LengthLimitError, Limited};
@@ -56,6 +58,9 @@ use crate::{Config, SOURCE_MAX_WAITING};
 
 /// データソースの一覧のパス。
 pub(crate) const PATH: &str = "/api/sources";
+
+/// heptascope が自分の上限でページを辿るのを止めた時に、`/api/frame` の答えに付ける header（値は `truncatedBy` と同じ字）。
+pub(crate) const CUT_HEADER: HeaderName = HeaderName::from_static("heptascope-cut");
 
 /// データソースの一覧（`/api/sources` の答え）。欄は字の順に並べる（答えの字を、前の `serde_json::json!` の object の時と変えないため）。
 #[derive(Serialize)]
@@ -283,6 +288,8 @@ impl Upstream {
         let (mut rows, mut bytes) = (0, 0);
         // 次に聞くページの印。止めた時は、最後に読めたページの `next`（そのまま返す）。
         let mut next = params.next.clone();
+        // この問いで辿った印（問いに付いて来た初めの印も）。前に辿った印がまた返れば、続きが巡っている（同じ行を重ねて継がない）。
+        let mut seen: HashSet<String> = next.iter().cloned().collect();
         let end = loop {
             let target = self.target(from, to, table, next.as_deref());
             let body = match tokio::time::timeout_at(deadline, self.fetch(&target)).await {
@@ -338,6 +345,16 @@ impl Upstream {
                 }
                 first_table = frame.table;
             }
+            // データソースが自分で切ったページ（下の End::Source）は続きを辿らないので、巡りと見ない（印をそのまま返す）。
+            if let Some(again) = frame
+                .next
+                .as_ref()
+                .filter(|n| !frame.truncated && !seen.insert((*n).clone()))
+            {
+                return self.unreadable(&format!(
+                    "続きの印が巡った（前に辿った印 {again:?} がまた返った）"
+                ));
+            }
             rows += frame.columns.first().map_or(0, |column| column.len());
             bytes += body.len();
             next = frame.next;
@@ -366,16 +383,28 @@ impl Upstream {
                 "データソースのページを辿った"
             );
         }
-        match (pages.len(), &end) {
+        let cut = match end {
+            End::Cut(by) => Some(by),
+            End::Whole | End::Source(_) => None,
+        };
+        let mut response = match (pages.len(), &end) {
             // 1 ページだけで、heptascope が切っていない答えは、本文をそのまま返す。
             (1, End::Whole | End::Source(_)) => json(pages.remove(0)),
             // 継いだ答え（[`SOURCE_MAX_JOINED`](crate::SOURCE_MAX_JOINED) まで）は、読む順を本文に持たせ、流し終える（か、
             // 送り先が切る・限りの長さが過ぎる）まで握る。遅い送り先がいくつ並んでも、server が持つ継いだ答えは 1 つ分。
             _ => match joined(&pages, next.as_deref(), &end, turn, self.drain) {
                 Some(body) => json(body),
-                None => self.unreadable("ページの欄・列の値を切り出せない"),
+                None => return self.unreadable("ページの欄・列の値を切り出せない"),
             },
+        };
+        // heptascope が自分の上限で止めた時だけ、そう header で示す。本文の `truncated`・`truncatedBy`・`next` は、データソースが自分で
+        // 切った時も同じ形になりうるので、画面はこの header で見分ける（データソースは heptascope の答えの header を書けない）。
+        if let Some(by) = cut {
+            response
+                .headers_mut()
+                .insert(CUT_HEADER, HeaderValue::from_static(by));
         }
+        response
     }
 
     /// ページ 1 つの本文を frame として読み、問いと合うかを確かめる。断る時は、その答え（502。大きいので箱に入れる）。

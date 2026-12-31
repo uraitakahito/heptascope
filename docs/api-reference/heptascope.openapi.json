@@ -779,6 +779,12 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "Heptascope-Cut": {
+                "description": "heptascope が自分の上限で、データソースのページを辿るのを止めた時だけ付く（`pages`・`size`・`time`。本文の `truncatedBy` と同じ字）。データソースが自分で切った答え（本文の `truncated`）には付かない。画面は、これと本文の `next` が在る時だけ、`next` を付けて続きを聞ける",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },
