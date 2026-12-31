@@ -564,6 +564,55 @@ async fn 前に辿った続きの印がまた返ったら_巡りと見て継が�
 }
 
 #[tokio::test]
+async fn データソースが自分で切ったページが前の印を返しても_巡りと見ず_その印をそのまま_200_で返す()
+{
+    // p2 から読み始め、データソースが p2 のページで自分で切って、また p2 から読めと返す（1 ページだけの答え）。
+    let fake = pages(vec![(
+        Some("p2"),
+        ok(two_rows(
+            2,
+            r#""next": "p2", "truncated": true, "truncatedBy": "quota","#,
+        )),
+    )])
+    .await;
+    let (status, headers, body) = send(
+        &app(&fake, Config::default()),
+        get(&format!("{}&next=p2", ask())),
+    )
+    .await;
+    assert_cut(
+        (status, &body),
+        "quota",
+        Some("p2"),
+        &["repo-2a", "repo-2b"],
+    );
+    assert_eq!(cut_header(&headers), None);
+    assert_eq!(asked(&fake), vec![Some("p2".to_owned())]);
+
+    // 継いだ後のページ（p1 → p2）で、データソースが切って初めの印 p2 を返す時も同じ。
+    let fake = pages(vec![
+        (None, ok(two_rows(1, r#""next": "p2","#))),
+        (
+            Some("p2"),
+            ok(two_rows(
+                2,
+                r#""next": "p2", "truncated": true, "truncatedBy": "quota","#,
+            )),
+        ),
+    ])
+    .await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    assert_cut(
+        (status, &body),
+        "quota",
+        Some("p2"),
+        &["repo-1a", "repo-1b", "repo-2a", "repo-2b"],
+    );
+    assert_eq!(cut_header(&headers), None);
+    assert_eq!(asked(&fake).len(), 2);
+}
+
+#[tokio::test]
 async fn 継いだ答えを流し終えるまで_次の問いは読み始めない() {
     let fake = three_pages().await;
     let router = app(&fake, Config::default());
@@ -729,9 +778,11 @@ async fn ページが_1_つの答えは_values_を_2_度書いた本文でも_�
     let twice = two_rows(1, r#""values": [],"#);
     assert!(Frame::parse(&twice).is_ok());
     let fake = pages(vec![(None, ok(twice.clone()))]).await;
-    let (status, _, body) = send(&app(&fake, Config::default()), get(&ask())).await;
+    let (status, headers, body) = send(&app(&fake, Config::default()), get(&ask())).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, twice);
+    // 継がない 1 ページの答えにも、heptascope が止めた header は付かない。
+    assert_eq!(cut_header(&headers), None);
 }
 
 #[tokio::test]

@@ -345,7 +345,12 @@ impl Upstream {
                 }
                 first_table = frame.table;
             }
-            if let Some(again) = frame.next.as_ref().filter(|n| !seen.insert((*n).clone())) {
+            // データソースが自分で切ったページ（下の End::Source）は続きを辿らないので、巡りと見ない（印をそのまま返す）。
+            if let Some(again) = frame
+                .next
+                .as_ref()
+                .filter(|n| !frame.truncated && !seen.insert((*n).clone()))
+            {
                 return self.unreadable(&format!(
                     "続きの印が巡った（前に辿った印 {again:?} がまた返った）"
                 ));
