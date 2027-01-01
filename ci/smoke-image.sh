@@ -126,7 +126,7 @@ for lic in heptascope-server.third-party.txt musl-COPYRIGHT ..%2Fheptascope-serv
   test "$(code "$url/licenses/$lic")" = 404 || ng "/licenses/$lic が 404 でない"
 done
 
-# 前の版が画面に設定を渡した口（/api/config）は無い。
+# 前のバージョンが画面に設定を渡した口（/api/config）は無い。
 test "$(code "$url/api/config")" = 404 || ng "/api/config が 404 でない"
 grep -qF 'href="licenses/heptascope-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
 
@@ -161,7 +161,7 @@ test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0
 docker start "$name"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
-# 起きた時の行に、版・待ち受ける所・データソースの名が出る。既定は設定していないので default= は無い（grep -q に pipe でつながない: grep が先に
+# 起きた時の行に、バージョン・待ち受ける所・データソースの名が出る。既定は設定していないので default= は無い（grep -q に pipe でつながない: grep が先に
 # 終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1

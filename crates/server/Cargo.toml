@@ -22,10 +22,10 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "quer
 # アクセス制御の層が、本文を上限まで読む・HEAD の答えの本文の大きさを見る。外のデータソースの答えの本文を、上限まで数えながら読む。
 http-body = "1"
 http-body-util = "0.1"
-# 外のデータソースに聞く HTTP/1.1 の client（1 度ごとにつなぐ。TLS は無い）。どちらも lock に前からある版（axum が使う物）。hyper の client の features は、ここでだけ入れる。
+# 外のデータソースに聞く HTTP/1.1 の client（1 度ごとにつなぐ。TLS は無い）。どちらも lock に前からあるバージョン（axum が使う物）。hyper の client の features は、ここでだけ入れる。
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-# 外のデータソースに送る引数（from・to・table・next）を、URL の字にする。lock に前からある版（axum の query が使う物）。
+# 外のデータソースに送る引数（from・to・table・next）を、URL の字にする。lock に前からあるバージョン（axum の query が使う物）。
 serde_urlencoded = "0.7"
 # 配る file の ETag（中身の SHA-256 の頭）。
 sha2 = "0.11"
@@ -54,9 +54,9 @@ name = "openapi"
 required-features = ["openapi"]
 
 [dev-dependencies]
-# gzip で返った答えを、試験が開いて中身を比べる（tests/web.rs）。lock に前からある版。
+# gzip で返った答えを、試験が開いて中身を比べる（tests/web.rs）。lock に前からあるバージョン。
 flate2 = "1"
-# memory の測り（tests/rows_memory.rs）が、起こした binary の memory の山（getrusage）を読む。lock に前からある版（tokio が使う物）。
+# memory の測り（tests/rows_memory.rs）が、起こした binary の memory の山（getrusage）を読む。lock に前からあるバージョン（tokio が使う物）。
 libc = "0.2"
 # memory の測りが、見本の行の時刻を組む。
 time = { version = "0.3", features = ["macros"] }

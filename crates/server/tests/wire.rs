@@ -20,7 +20,7 @@ const MINIMAL: &str = include_str!("../../../docs/src/protocol/example-minimal.j
 async fn healthz_の本文は_欄を字の順に並べる() {
     let (status, _, body) = send(&app(), get("/healthz")).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    // 時刻・版・画面の種類は build と時で替わるので、読んだ値を差し込んで比べる（job web では built、ほかは placeholder）。
+    // 時刻・バージョン・画面の種類は build と時で替わるので、読んだ値を差し込んで比べる（job web では built、ほかは placeholder）。
     let json: Value = serde_json::from_str(&body).unwrap();
     let now = json["now"].as_str().unwrap();
     let web = json["web"].as_str().unwrap();

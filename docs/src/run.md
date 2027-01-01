@@ -4,7 +4,7 @@ release の image を、container の道具で動かす。道具は 1 つに限�
 
 | 物 | 値 |
 |---|---|
-| image | `ghcr.io/uraitakahito/heptascope:latest`（いちばん新しい版。版ごとの名 `ghcr.io/uraitakahito/heptascope:v<version>` も在り、release に digest がある。arm64 だけで、ほかの CPU の image は出していない） |
+| image | `ghcr.io/uraitakahito/heptascope:latest`（いちばん新しいバージョン。バージョンごとの名 `ghcr.io/uraitakahito/heptascope:v<version>` も在り、release に digest がある。arm64 だけで、ほかの CPU の image は出していない） |
 | container | `heptascope`（`127.0.0.1:8804` → 中の 8080。メモリは 200 MiB、CPU は 1） |
 | URL | host のブラウザから `http://127.0.0.1:8804/`（画面） |
 | data | 無い（DB も volume も持たない） |
@@ -49,7 +49,7 @@ release の image を、container の道具で動かす。道具は 1 つに限�
   - `HEPTASCOPE_SOURCE_HOSTS` の名は `HEPTASCOPE_SOURCES` に在る物だけで、同じ名を 2 度書かない。host は英数字と `.`・`-` だけで、port は書かなくてよい（書くなら 1〜65535）。項の間の空白と末尾の `,` は、同じく誤り。
   - `HEPTASCOPE_SOURCE_ALIASES` の名は、前の名も今の名も、データソースの名と同じ字の決まり（英小文字・数字・`-` だけで、英小文字か数字で始まる）。今の名は `HEPTASCOPE_SOURCES` に在る物だけ。前の名は、`HEPTASCOPE_SOURCES` に在る名を使えず、同じ前の名を 2 度書かない。空の値は、別名が無いのと同じ。項の間の空白と末尾の `,` は、同じく誤り。
 - **既定のデータソース**: `HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ在る。URL の `#source` もブラウザに覚えたデータソースも無い人を、画面がこのデータソースで開き、`source` の無い問い（`/api/frame?from=…&to=…`）もこれを読む。書かなければ既定は無く（0.46.0 から。前は `HEPTASCOPE_SOURCES` の初めの名）、画面は、データソースが 2 つ以上なら初めて開いた人に「データソースを選んでください」を出し（選んだ物はブラウザが覚える。[画面](ui.md) の「データソース」）、1 つだけならそれを開く。`source` の無い問いは 400（`errors.rows.source`）。
-- **castlist をデータソースにする**: 列のまとめ方を `aggregate` で書く版（6.5.2 より後）からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEPTASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
+- **castlist をデータソースにする**: 列のまとめ方を `aggregate` で書くバージョン（6.5.2 より後）からを使う（frame の口は `GET /api/frames/usage`。[例: castlist の使用量を見る](example-castlist.md)）。`HEPTASCOPE_SOURCES` に、ほかのデータソースと同じに書く（例 `castlist=http://castlist:8080/api/frames/usage`）。castlist の frame の口は、`Host` が `127.0.0.1`・`localhost` でない要求を断るので、container の名で届く時は `HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` も書く。列の用語の項（`term`）・値からの link（`links`）・値の解説（`valueNotes`）は、castlist が frame に書く（castlist の側の設定。castlist の docs の「[動かす](https://uraitakahito.github.io/castlist/run.html)」の「frame に足す設定」）。
 - データソースには `GET` しか送らない。`Host` は、`HEPTASCOPE_SOURCE_HOSTS` に書いた字で送る。書かなければ、聞く先の `<host>:<port>` のまま送る。
 - データソースの聞く先は画面に出さない（`/api/sources` は名と、読めた frame の題・表の一覧と、既定の名と、前の名だけ）。画面はデータソースを直に読まないので、CSP も変わらない。
 - データソースは、みなで 1 度に 1 つずつ読む（並んで待てるのは 8 つまで）。データソースの答えは、ページ 1 つが 4 MiB まで（越えれば 502）、ページを継いだ全体が 48 MiB まで（越える前に止め、「途中まで」で返す。継いだ答えは、画面へ流し終えるまで次の問いを読み始めない）。データソースをいくつ書いても、server が同時に持つデータソースの答えは 1 つ分なので、container の memory（200 MiB）は替えなくてよい（[サーバーの API](api-reference/index.md) の「[上限](api-reference/index.md#section/上限)」）。
@@ -59,7 +59,7 @@ release の image を、container の道具で動かす。道具は 1 つに限�
 
 ## 起こす
 
-初めて作る時の命令。もう `heptascope` の container が在る時は打たない（名がぶつかって止まる）。止まっているだけなら下の「止める・起こし直す」、版を替えるなら「版を上げる」。
+初めて作る時の命令。もう `heptascope` の container が在る時は打たない（名がぶつかって止まる）。止まっているだけなら下の「止める・起こし直す」、バージョンを替えるなら「バージョンを上げる」。
 
 Docker（`castlist` は、データソースの container の名）:
 
@@ -77,12 +77,12 @@ container image pull ghcr.io/uraitakahito/heptascope:latest
 container run -d --name heptascope -p 127.0.0.1:8804:8080 -m 200M -c 1 -e HEPTASCOPE_SOURCES=castlist=http://castlist.box:8080/api/frames/usage -e HEPTASCOPE_SOURCE_HOSTS=castlist=127.0.0.1 ghcr.io/uraitakahito/heptascope:latest
 ```
 
-`latest` は、いちばん新しい版（rc でない）を指す名で、版を出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、版を出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前の版のことがある（設定が本と合わなければ起きない）。起こした版は「確かめる」の 2 の `version` で見る。版を決めて起こすなら、`latest` を `v<version>`（例 `v0.35.0`）に替えて打つ。
+`latest` は、いちばん新しいバージョン（rc でない）を指す名で、バージョンを出すたびに、release の workflow が終わった時に替わる。この本は tag を打った時に出るので、バージョンを出した直後（release の workflow が終わるまで）と rc の本では、`latest` が 1 つ前のバージョンのことがある（設定が本と合わなければ起きない）。起こしたバージョンは「確かめる」の 2 の `version` で見る。バージョンを決めて起こすなら、`latest` を `v<version>`（例 `v0.35.0`）に替えて打つ。
 
 上は、castlist の frame の口を 1 つだけ読む例。ほかのデータソースも見せる時は、`HEPTASCOPE_SOURCES` に `,` で続けて書く（例 `-e HEPTASCOPE_SOURCES=castlist=http://castlist:8080/api/frames/usage,ci-runs=http://ci-frames:8080/frames/ci`。データソースの作り方は [データソースを作る](sources.md)）。既定のデータソースは無く、画面は初めて開いた人に選ぶ画面を出す（選ばずに 1 つで開かせるなら `-e HEPTASCOPE_DEFAULT_SOURCE=<名>`）。`Host` が `127.0.0.1`・`localhost` でない要求を断るデータソース（castlist の frame の口）には、名ごとに `HEPTASCOPE_SOURCE_HOSTS` に `<名>=127.0.0.1` を書く（例 `-e HEPTASCOPE_SOURCES=castlist=http://castlist:8080/api/frames/usage,request-intervals=http://castlist:8080/api/frames/request-intervals -e HEPTASCOPE_SOURCE_HOSTS=castlist=127.0.0.1,request-intervals=127.0.0.1`。castlist 4.0.0 で、この frame の口の名は `cache-gaps` から `request-intervals` に替わり、前のパスは 404 になった。前の名で書いた URL を開けるようにするなら、`-e HEPTASCOPE_SOURCE_ALIASES=castlist-cache=request-intervals` も足す）。
 
 - 用語集への link と、値からの link は、データソースの frame が持つ（heptascope の設定には無い）。castlist なら、castlist を起こす行の `CASTLIST_FRAME_GLOSSARY_URL`・`CASTLIST_FRAME_LINKS` に書く。開くのは見る人のブラウザなので、行き先は host の口で書く（container の名ではない）。行き先が起きていない時は書かない（書くと、開けない link が出る）。
-- **castlist をデータソースにするなら、castlist は列のまとめ方を `aggregate` で書く版から**（6.5.2 より後）。6.5.2 までは前の名 `agg` で書くので、0.40.0 からの heptascope は frame を読めず、`/api/frame` が 502 になり、画面は「（データソースの名）の答えを読めません」と出す（0.39.x は読んだ。[受け渡し](protocol.md) の「版」）。6.0.0 より前は、frame を `heptascope/1` で渡さない。5.2.0 までは前の名 `hexascope/1` で渡すので、`/api/frame` が 502 になり、画面は「（データソースの名）の答えを読めません」と出す（0.35.0 は読んだ）。frame の口の無い、5.1.0 より古い castlist に向けると、heptascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
+- **castlist をデータソースにするなら、castlist は列のまとめ方を `aggregate` で書くバージョンから**（6.5.2 より後）。6.5.2 までは前の名 `agg` で書くので、0.40.0 からの heptascope は frame を読めず、`/api/frame` が 502 になり、画面は「（データソースの名）の答えを読めません」と出す（0.39.x は読んだ。[受け渡し](protocol.md) の「バージョン」）。6.0.0 より前は、frame を `heptascope/1` で渡さない。5.2.0 までは前の名 `hexascope/1` で渡すので、`/api/frame` が 502 になり、画面は「（データソースの名）の答えを読めません」と出す（0.35.0 は読んだ）。frame の口の無い、5.1.0 より古い castlist に向けると、heptascope は起きるが、`/api/frame` は 502 になり、画面は「castlist に届きません」と出す（名は、設定に書いたデータソースの名）。
 
 > [!WARNING]
 > `-p` には必ず `127.0.0.1:` を書く。`-p 8804:8080` と書くと LAN に開く。
@@ -105,13 +105,16 @@ container start heptascope
 
 - host を起こし直すと止まったままになる。container の道具を動かしてから（Apple Container なら `container system start`）、上の `start` の行を打ち、「確かめる」をする。データソースより先に起こしてもよい（データソースが答えなくても起き、画面は「（データソースの名）に届きません」と出す。データソースが起きた後に「すべて読み直す」（初めて開いた画面なら「もう 1 度」）を押すか、自動の読み直しを待てば、行が出る）。
 
-## 版を上げる
+<!-- 前の見出し「版を上げる」へのリンク（出した release の文と、動かす環境の設定に在る）の着く所。消さない。 -->
+<div id="版を上げる"></div>
 
-新しい版は、GitHub の [release](https://github.com/uraitakahito/heptascope/releases) に出る。data を持たないので、写しも移行も要らない。止めてから起こすまでの間は、画面が開けない。
+## バージョンを上げる
 
-1. 今の版を見る: `curl -s http://127.0.0.1:8804/healthz` の `version`。
-2. [CHANGELOG.md](https://github.com/uraitakahito/heptascope/blob/main/CHANGELOG.md) の、今の版より後から上げる版までの節を読む。各節の「動かし方」の行に、その版に上げる時に替える物（image・設定（環境変数）・container の名・口）を書いてある（節の頭の 1 文にも、データソースにする castlist の要る版と、前と同じ物を書いてある）。替える物があれば、6 の命令をそれに合わせる。
-3. castlist をデータソースにしていて、castlist が上げる版の要る版より古ければ、先に castlist を上げる（古い castlist に向けると、heptascope は起きるが `/api/frame` が 502 になる）。
+新しいバージョンは、GitHub の [release](https://github.com/uraitakahito/heptascope/releases) に出る。data を持たないので、写しも移行も要らない。止めてから起こすまでの間は、画面が開けない。
+
+1. 今のバージョンを見る: `curl -s http://127.0.0.1:8804/healthz` の `version`。
+2. [CHANGELOG.md](https://github.com/uraitakahito/heptascope/blob/main/CHANGELOG.md) の、今のバージョンより後から上げるバージョンまでの節を読む。各節の「動かし方」の行に、そのバージョンに上げる時に替える物（image・設定（環境変数）・container の名・口）を書いてある（節の頭の 1 文にも、データソースにする castlist の要るバージョンと、前と同じ物を書いてある）。替える物があれば、6 の命令をそれに合わせる。
+3. castlist をデータソースにしていて、castlist が、上げる先の heptascope に要るバージョンより古ければ、先に castlist を上げる（古い castlist に向けると、heptascope は起きるが `/api/frame` が 502 になる）。
 4. image を取り、release の digest と同じ物かを見る。
 
    Docker（出た `sha256:…` が、release の digest と同じか）:
@@ -128,7 +131,7 @@ container start heptascope
    container image inspect ghcr.io/uraitakahito/heptascope:latest | grep -o '"digest" *: *"sha256:[0-9a-f]*"'
    ```
 
-   `latest` は、いちばん新しい版を取る（2 で読んだ版より後に新しい版が出ていれば、その版になる。release の一覧のいちばん新しい版の digest と見比べる）。上げる版を決めて取るなら、`latest` を `v<version>` に替える（6 も同じ字にする）。Apple Container では、release の digest は `container image inspect` の `variants` の中の `digest` に出る（`container image list` に出る digest は、この道具が付ける別の値）。release の digest が出なければ、起こさない。
+   `latest` は、いちばん新しいバージョンを取る（2 で読んだバージョンより後に新しいバージョンが出ていれば、そのバージョンになる。release の一覧のいちばん新しいバージョンの digest と見比べる）。上げるバージョンを決めて取るなら、`latest` を `v<version>` に替える（6 も同じ字にする）。Apple Container では、release の digest は `container image inspect` の `variants` の中の `digest` に出る（`container image list` に出る digest は、この道具が付ける別の値）。release の digest が出なければ、起こさない。
 5. 止めて消す。
 
    Docker:
@@ -145,9 +148,9 @@ container start heptascope
    container delete heptascope
    ```
 
-6. 新しい版で、「起こす」の `run` の行を打つ（network は作り直さない。4 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替える）。
-7. 「確かめる」の 1〜6 をする。2 の `version` が上げた版なら、上がっている。
-8. 開いたままのブラウザの画面を読み込み直す（画面の file は `ETag` で確かめるので、読み込み直せば新しい版になる）。
+6. 新しいバージョンで、「起こす」の `run` の行を打つ（network は作り直さない。4 で `v<version>` を取ったなら、末尾の `latest` も同じ字に替える）。
+7. 「確かめる」の 1〜6 をする。2 の `version` が上げたバージョンなら、上がっている。
+8. 開いたままのブラウザの画面を読み込み直す（画面の file は `ETag` で確かめるので、読み込み直せば新しいバージョンになる）。
 
 ### 0.45.x 以前から上げる
 
@@ -156,11 +159,11 @@ container start heptascope
 - 書いていない環境で、データソースが 2 つ以上なら、`#source` の無い URL で初めて開いた人は「データソースを選んでください」の画面に着く（1 度選べば、そのブラウザは次から選んだデータソースで開く）。前のように初めの名で開かせるなら、`-e HEPTASCOPE_DEFAULT_SOURCE=<名>` を足して起こす。データソースが 1 つだけなら、今までどおりそれを開く。
 - `source` の無い `/api/frame` の問いは、既定を書いていなければ 400（`errors.rows.source`）。API を直に呼ぶ物は、`source=<名>` を書く。
 - `/api/sources` の `default` は、既定を書いた時だけ在る。記録の頭の行の ` default=` も同じ。
-- 上げた後、8 のとおり開いている画面を読み込み直す（前の版の画面は、既定のデータソースを `source` を付けずに読むので、既定を書いていない server では 400 で読めない）。
+- 上げた後、8 のとおり開いている画面を読み込み直す（前のバージョンの画面は、既定のデータソースを `source` を付けずに読むので、既定を書いていない server では 400 で読めない）。
 
 ### 0.39.x 以前から上げる
 
-0.40.0 で、受け渡しの列のまとめ方の欄の名を `agg` から `aggregate` に替えた（[受け渡し](protocol.md) の「版」）。前の名は読まないので、`agg` で書くデータソース（castlist の 6.5.2 まで）は、heptascope を上げてから、データソースが新しい名で書く版に替わるまで「（データソースの名）の答えを読めません」になる。両方を読む版は無いので、heptascope と castlist の当て直しは、間を空けずに続けて打つ（どちらを先にしても、替わるまでの間は読めないか、まとめ方の違う値が出る）。上げた後、8 のとおり開いている画面を読み込み直す（画面が frame を読むので、0.39.x の画面を開いたままにすると、その画面だけが新しい名を知らずに、最大・比の列を足してまとめる）。
+0.40.0 で、受け渡しの列のまとめ方の欄の名を `agg` から `aggregate` に替えた（[受け渡し](protocol.md) の「バージョン」）。前の名は読まないので、`agg` で書くデータソース（castlist の 6.5.2 まで）は、heptascope を上げてから、データソースが新しい名で書くバージョンに替わるまで「（データソースの名）の答えを読めません」になる。両方を読むバージョンは無いので、heptascope と castlist の当て直しは、間を空けずに続けて打つ（どちらを先にしても、替わるまでの間は読めないか、まとめ方の違う値が出る）。上げた後、8 のとおり開いている画面を読み込み直す（画面が frame を読むので、0.39.x の画面を開いたままにすると、その画面だけが新しい名を知らずに、最大・比の列を足してまとめる）。
 
 ### 0.34.x 以前から上げる
 
@@ -171,7 +174,7 @@ container start heptascope
 3. 6 は、今の「起こす」のとおり、名 `heptascope`・今の設定の名で起こす。前の起こし方の行の設定は、名の頭を `HEXASCOPE_` から `HEPTASCOPE_` に替える（値は同じ）。今は読まない設定は外す。`HEXASCOPE_` で始まる名が 1 つでも残ると、起きない（上の「設定」の「前の名の設定」）。
 4. 7 は、一覧と記録を見る時に、今の名 `heptascope` で見る。
 
-- 受け渡しの名は `heptascope/1` に替えた。0.35.0 は前の名 `hexascope/1` の frame も同じに読むが、0.36.0 からは読まない。0.34.x 以前から上げる時は、まず 0.35.0 に上げてデータソースを `heptascope/1` に替え、その後に 0.36.0 以降へ上げる（[受け渡し](protocol.md) の「版」）。
+- 受け渡しの名は `heptascope/1` に替えた。0.35.0 は前の名 `hexascope/1` の frame も同じに読むが、0.36.0 からは読まない。0.34.x 以前から上げる時は、まず 0.35.0 に上げてデータソースを `heptascope/1` に替え、その後に 0.36.0 以降へ上げる（[受け渡し](protocol.md) の「バージョン」）。
 - 0.33.x 以前から上げる時は、下の節も読む（データソースを先に整えるのは同じ）。
 
 ### 0.33.x から上げる
@@ -188,11 +191,11 @@ container start heptascope
 
 ### 0.31.x から上げる
 
-0.32.0 で、hexascope（今の heptascope）は castlist を自分で読まなくなった（castlist も、ほかと同じデータソースとして設定に書く）。起こす行の設定を、次のように替える（右の列は、今の版の名で書いた）。
+0.32.0 で、hexascope（今の heptascope）は castlist を自分で読まなくなった（castlist も、ほかと同じデータソースとして設定に書く）。起こす行の設定を、次のように替える（右の列は、今のバージョンの名で書いた）。
 
 <!-- check-wording: off -->
 
-| 前の設定（0.31.x まで） | 今の版 |
+| 前の設定（0.31.x まで） | 今のバージョン |
 |---|---|
 | `HEXASCOPE_CASTLIST_URL=http://castlist:8080` | `HEPTASCOPE_SOURCES` に `castlist=http://castlist:8080/api/frames/usage` を書き、`HEPTASCOPE_SOURCE_HOSTS` に `castlist=127.0.0.1` を書く（もう名 `castlist` を `HEPTASCOPE_SOURCES` に書いてあれば、そのまま） |
 | `HEXASCOPE_CASTLIST_GLOSSARY_URL=<URL>` | castlist を起こす行の `CASTLIST_FRAME_GLOSSARY_URL=<URL>` |
@@ -202,7 +205,7 @@ container start heptascope
 
 <!-- check-wording: on -->
 
-- castlist は、列のまとめ方を `aggregate` で書く版（6.5.2 より後）から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす。0.35.0 を通る間は 5.2.0 でも動く。上の「0.39.x 以前から上げる」）。
+- castlist は、列のまとめ方を `aggregate` で書くバージョン（6.5.2 より後）から（先に castlist を上げ、上の `CASTLIST_FRAME_*` を渡して起こす。0.35.0 を通る間は 5.2.0 でも動く。上の「0.39.x 以前から上げる」）。
 - 画面が初めに開くデータソースは、0.46.0 から、`HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ決まる（上の「0.45.x 以前から上げる」）。`#source=castlist` の URL はそのまま開ける。`#source` の無い URL は、既定を書いていなければ、初めは選ぶ画面で開く。
 - 前の 3 つの設定は、起こす行から外す（0.34.x までは、残っていても起きた。0.35.0 からは、残っていると起きない）。
 
@@ -212,7 +215,7 @@ container start heptascope
 
 ## 戻す
 
-前の版で、「版を上げる」の 4〜8 をする（data を持たないので、戻す物は無い）。4 と 6 の `latest` は戻す先の版 `v<version>` に替え（`latest` はいちばん新しい版を指すので、前の版にならない）、6 の「新しい版」と 7 の「上げた版」は、戻す先の版と読む。
+前のバージョンで、「バージョンを上げる」の 4〜8 をする（data を持たないので、戻す物は無い）。4 と 6 の `latest` は戻す先のバージョン `v<version>` に替え（`latest` はいちばん新しいバージョンを指すので、前のバージョンにならない）、6 の「新しいバージョン」と 7 の「上げたバージョン」は、戻す先のバージョンと読む。
 
 0.35.0 から 0.34.0 以前へ戻す時は、前の名で起こす: 5 は今の名 `heptascope` で打ち、image は `ghcr.io/uraitakahito/hexascope:v<version>`（名を替えた後に、GitHub の package も手元の image も消したので、どこからも取れない。要る時は、repo の tag `v<version>` を取り出し、その `Containerfile` で image を作り直す。作り直した image の digest は release の物と違うので、release の digest では照らさない）、設定の名の頭は `HEXASCOPE_`、container の名は `hexascope`。受け渡しの名が `heptascope/1` だけのデータソースは、0.34.0 以前では読めない（データソースも前の名に戻す）。
 
@@ -221,7 +224,7 @@ container start heptascope
 ## 確かめる
 
 1. 動いている container の一覧（`docker container ls`・`container list`）に `heptascope` が出る。
-2. `curl -s http://127.0.0.1:8804/healthz` が `{"status":"ok","version":"<version>","now":"…","web":"built"}` の中身を返す（`version` が起こした版。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは heptascope 自身が生きているかで、データソースには聞かない。
+2. `curl -s http://127.0.0.1:8804/healthz` が `{"status":"ok","version":"<version>","now":"…","web":"built"}` の中身を返す（`version` が起こしたバージョン。**`web` が `built`**: 埋め込んだ画面が build した物。`placeholder` なら、画面の入っていない image）。これは heptascope 自身が生きているかで、データソースには聞かない。
 3. `lsof -nP -iTCP:8804 -sTCP:LISTEN` が `127.0.0.1:8804` だけを出す（`*:` で始まる行があれば LAN に開いている）。何も出ない時は、`sudo` を付けて打つ（Linux の Docker では、待ち受けるのが root の process）。Docker なら、`docker port heptascope` が `8080/tcp -> 127.0.0.1:8804` だけを出すかでも見られる。
 4. ブラウザで `http://127.0.0.1:8804/` を開き、散布図の画面が出る（[画面](ui.md)）。既定のデータソース（`HEPTASCOPE_DEFAULT_SOURCE`）を書かず、データソースが 2 つ以上なら、初めて開いたブラウザ（`#source` も覚えたデータソースも無い物）には「データソースを選んでください」が出る（0.46.0 から）。選べば散布図が出る。「（データソースの名）に届きません」と出た時は、`curl -s 'http://127.0.0.1:8804/api/frame?source=<名>&from=<RFC 3339>&to=<RFC 3339>'` が frame を返すかを見る。502 なら、記録（上の「container の道具」）の `データソースに聞けない`・`データソースの答えを frame として読めない`・`データソースの答えが問いと合わない` の行（`source=` データソースの名・`api=` 聞く先・`error=` 詳しい訳。名が引けないのか、port が違うのか、パスが無い（古い castlist の 404）のかは、ここで分かる）を読む。
 5. 画面が 403 になる時は、記録の `refused` の行（`reason="host"` は `Host` が `127.0.0.1`・`localhost` でない、`reason="origin"` は `Origin` の付いた書く要求、`reason="method"` は `GET`・`HEAD` のほかの method）を読む。

@@ -193,7 +193,7 @@ fn from_と_to_は要る引数() {
 }
 
 #[test]
-fn api_の版は_受け渡しの形の版() {
+fn api_のバージョンは_受け渡しの形のバージョン() {
     assert_eq!(document()["info"]["version"], "1");
 }
 

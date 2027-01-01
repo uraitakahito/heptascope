@@ -31,7 +31,7 @@ const FRAME_SCHEMA: &str = include_str!("../../../docs/src/protocol/heptascope-1
 #[openapi(
     info(
         title = "heptascope",
-        // API の版（受け渡しの形 `heptascope/1` に合わせる）。heptascope の版（Cargo の版）とは結ばない（版を上げても docs の json は替わらない）。
+        // API のバージョン（受け渡しの形 `heptascope/1` に合わせる）。heptascope のバージョン（Cargo のバージョン）とは結ばない（バージョンを上げても docs の json は替わらない）。
         // 受け渡しの形を `heptascope/2` にする時に、一緒に替える。
         version = "1",
         description = "heptascope の server の口。\n\n",
@@ -236,7 +236,7 @@ pub fn document() -> Value {
     let mut frame: Value =
         serde_json::from_str(FRAME_SCHEMA).expect("受け渡しの JSON Schema が JSON");
     if let Some(frame) = frame.as_object_mut() {
-        // 写した先では、元の置き場の印（`$id`）と版の印（`$schema`）は要らない（OpenAPI 3.1 の schema は 2020-12 の方言）。
+        // 写した先では、元の置き場の印（`$id`）とバージョンの印（`$schema`）は要らない（OpenAPI 3.1 の schema は 2020-12 の方言）。
         frame.remove("$id");
         frame.remove("$schema");
     }

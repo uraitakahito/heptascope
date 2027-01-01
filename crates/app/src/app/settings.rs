@@ -22,7 +22,7 @@ pub(super) enum Topic {
     Refresh,
     /// 読む量（heptascope の上限で止めるか）。
     Read,
-    /// 版と licenses。
+    /// バージョンと licenses。
     About,
 }
 
@@ -250,7 +250,7 @@ impl App {
     }
 }
 
-/// この画面について: 版と、licenses の link。
+/// この画面について: バージョンと、licenses の link。
 fn about_topic(ui: &mut egui::Ui) {
     ui.add_space(6.0);
     ui.label(t_args(

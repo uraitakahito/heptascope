@@ -1,7 +1,7 @@
 // 空間の点の、光を計算する描き方（docs/src/ui.md の「点の描き方」）。段と shader の食い違いは native の試験（crates/app/src/light.rs）が、
 // 遅い時の切り替えの決めは crates/app/src/pace.rs の試験が見る。ここでは、ブラウザで本当に描けるかを見る。
 // 描き方は URL の `draw` で決め打ちにし（自動に任せると、流す環境の速さで絵が替わる）、絵が替わらなくなってから画素を読む。
-// 描く環境で絵は少しずつ違うので、画素ごとの版の比べはしない。
+// 描く環境で絵は少しずつ違うので、画素ごとに見本の絵と比べることはしない。
 import type { Page } from '@playwright/test';
 import { NOW, SAMPLE, SPACE_BG, body, collectProblems, colorGap, colorsAt, openReady, probeAt, probeColor, probeColors, probeLegend, probeNearLegend, settled, test, expect } from './helpers';
 

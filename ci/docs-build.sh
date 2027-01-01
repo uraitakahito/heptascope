@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 本（docs/book）を作る。docs の workflow の「本を作る」と、roster push の確かめ（docs-build）が流す。
 #   1. mdbook build docs（ci/mdbook-build.sh。作る間に ERROR・WARN の行が出たら落とす）
-#   2. 同梱の Redoc が決めた版の物かを見る（ci/docs-redoc.sh --check）
+#   2. 同梱の Redoc が決めたバージョンの物かを見る（ci/docs-redoc.sh --check）
 #   3. 「サーバーの API」のページ（docs/api-reference/ の Redoc のページ・手で書いた決まり・OpenAPI）を、mdBook の描いた
 #      docs/book/api-reference/index.html の上に置く（目次と検索の索引は mdBook の物のまま、開くと Redoc のページになる）
 #   4. 本に要る file が揃ったかを見る

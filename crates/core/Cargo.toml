@@ -16,9 +16,9 @@ sample = []
 [dependencies]
 # 受け渡しの frame の JSON の形（読み書き）。
 serde = { version = "1", features = ["derive"] }
-# 行の時刻（RFC 3339）を読み、目盛りの字にする（server と同じ版）。
+# 行の時刻（RFC 3339）を読み、目盛りの字にする（server と同じバージョン）。
 time = { version = "0.3", features = ["formatting", "parsing"] }
-# 受け渡しの frame（heptascope/1）を、知らない欄を捨てながら、欄ごとに確かめて読む（server と画面と同じ版）。
+# 受け渡しの frame（heptascope/1）を、知らない欄を捨てながら、欄ごとに確かめて読む（server と画面と同じバージョン）。
 # raw_value は、値の列を JSON の木にせず、本文の字のまま列ごとに読むため（行の多い frame の memory）。
 serde_json = { version = "1", features = ["raw_value"] }
 

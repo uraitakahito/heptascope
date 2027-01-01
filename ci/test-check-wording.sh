@@ -46,26 +46,26 @@ printf '# 見張りの試し\n\nOIDC の機械の token を使う。形を機械
 printf '# 見張りの試し\n\n項目「アクター」を「セッション」に、「担当」を「メンバー」に替えた。\n' > "$tmp/quoted.md"
 "$here/check-wording.sh" "$tmp/quoted.md" >/dev/null 2>&1 || fail "鉤括弧の「アクター」「担当」で落ちた"
 
-# CHANGELOG.md の「源」「席」は当てない（出した版の記録）。ほかの前の呼び方は当てる。
+# CHANGELOG.md の「源」「席」は当てない（出したバージョンの記録）。ほかの前の呼び方は当てる。
 mkdir "$tmp/log"
-printf '# 変えたこと\n\n外の源を足した版。\n' > "$tmp/log/CHANGELOG.md"
+printf '# 変えたこと\n\n外の源を足したバージョン。\n' > "$tmp/log/CHANGELOG.md"
 "$here/check-wording.sh" "$tmp/log/CHANGELOG.md" >/dev/null 2>&1 || fail "CHANGELOG.md の「源」で落ちた"
-printf '# 変えたこと\n\n点の種類「席ごとの使用量と出来事」を足した版。\n' > "$tmp/log/CHANGELOG.md"
+printf '# 変えたこと\n\n点の種類「席ごとの使用量と出来事」を足したバージョン。\n' > "$tmp/log/CHANGELOG.md"
 "$here/check-wording.sh" "$tmp/log/CHANGELOG.md" >/dev/null 2>&1 || fail "CHANGELOG.md の「席」で落ちた"
-printf '# 変えたこと\n\n費えの画面を足した版。\n' > "$tmp/log/CHANGELOG.md"
+printf '# 変えたこと\n\n費えの画面を足したバージョン。\n' > "$tmp/log/CHANGELOG.md"
 expect_hit "$tmp/log/CHANGELOG.md"
 
-# CHANGELOG.md の「アクター」「担当」も当てない（出した版の記録）。
-printf '# 変えたこと\n\n点の種類をアクターごとにした版。DevOps Engineer 担当が起こす。\n' > "$tmp/log/CHANGELOG.md"
+# CHANGELOG.md の「アクター」「担当」も当てない（出したバージョンの記録）。
+printf '# 変えたこと\n\n点の種類をアクターごとにしたバージョン。DevOps Engineer 担当が起こす。\n' > "$tmp/log/CHANGELOG.md"
 "$here/check-wording.sh" "$tmp/log/CHANGELOG.md" >/dev/null 2>&1 || fail "CHANGELOG.md の「アクター」「担当」で落ちた"
 
-# CHANGELOG.md の行き先の path は当てない（0.16.0 の節に、前に外した link の path が残る。出した版の記録）。
-printf '# 変えたこと\n\n課題の筋への link（<callboardLink>/messages/tasks/<Key>）を足した版。\n' > "$tmp/log/CHANGELOG.md"
+# CHANGELOG.md の行き先の path は当てない（0.16.0 の節に、前に外した link の path が残る。出したバージョンの記録）。
+printf '# 変えたこと\n\n課題の筋への link（<callboardLink>/messages/tasks/<Key>）を足したバージョン。\n' > "$tmp/log/CHANGELOG.md"
 "$here/check-wording.sh" "$tmp/log/CHANGELOG.md" >/dev/null 2>&1 || fail "CHANGELOG.md の行き先の path で落ちた"
 
 # 特定のデータだけの言葉（t-86rf）: コードは試験より前の行だけを見て、印（check-wording: off から on まで）の内は見ない。
 cat > "$tmp/code-ok.rs" <<'EOF'
-// check-wording: off（前の版の設定の名）
+// check-wording: off（前のバージョンの設定の名）
 const UNREAD: &str = "HEPTASCOPE_AGENT_DOCS_URL";
 // check-wording: on
 #[cfg(test)]

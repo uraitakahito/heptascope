@@ -66,7 +66,7 @@ test('#x・#y・#color・#size で欄の割り当てが替わる', async ({ page
   expect(problems).toEqual([]);
 });
 
-test('frame に無い列の id（前の版が読み替えていた turns など）は、知らない名と同じに読み飛ばす', async ({ page }) => {
+test('frame に無い列の id（前のバージョンが読み替えていた turns など）は、知らない名と同じに読み飛ばす', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page, '/#x=turns&color=role');
   await expectSlots(page, 'time', 'cost', 'role', 'outputTokens');

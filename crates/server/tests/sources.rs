@@ -105,7 +105,7 @@ async fn データソースの一覧は_設定のデータソースを書いた�
     for word in ["18900", "frames", "source.box", "http"] {
         assert!(!body.contains(word), "{word}: {body}");
     }
-    // どの項も種類は external（前の版の builtin は無い）。
+    // どの項も種類は external（前のバージョンの builtin は無い）。
     assert!(!body.contains("builtin"), "{body}");
 
     // 既定を書けば、その名。並びは書いた順のまま（既定を頭に寄せない。名の字の順にもしない）。
@@ -689,20 +689,21 @@ async fn 引数が無い_読めない_table_の字が違う問いは_400_で_デ
 }
 
 #[tokio::test]
-async fn データソースの答えが_frame_として読めない_版が違う_2xx_でない時は_502_で_中身を出さない() {
+async fn データソースの答えが_frame_として読めない_バージョンが違う_2xx_でない時は_502_で_中身を出さない()
+ {
     type Reply = fn() -> Response;
     let unreadable: [(&str, Reply); 7] = [
         ("JSON でない", || {
             json(StatusCode::OK, "<html>秘密の字</html>")
         }),
-        ("版が違う", || {
+        ("バージョンが違う", || {
             json(
                 StatusCode::OK,
                 &MINIMAL.replace("heptascope/1", "heptascope/2"),
             )
         }),
-        // 前の名の版（0.35.0 までは読んだ）。
-        ("前の名の版", || {
+        // 前の名のバージョン（0.35.0 までは読んだ）。
+        ("前の名のバージョン", || {
             json(
                 StatusCode::OK,
                 &MINIMAL.replace("heptascope/1", "hexascope/1"),

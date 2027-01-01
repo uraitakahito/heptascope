@@ -3,7 +3,7 @@
 # 後の docker build・docker run は、取ってある物を使う。
 # この repo では 2 つの所で使う: CI の job image と release の job check が、docker build の前に Containerfile の元の image を取る所
 # （HEPTASCOPE-17）と、release の job push が、置いた image を digest で取り直して見る所（AI-115）。
-# four-keys-view の ci/pull-image.sh（FOURKEYS-3 の版）を写した物。直す時は、あちらとそろえる。
+# four-keys-view の ci/pull-image.sh（FOURKEYS-3 のバージョン）を写した物。直す時は、あちらとそろえる。
 # 訳: registry（ECR Public・ghcr.io）との通信は、たまに切れる。置いた直後の取りが切れると、tag だけが在って release が無い形になる。
 # build ごとやり直すと、本物の落ちも 2 度流れて見えにくくなるので、やり直すのは取りだけ。
 # digest で固めてあるので、取り直しても、取り先を替えても、中身は変わらない。
@@ -13,7 +13,7 @@
 #   - 在らない image・digest・CPU の違い（書き違い）と、取った物が digest と違う時は、待っても直らないので、やり直さずに落ちる。
 #   - login が断られた時（incorrect username or password・too many failed login attempts）も、やり直さずに落ちる。待っても直らず、続けて取りに行くと
 #     断りが長引きうる（AI-92。Docker Hub が、runner の共用の login を断った）。unauthorized の字だけでは止めない。
-#     release で image を置いた後の取り直しが、registry の一時の断りで落ちると、版が半分だけ出た形になる。
+#     release で image を置いた後の取り直しが、registry の一時の断りで落ちると、バージョンが半分だけ出た形になる。
 #   - 取りすぎの断り（toomanyrequests）は 2 つある。
 #     - 「Rate exceeded」は、ECR Public の login 無しの 1 秒に 1 回の上限。待てば越えられるので、取り直す。
 #     - 「Data limit exceeded」は、ECR Public の login 無しの、取り元の IP ごとの月 500 GB の上限（上げられない）。GitHub の runner は
