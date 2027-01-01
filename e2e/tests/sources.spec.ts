@@ -97,6 +97,8 @@ test('前に選んだデータソースで開き、#source はそれより先、
   await expectCounts(page, STUB.counts);
 
   // URL の #source は、覚えたデータソースより先。開いただけでは、覚えたデータソースを替えない。
+  // （同じページで # だけを替えても読み込み直さないので、いったん離れてから開く。）
+  await page.goto('about:blank');
   await openReady(page, `${WITH_SOURCES}/#source=${RECORDS}`);
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expectCounts(page, SAMPLE.month);
@@ -104,6 +106,7 @@ test('前に選んだデータソースで開き、#source はそれより先、
 
   // 覚えた名が一覧に無い: 消さずに server の既定で開く（帯の字は、画面の試験 screen.rs が見る）。
   await page.evaluate(() => localStorage.setItem('heptascope-source', 'gone'));
+  await page.goto('about:blank');
   await openReady(page, `${WITH_SOURCES}/`);
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   expect(await page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe('gone');
