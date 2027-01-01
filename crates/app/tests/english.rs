@@ -84,8 +84,12 @@ fn shown_with(app: App, json: Value, width: f32) -> Harness<'static, App> {
     shown_frame(app, &answer(json), width)
 }
 
-/// `app` に frame を渡して、`width` × 800 の枠に載せる。
+/// `app` に frame を渡して、`width` × 800 の枠に載せる。データソースを決めていなければ、frame のデータソースだけの一覧を先に渡す
+/// （データソースは一覧が届いてから決めるので、データソースが 1 つなら開いてすぐ読む）。
 fn shown_frame(mut app: App, frame: &Frame, width: f32) -> Harness<'static, App> {
+    if app.source().is_empty() {
+        app.sources_loaded(vec![frame.source.name.as_str()]);
+    }
     assert!(app.poll(NOW).is_some());
     app.loaded(frame);
     let mut harness = Harness::builder()

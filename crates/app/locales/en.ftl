@@ -48,11 +48,18 @@ period-year = 1y
 ## 知らせの帯と、読めない時の画面
 
 notice-failure = { $title } ({ $text }). Showing rows read at { $time }.
-# 既定のデータソースを言う字（名をまだ知らない時と、知っている時）。
-source-default = the default data source
-source-default-named = the default data source ({ $name })
-notice-source-unlisted = Cannot read the data source list, so showing { $default } instead of { $source } from #source. Reload to read the list again.
-notice-source-dropped = { $source } from #source is not in the data source list, so showing { $default }.
+# データソースを言う字（まだ決めていない時と、入口の名を帯と選ぶ画面で言う時）。
+source-none = the data source
+source-from-url = { $name } from #source
+source-from-memory = { $name } (chosen before)
+notice-source-unlisted = Cannot read the data source list, so reading { $source } without checking it against the list. Reload to read the list again.
+notice-source-dropped = { $source } is not in the data source list, so showing { $now }.
+notice-source-dropped-choose = { $source } is not in the data source list. Choose another data source.
+choose-title = Choose a data source
+choose-text = This browser remembers the data source you choose and opens it next time.
+sources-unread-title = Cannot read the data source list
+sources-unread-text = No data source can be chosen, so nothing has been read.
+sources-loading = Reading the data source list…
 notice-cut-pages = Partial: stopped at the page limit. Shorten the period to read all rows.
 notice-cut-time = Partial: stopped at the { $source } time limit. Shorten the period or reload later.
 notice-cut-size = Partial: stopped at the size limit. Shorten the period to read all rows.
@@ -103,7 +110,6 @@ failure-status = The server answered { $status }
 failure-unreadable = Cannot read the server's answer
 retry = Retry
 center-loading = Loading { $source } rows…
-center-empty = No rows in this period.
 center-empty-source = No { $source } rows in this period.
 center-seeking = Looking for the join "{ $join }"…
 center-loading-joined = Reading the tables of the join "{ $join }"…
