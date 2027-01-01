@@ -28,7 +28,10 @@ total_seconds=${PUSH_IMAGE_TOTAL_SECONDS:-300}
 
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-SECONDS=0
+# 長さは、時計（date +%s）で数える。bash の SECONDS でなく date で読むのは、試験（ci/test-push-image.sh）が偽の date と sleep で
+# 時計を作り物にし、置きの回数を load の高さに依らずに決めるため（本物の時計で数えると、load が高い時に偽の docker を起こす手間が
+# 長さを食い、置きの回数が減って試験が揺れた）。
+started=$(date +%s)
 wait=$first_wait
 while true; do
   code=0
@@ -42,14 +45,15 @@ while true; do
   why="誤りが返った"
   # 124 は timeout が切った印。TERM で終わらず KILL で切った時は 137。
   case "$code" in 124 | 137) why="${try_seconds} 秒で終わらないので切った" ;; esac
-  left=$((total_seconds - SECONDS))
+  spent=$(($(date +%s) - started))
+  left=$((total_seconds - spent))
   if [ "$left" -le 0 ]; then
-    echo "::error::$ref を置けないまま ${SECONDS} 秒たった（終わりの回は、${why}）"
+    echo "::error::$ref を置けないまま ${spent} 秒たった（終わりの回は、${why}）"
     exit 1
   fi
   [ "$wait" -le "$max_wait" ] || wait=$max_wait
   [ "$wait" -le "$left" ] || wait=$left
-  echo "::warning::$ref を置き損ねた（${why}。始めから ${SECONDS} 秒）。${wait} 秒待って置き直す"
+  echo "::warning::$ref を置き損ねた（${why}。始めから ${spent} 秒）。${wait} 秒待って置き直す"
   sleep "$wait"
   wait=$((wait * 2))
 done
