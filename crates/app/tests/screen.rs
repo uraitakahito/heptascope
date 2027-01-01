@@ -4489,6 +4489,8 @@ fn server_の既定のデータソースも名を付けて読み_データソー
     let opened = harness(app);
     assert!(opened.query_by_label_contains("#source").is_none());
     assert_eq!(url(&opened), "#days=7&source=castlist");
+    // URL に出ていない名なので、開いた時の字を元にせず（書く物とみなし）、ブラウザの入口がすぐ書く。
+    assert_eq!(opened.state().url_base(), None);
 
     // 既定が並びの初めでなくても、`default` の名。
     let mut app = App::new();
@@ -4506,7 +4508,9 @@ fn server_の既定のデータソースも名を付けて読み_データソー
     let request = app.poll(NOW).expect("ただ 1 つのデータソースで読む");
     assert_eq!(request.source.as_deref(), Some(SOURCE));
     app.loaded(&answer(sample()));
-    assert_eq!(url(&harness(app)), "#days=7");
+    let single = harness(app);
+    assert_eq!(url(&single), "#days=7");
+    assert_eq!(single.state().url_base(), Some("#days=7"));
 }
 
 /// 選ぶ画面の button の中心（`data-choices-at` の字の `k` 番目）。
@@ -4575,6 +4579,8 @@ fn 覚えたデータソースで開き_入口の_url_のデータソースは�
     app.loaded(&stub_frame(runs()));
     let opened = harness(app);
     assert_eq!(url(&opened), "#source=e2e");
+    // 覚えた名は URL に出ていないので、すぐ書く（読み込み直し・人に渡す URL が同じデータソースで開く）。
+    assert_eq!(opened.state().url_base(), None);
     assert!(opened.query_by_label_contains("前に選んだ").is_none());
 
     // 入口の URL のデータソース（castlist）は、覚えたデータソースより先。URL で開いただけでは、覚えたデータソースを替えない。

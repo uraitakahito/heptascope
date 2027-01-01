@@ -1456,6 +1456,11 @@ impl App {
             Some((_, name)) if names.contains(&name) => (Some(name), None),
             entry => {
                 let (picked, dropped) = self.fallen(&names);
+                // 覚えた名か server の既定で決めた: URL に出ていない名なので、開いて初めの答えの URL を元にせず、すぐ書く
+                // （読み込み直し・人に渡す URL が同じデータソースで開くように）。データソースが 1 つなら書かない（[`App::conditions`]）。
+                if picked.is_some() && names.len() >= 2 {
+                    self.mark();
+                }
                 let entry = entry.map(|(origin, name)| Fallback::Dropped(origin, name));
                 (picked, entry.or(dropped))
             }
@@ -1818,6 +1823,7 @@ impl App {
         self.serial += 1;
         self.asked_serial = Some(self.serial);
         self.loading = true;
+        debug_assert!(request.source.is_some(), "画面の問いは、いつも名を付ける");
         Some(request)
     }
 

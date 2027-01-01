@@ -1370,7 +1370,8 @@ impl Chosen {
 pub struct Request {
     pub from: String,
     pub to: String,
-    /// 読むデータソースの名。画面の問いは、いつも名を付ける（[`Request::back`]・[`Request::since`] の作る窓だけの問いは無い）。
+    /// 読むデータソースの名。画面が出す問いには、いつも名を入れる（[`Request::back`]・[`Request::since`] が作るのは窓だけで、名は出す前に
+    /// 入れる。[`crate::App::poll`] が確かめる）。
     pub source: Option<String>,
     /// 読む表の名（結びの表）。データソースの既定の表なら無い（`table` を付けない）。
     pub table: Option<String>,
