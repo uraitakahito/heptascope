@@ -4425,7 +4425,7 @@ struct Scattered {
 /// 1 つの頂点の buffer と 1 つの index の buffer に入れる。egui-wgpu 0.37.0 は、buffer が足りないと、容量を「前の 2 倍」と「要る大きさ」の
 /// 大きい方に広げる（`renderer.rs` の 1018〜1022 行・1063〜1068 行）。点 1 つは頂点 4 つ（80 byte）と index 6 つ（24 byte）なので、150 万点で
 /// 120 MB、2 倍に広げても 240 MB で、wgpu の既定の buffer の限り（256 MiB。画面は限りを上げていない）の内に、ほかの部品の分を残す。
-/// egui-wgpu を上げたら広げ方を見直す（試験 `散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_256_MiB_を越えない`）。
+/// egui-wgpu を上げたら広げ方を見直す（試験 `散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_wgpu_の限りを越えない`）。
 const SCATTER_DOTS_MAX: usize = 1_500_000;
 
 /// 散布図の点の円の字の一辺（texel）。字の円は、縁の 1 texel の内でぼかす。
@@ -4494,7 +4494,7 @@ fn dot_image() -> egui::ColorImage {
 
 /// 散布図の点の円の字（初めの 1 度だけ作り、egui の memory に置く）。
 fn dot_texture(ctx: &egui::Context) -> egui::TextureId {
-    let id = egui::Id::new("scatter-dot");
+    let id = egui::Id::unique("scatter-dot");
     if let Some(texture) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return texture.id();
     }
@@ -5179,7 +5179,7 @@ mod tests {
     }
 
     #[test]
-    fn 散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_256_MiB_を越えない() {
+    fn 散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_wgpu_の限りを越えない() {
         // egui-wgpu 0.37.0 の renderer.rs の 1018〜1022 行（index）と 1063〜1068 行（頂点）の広げ方: 足りなければ、
         // 「前の容量の 2 倍」と「要る大きさ」の大きい方。初めの容量は、頂点 1024 個と index 3072 個（465〜468 行）。
         // egui-wgpu を上げたら、ここの写しも見直す。
@@ -5204,9 +5204,11 @@ mod tests {
             assert!(vertices <= LIMIT, "{points} 点で頂点の容量 {vertices}");
             assert!(indices <= LIMIT, "{points} 点で index の容量 {indices}");
         }
-        // 上限の 2 倍の点なら、越える（上限に意味がある）。
-        let points = 2 * SCATTER_DOTS_MAX as u64;
-        assert!(vertex * (4 * points + other_vertices) > LIMIT);
+        // 広げの後の容量は、要る大きさの 2 倍を越えない。上限の点では、その 2 倍も限りの内に収まる（どんな増え方でも越えない）。
+        // 上限を 170 万点にすると、2 倍が限りを越えうる（上限に意味がある）。
+        let doubled = |points: u64| 2 * vertex * (4 * points + other_vertices);
+        assert!(doubled(SCATTER_DOTS_MAX as u64) <= LIMIT);
+        assert!(doubled(1_700_000) > LIMIT);
     }
 
     #[test]

@@ -992,7 +992,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn 継いだ本文は_64_KiB_までの切れ端で流し_継いだ字は変わらない() {
+    async fn 継いだ本文は_64_キビバイトまでの切れ端で流し_継いだ字は変わらない() {
         let queue = Queue::new(1);
         let turn = queue
             .enter(Instant::now() + Duration::from_secs(1))
