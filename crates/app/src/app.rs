@@ -1075,6 +1075,8 @@ impl App {
         }
         self.failure = None;
         self.dots = None;
+        // 前の答えで描いた散布図の点の数と、上限を越えた訳は、もう当たらない（次に散布図を描けば書き直す。行の無い答えでは描かない）。
+        self.scatter_plotted = Plotted::default();
         // 図の範囲は、答えごとに初めに戻す（前の答えの範囲のままだと、新しい点が枠の外に出る）。
         self.generation += 1;
         self.bounds = None;
@@ -1555,6 +1557,7 @@ impl App {
         self.pinned = start.pinned;
         self.room.restart(start.space);
         self.dots = None;
+        self.scatter_plotted = Plotted::default();
         self.bounds = None;
         self.hovered = None;
         self.plotted = None;
@@ -5226,5 +5229,43 @@ mod tests {
             )
         );
         assert_eq!(Plotted::default().drawn(), 0);
+    }
+
+    /// 行の無い使用量の答え（期間は、入口が初めに聞く 31 日）。
+    fn empty() -> Frame {
+        let body = serde_json::json!({
+            "asOf": null, "from": "2026-10-28T12:34:56Z", "to": "2026-11-28T12:34:56Z",
+            "truncated": false, "truncatedBy": null,
+            "sessions": [], "models": [], "roles": [], "keys": [], "agents": [],
+            "rows": {
+                "t": [], "session": [], "model": [], "role": [], "key": [], "agent": [],
+                "costMicroUsd": [], "inputTokens": [], "outputTokens": [], "cacheReadTokens": [],
+                "cacheWriteTokens": [], "cacheReadCostMicroUsd": [], "cacheWriteCostMicroUsd": [], "outputCostMicroUsd": [], "inputCostMicroUsd": [], "apiRequestCount": [], "peakTotalInputTokens": []
+            }
+        });
+        heptascope_core::usage_frame(&serde_json::from_value::<Answer>(body).unwrap())
+    }
+
+    #[test]
+    fn 散布図の上限越えの後_空の答えかデータソースの替えで_帯の訳と_data_drawn_が消える() {
+        crate::i18n::set(Lang::Ja);
+        // 今の時刻（2026-11-28T12:34:56.789Z）。
+        const NOW: i64 = 1_795_869_296_789;
+        for before in [Plotted::Refused(SCATTER_DOTS_MAX + 1), Plotted::Drawn(5)] {
+            // 行の無い答え: 散布図の pane は描かれない（中央に「行がありません」）。
+            let mut app = App::new();
+            assert!(app.poll(NOW).is_some());
+            app.scatter_plotted = before;
+            app.loaded(&empty());
+            assert_eq!(app.status().points, 0);
+            assert_eq!(app.scatter_plotted, Plotted::default(), "{before:?}");
+            assert_eq!(app.status().drawn, 0, "{before:?}");
+            assert_eq!(app.scatter_plotted.notice(), None, "{before:?}");
+            // データソースを替えた: 前の答えを捨てて読み直す。
+            app.scatter_plotted = before;
+            app.restart();
+            assert_eq!(app.scatter_plotted, Plotted::default(), "{before:?}");
+            assert_eq!(app.status().drawn, 0, "{before:?}");
+        }
     }
 }
