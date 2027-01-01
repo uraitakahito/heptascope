@@ -1,4 +1,4 @@
-// 既定のデータソースに届かない時の画面。相手は、だれも待ち受けていない port に向けて起こした heptascope（playwright.config.ts の 2 つ目の heptascope）。
+// ただ 1 つのデータソースに届かない時の画面。相手は、だれも待ち受けていない port に向けて起こした heptascope（playwright.config.ts の 2 つ目の heptascope）。
 import { DOWN, body, collectProblems, test, expect } from './helpers';
 
 test('データソースに届かない時は、初めの読みが 502 で、data-state が error になる', async ({ page }) => {

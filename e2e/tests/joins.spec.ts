@@ -113,7 +113,7 @@ test('#points= の結びがどのデータソースにも無ければ、デー�
   expect(problems).toEqual([]);
 });
 
-test('既定のデータソースだけでも、点の種類に「セッションごとの使用量と出来事の数」が出て、選ぶと使用量と出来事の表を読んでセッションで結ぶ', async ({ page }) => {
+test('データソースが 1 つだけの heptascope でも、点の種類に「セッションごとの使用量と出来事の数」が出て、選ぶと使用量と出来事の表を読んでセッションで結ぶ', async ({ page }) => {
   const problems = collectProblems(page);
   await openReady(page, `${HEPTASCOPE}/`);
   await expect(body(page)).toHaveAttribute('data-sources', '');
@@ -122,7 +122,7 @@ test('既定のデータソースだけでも、点の種類に「セッショ�
   await expect(body(page)).toHaveAttribute('data-kinds', 'usage-events,usage-work');
   await expectCounts(page, SAMPLE.month);
 
-  // 結びは表のデータソースを records と述べる。既定のデータソースでも、その名と表の名（usage・events）を付けて読む。
+  // 結びは表のデータソースを records と述べる。データソースが 1 つだけでも、その名と表の名（usage・events）を付けて読む。
   const usage = page.waitForResponse(frameOf(RECORDS, 'usage'));
   const events = page.waitForResponse(frameOf(RECORDS, 'events'));
   const join = await kindAt(page, 1);

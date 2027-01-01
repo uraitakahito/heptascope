@@ -142,6 +142,7 @@ pub struct ErrorBody {
 pub struct Values {
     /// 字の `{{n}}` に入る数。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub n: Option<u64>,
 }
 

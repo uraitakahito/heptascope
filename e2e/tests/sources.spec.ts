@@ -110,7 +110,7 @@ test('データソースが 2 つなら左の盤に切り替えを出し、押�
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expectCounts(page, SAMPLE.month);
   await expectSlots(page, 'time', 'cost', 'model', 'outputTokens');
-  // データソースが 2 つ以上なら、どれを選んでも URL の # に名を書く（既定のデータソースの名も）。
+  // データソースが 2 つ以上なら、どれを選んでも URL の # に名を書く（初めのデータソースの名も）。
   await expect(page).toHaveURL(new RegExp(`#source=${RECORDS}$`));
   await expect.poll(() => page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(RECORDS);
   expect(problems).toEqual([]);
