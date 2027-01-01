@@ -10,8 +10,9 @@
 //! 言語は、入口の `boot.js` が決めて `<html lang>` に書いた物を、起きた時に読む（決めは `boot.js` の 1 か所だけ）。
 //! 画面で言語を替えたら、`<html lang>` を書き替える。
 //! このブラウザに覚えるのは、自動の読み直しの間（[`REFRESH_KEY`]。起きた時に読んで画面に渡す）と、読む量（[`READ_KEY`]。同じ）と、
-//! 上の帯の選び箱で選んだ言語（[`LANG_KEY`]。読むのは `boot.js`）の 3 つだけ（localStorage）。書くのは、見る人が選んだ時だけ
-//! （[`App::take_refresh`]・[`App::take_read_limit`]・[`App::take_lang`]）。localStorage が使えなければ、覚えずに動く（console に
+//! 上の帯の選び箱で選んだ言語（[`LANG_KEY`]。読むのは `boot.js`）と、見る人が選んだデータソースの名（[`SOURCE_KEY`]。起きた時に読んで
+//! 画面に渡す）の 4 つだけ（localStorage）。書くのは、見る人が選んだ時だけ（[`App::take_refresh`]・[`App::take_read_limit`]・
+//! [`App::take_lang`]・[`App::take_source`]。データソースは、覚えた名が前の名だった時に今の名に書き直すのも）。localStorage が使えなければ、覚えずに動く（console に
 //! 警告 1 行）。データ（行）は覚えない。
 //! 画面で条件（期間・図・欄・データソース・時の窓・絞り・言語など）を替えたら、落ち着いてから URL の `#` を今の条件に
 //! 書き替える（[`Rewrite`]。読み直さない・戻るの履歴を増やさない）。読み込み直すと、その `#` を読んで同じ条件で開く。
@@ -41,6 +42,10 @@ const REFRESH_KEY: &str = "heptascope-refresh";
 
 /// 読む量を覚える localStorage の key（値は [`ReadLimit::id`]）。
 const READ_KEY: &str = "heptascope-read";
+
+/// 見る人が選んだデータソースの名を覚える localStorage の key（値はデータソースの名）。開いた時、入口の URL の `#source=` が無ければ
+/// （か一覧に無ければ）、この名で開く。
+const SOURCE_KEY: &str = "heptascope-source";
 
 /// heptascope の server が自分の上限で止めた時だけ、`/api/frame` の答えに付ける header の名（値は本文の `truncatedBy` と同じ字）。
 const CUT_HEADER: &str = "Heptascope-Cut";
@@ -118,6 +123,7 @@ impl WebHandle {
                             .with_lang(lang())
                             .with_refresh(refresh())
                             .with_read_limit(read_limit())
+                            .with_source_memory(remembered_source())
                             .with_renderer(Box::new(Light::new(state))),
                         returned,
                         ..Shell::default()
@@ -221,6 +227,11 @@ fn read_limit() -> ReadLimit {
     })
 }
 
+/// 覚えたデータソースの名。覚えていない・読めなければ無い（名の形は画面が確かめる。[`App::with_source_memory`]）。
+fn remembered_source() -> Option<String> {
+    storage().and_then(|storage| storage.get_item(SOURCE_KEY).ok().flatten())
+}
+
 /// このブラウザに `key` の値を覚える。書けなければ、覚えずに続ける（console に警告 1 行）。
 fn remember(key: &str, value: &str) {
     if let Some(storage) = storage()
@@ -319,6 +330,9 @@ impl eframe::App for Shell {
         }
         if let Some(lang) = self.app.take_lang() {
             remember(LANG_KEY, lang.id());
+        }
+        if let Some(source) = self.app.take_source() {
+            remember(SOURCE_KEY, &source);
         }
         // URL の `#`: 何も引いておらず（3D・時の窓・散布図・割りの境）、再生もしていない時に、落ち着いた条件を書く。
         let ctx = ui.ctx().clone();
@@ -473,6 +487,8 @@ fn write(status: &Status) {
         ("sources", status.sources.clone()),
         // `sourcesAt` は、属性の名では `data-sources-at`。
         ("sourcesAt", status.sources_at.clone()),
+        // `choicesAt` は、属性の名では `data-choices-at`。
+        ("choicesAt", status.choices_at.clone()),
         ("kind", status.kind.to_owned()),
         ("joined", status.joined.clone()),
         ("kinds", status.kinds.clone()),

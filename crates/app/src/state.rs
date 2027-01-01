@@ -1370,7 +1370,7 @@ impl Chosen {
 pub struct Request {
     pub from: String,
     pub to: String,
-    /// 読むデータソースの名。既定のデータソースなら無い（`source` を付けない）。
+    /// 読むデータソースの名。画面の問いは、いつも名を付ける（[`Request::back`]・[`Request::since`] の作る窓だけの問いは無い）。
     pub source: Option<String>,
     /// 読む表の名（結びの表）。データソースの既定の表なら無い（`table` を付けない）。
     pub table: Option<String>,
@@ -1402,7 +1402,7 @@ impl Request {
         }
     }
 
-    /// 読む先の path と引数（`/api/frame?from=…&to=…`。既定でないデータソースなら `&source=<名>` を、既定でない表なら `&table=<名>` を、
+    /// 読む先の path と引数（`/api/frame?from=…&to=…`。データソースの名が在れば `&source=<名>` を、既定でない表なら `&table=<名>` を、
     /// 続きの問いなら `&next=<印>` を足す）。時刻は UTC の `Z` の字、データソースの名と表の名は英小文字・数字・`-` なので、そのまま書ける。
     /// 続きの印はデータソースが決める任意の字なので、引数の符号にする（[`query_text`]）。
     pub fn path(&self) -> String {
@@ -1564,8 +1564,8 @@ impl From<String> for Listed {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Listing {
     pub sources: Vec<Listed>,
-    /// 既定のデータソースの名（`/api/frame` に `source` を付けない問いが読むデータソース）。答えの `default` が並びに在る名なら
-    /// それ、そうでなければ並びの初めの名。並びが空なら無い。
+    /// server の既定のデータソースの名（答えの `default`。server の設定 `HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ在る）。並びに在る名
+    /// だけで、無ければ無い（画面は、開いた時の決め方の段の 1 つに使う）。
     pub default: Option<String>,
     pub aliases: Vec<(String, String)>,
 }
@@ -1576,9 +1576,9 @@ impl From<&str> for Listed {
     }
 }
 
-/// `/api/sources` の答えを、データソースの並び（書かれた順のまま）と既定のデータソースの名にする。200 のほか・読めない本文は誤り
-/// （画面は、既定のデータソースだけを読む）。データソースの名の形でない名・2 度目の名・名の無い物は捨てる（種類 `kind` は読まない）。
-/// 既定の名は `default`（並びに在る名だけ。無ければ並びの初めの名）。データソースごとの
+/// `/api/sources` の答えを、データソースの並び（書かれた順のまま）と server の既定のデータソースの名にする。200 のほか・読めない本文は誤り
+/// （画面は、入口の名が在ればそれを一覧で確かめずに読み、無ければ「一覧を読めない」を出す）。データソースの名の形でない名・2 度目の名・
+/// 名の無い物は捨てる（種類 `kind` は読まない）。既定の名は `default`（並びに在る名だけ。無ければ無い）。データソースごとの
 /// `tables` は、表の名の並びにする（見せる名 `label` は読まない）。`title` は、日本語か英語の字が在る時だけ読む。`aliases`（前の名 → 今の名）は、
 /// 両方がデータソースの名の形で、今の名が並びに在り、前の名が並びに無い物だけを読む（ほかは捨てる。無ければ空）。
 pub fn read_sources(status: u16, body: &[u8]) -> Result<Listing, String> {
@@ -1631,7 +1631,6 @@ pub fn read_sources(status: u16, body: &[u8]) -> Result<Listing, String> {
         .get("default")
         .and_then(|d| d.as_str())
         .filter(|d| names.iter().any(|n| n.name == *d))
-        .or(names.first().map(|n| n.name.as_str()))
         .map(str::to_owned);
     let mut aliases: Vec<(String, String)> = Vec::new();
     if let Some(map) = answer.get("aliases").and_then(|a| a.as_object()) {
@@ -1655,7 +1654,8 @@ pub fn read_sources(status: u16, body: &[u8]) -> Result<Listing, String> {
 /// 画面の今の状態（wasm の時、`document.body` の `data-` の欄に書く。e2e の試験が読む）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
-    /// `loading`（初めの読みの間）・`ready`（行を出している）・`error`（初めの読みで届かなかった）。
+    /// `loading`（初めの読みの間と、データソースの一覧を待つ間）・`ready`（行を出している）・`choosing`（データソースを決められず、選ぶ画面を
+    /// 出している）・`error`（初めの読みで届かなかった・データソースを決められず、一覧も読めなかった）。
     pub state: &'static str,
     /// まとめる前の行の数。
     pub rows: usize,
@@ -1754,13 +1754,16 @@ pub struct Status {
     pub as_of: String,
     /// 画面の言語の id（`ja`・`en`）。
     pub lang: &'static str,
-    /// 今のデータソースの名（`data-source`。既定のデータソースを読んでいて、その名をまだ知らなければ空）。
+    /// 今のデータソースの名（`data-source`。まだ決めていなければ空）。
     pub source: String,
     /// 左の盤のデータソースの切り替えに出しているデータソースの名（`data-sources`。`,` でつなぐ）。切り替えを出していなければ空。
     pub sources: String,
     /// データソースの切り替えの button の中心（`data-sources-at`。画面の点の単位の `x,y` を、`sources` の順に `;` でつなぐ）。
     /// 切り替えを描いていなければ空。
     pub sources_at: String,
+    /// 選ぶ画面（データソースを決められない時の中央）の button の中心（`data-choices-at`。`sources_at` と同じ形で、一覧の名の順）。
+    /// 選ぶ画面を描いていなければ空。
+    pub choices_at: String,
     /// 今の点の種類（`data-kind`。`source`（データソースのまま）・`joined`（名を付けた結び））。
     pub kind: &'static str,
     /// 今の結びの id（`data-joined`）。データソースのままなら空。
@@ -1996,7 +1999,8 @@ mod tests {
             read_sources(200, body),
             Ok(Listing {
                 sources: vec![Listed::from("e2e"), "ci-runs".into()],
-                default: Some("e2e".to_owned()),
+                // `default` が無ければ無い（初めの名を既定にしない）。
+                default: None,
                 aliases: Vec::new(),
             })
         );
@@ -2011,7 +2015,7 @@ mod tests {
     }
 
     #[test]
-    fn 既定のデータソースは一覧の_default_で_無いか並びに無い名なら初めの名() {
+    fn server_の既定のデータソースは一覧の_default_で_無いか並びに無い名なら無い() {
         let default = |body: &str| read_sources(200, body.as_bytes()).unwrap().default;
         let sources =
             r#""sources":[{"name":"e2e","kind":"external"},{"name":"ci-runs","kind":"external"}]"#;
@@ -2019,13 +2023,9 @@ mod tests {
             default(&format!(r#"{{{sources},"default":"ci-runs"}}"#)).as_deref(),
             Some("ci-runs")
         );
-        // `default` が無い・並びに無い名・字でないなら、並びの初めの名。
+        // `default` が無い（server が既定を書いていない）・並びに無い名・字でないなら、無い（画面は初めの名を既定にしない）。
         for rest in ["", r#","default":"gone""#, r#","default":7"#] {
-            assert_eq!(
-                default(&format!("{{{sources}{rest}}}")).as_deref(),
-                Some("e2e"),
-                "{rest}"
-            );
+            assert_eq!(default(&format!("{{{sources}{rest}}}")), None, "{rest}");
         }
     }
 

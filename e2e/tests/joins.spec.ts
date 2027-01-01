@@ -15,7 +15,7 @@ async function kindAt(page: Page, k: number): Promise<{ x: number; y: number }> 
   return { x, y };
 }
 
-/** `/api/frame` の問いで、データソース `source`（既定のデータソースは無い）の表 `table`（既定の表は無い）の物か。 */
+/** `/api/frame` の問いで、データソース `source`（無い時は `null`）の表 `table`（既定の表は無い）の物か。 */
 const frameOf = (source: string | null, table: string | null) => (r: { url(): string }) => {
   const url = new URL(r.url());
   return url.pathname === '/api/frame' && url.searchParams.get('source') === source && url.searchParams.get('table') === table;
@@ -122,9 +122,9 @@ test('既定のデータソースだけでも、点の種類に「セッショ�
   await expect(body(page)).toHaveAttribute('data-kinds', 'usage-events,usage-work');
   await expectCounts(page, SAMPLE.month);
 
-  // 結びは表のデータソースを records と述べるが、既定のデータソースなので、source を付けず、表の名（usage・events）を付けて読む。
-  const usage = page.waitForResponse(frameOf(null, 'usage'));
-  const events = page.waitForResponse(frameOf(null, 'events'));
+  // 結びは表のデータソースを records と述べる。既定のデータソースでも、その名と表の名（usage・events）を付けて読む。
+  const usage = page.waitForResponse(frameOf(RECORDS, 'usage'));
+  const events = page.waitForResponse(frameOf(RECORDS, 'events'));
   const join = await kindAt(page, 1);
   await page.mouse.click(join.x, join.y);
   expect((await usage).status()).toBe(200);

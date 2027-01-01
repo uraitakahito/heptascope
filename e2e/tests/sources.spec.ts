@@ -62,10 +62,13 @@ test('データソースが 2 つなら左の盤に切り替えを出し、押�
   await expect(page).toHaveURL(new RegExp(`#source=${STUB.name}$`));
   await test.info().attach('sources-e2e', { body: await page.screenshot(), contentType: 'image/png' });
 
-  // 既定のデータソースに戻す: source を付けずに読み、使用量の既定の割り当てに戻る。
+  // 押して選んだデータソースは、このブラウザの localStorage（heptascope-source）に覚える。
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(STUB.name);
+
+  // 初めのデータソースに戻す: その名を付けて読み（画面は既定を名指さずに読む事をしない）、使用量の既定の割り当てに戻る。
   const back = page.waitForResponse((r) => {
     const url = new URL(r.url());
-    return url.pathname === '/api/frame' && !url.searchParams.has('source');
+    return url.pathname === '/api/frame' && url.searchParams.get('source') === RECORDS;
   });
   const records = await sourceAt(page, 0);
   await page.mouse.click(records.x, records.y);
@@ -73,9 +76,37 @@ test('データソースが 2 つなら左の盤に切り替えを出し、押�
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expectCounts(page, SAMPLE.month);
   await expectSlots(page, 'time', 'cost', 'model', 'outputTokens');
-  // 既定のデータソースに戻すと、書く物が無いので、URL の # を消す（既定のデータソースの名は URL に書かない）。
-  await expect.poll(() => new URL(page.url()).hash).toBe('');
-  await expect(page).not.toHaveURL(/#/);
+  // データソースが 2 つ以上なら、どれを選んでも URL の # に名を書く（既定のデータソースの名も）。
+  await expect(page).toHaveURL(new RegExp(`#source=${RECORDS}$`));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(RECORDS);
+  expect(problems).toEqual([]);
+});
+
+test('前に選んだデータソースで開き、#source はそれより先、開いただけでは覚えたデータソースを替えない', async ({ page }) => {
+  const problems = collectProblems(page);
+  // server の既定（records）より、このブラウザに覚えたデータソース（e2e）が先。
+  await page.goto(`${WITH_SOURCES}/`);
+  await page.evaluate((name) => localStorage.setItem('heptascope-source', name), STUB.name);
+  const remembered = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === '/api/frame' && url.searchParams.get('source') === STUB.name;
+  });
+  await openReady(page, `${WITH_SOURCES}/`);
+  expect((await remembered).status()).toBe(200);
+  await expect(body(page)).toHaveAttribute('data-source', STUB.name);
+  await expectCounts(page, STUB.counts);
+
+  // URL の #source は、覚えたデータソースより先。開いただけでは、覚えたデータソースを替えない。
+  await openReady(page, `${WITH_SOURCES}/#source=${RECORDS}`);
+  await expect(body(page)).toHaveAttribute('data-source', RECORDS);
+  await expectCounts(page, SAMPLE.month);
+  expect(await page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(STUB.name);
+
+  // 覚えた名が一覧に無い: 消さずに server の既定で開く（帯の字は、画面の試験 screen.rs が見る）。
+  await page.evaluate(() => localStorage.setItem('heptascope-source', 'gone'));
+  await openReady(page, `${WITH_SOURCES}/`);
+  await expect(body(page)).toHaveAttribute('data-source', RECORDS);
+  expect(await page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe('gone');
   expect(problems).toEqual([]);
 });
 

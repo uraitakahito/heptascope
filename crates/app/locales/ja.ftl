@@ -32,11 +32,18 @@ period-year = 1 年
 ## 知らせの帯と、読めない時の画面
 
 notice-failure = { $title }（{ $text }）。出しているのは、{ $time } に読めた行です。
-# 既定のデータソースを言う字（名をまだ知らない時と、知っている時）。
-source-default = 既定のデータソース
-source-default-named = 既定のデータソース（{ $name }）
-notice-source-unlisted = データソースの一覧を読めないので、#source の { $source } の代わりに{ $default }を出しています。読み直すと、一覧も読み直します。
-notice-source-dropped = #source の { $source } はデータソースの一覧に無いので、{ $default }を出しています。
+# データソースを言う字（まだ決めていない時と、入口の名を帯と選ぶ画面で言う時）。
+source-none = データソース
+source-from-url = #source の { $name }
+source-from-memory = 前に選んだ { $name }
+notice-source-unlisted = データソースの一覧を読めないので、{ $source } を一覧で確かめずに読んでいます。読み直すと、一覧も読み直します。
+notice-source-dropped = { $source } はデータソースの一覧に無いので、{ $now } を出しています。
+notice-source-dropped-choose = { $source } はデータソースの一覧に無いので、ほかのデータソースを選んでください。
+choose-title = データソースを選んでください
+choose-text = 選んだデータソースは、このブラウザが覚えて、次に開いた時もそれで開きます。
+sources-unread-title = データソースの一覧を読めません
+sources-unread-text = データソースを選べないので、何も読んでいません。
+sources-loading = データソースの一覧を読んでいます…
 notice-cut-pages = 途中まで: 読むページの上限で止めました。期間を短くすると、全部を読めます。
 notice-cut-time = 途中まで: { $source } を読む時間の上限で止めました。期間を短くするか、少し待って読み直します。
 notice-cut-size = 途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。
@@ -78,7 +85,6 @@ failure-status = サーバーの答えが { $status } でした
 failure-unreadable = サーバーの答えを読めません
 retry = もう 1 度
 center-loading = { $source } の行を読んでいます…
-center-empty = この期間に、行は有りません。
 center-empty-source = この期間に、{ $source } の行は有りません。
 center-seeking = 結び「{ $join }」を探しています…
 center-loading-joined = 結び「{ $join }」の表を読んでいます…

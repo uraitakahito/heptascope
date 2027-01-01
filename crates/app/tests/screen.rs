@@ -105,10 +105,45 @@ fn cut_with_next(by: &str, next: &str) -> Frame {
 
 /// 初めの読みに、header `Heptascope-Cut`（訳 `cut`）の付いた答えを渡した画面。
 fn loaded_with_cut(answer: Frame, cut: Cut) -> Harness<'static, App> {
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded_cut(&answer, cut);
     harness(app)
+}
+
+/// 試験のデータソースの名（試験の答えの frame の `source.name`）。
+const SOURCE: &str = "castlist";
+
+/// データソースが 1 つ（[`SOURCE`]）の一覧を渡した画面（データソースは一覧が届いてから決めるので、開いてすぐ、そのデータソースを読む）。
+fn fresh() -> App {
+    let mut app = App::new();
+    app.sources_loaded(vec![SOURCE]);
+    app
+}
+
+/// 入口の URL の `#` から後ろの字で始め、データソースが 1 つ（[`SOURCE`]）の一覧を渡した画面。
+fn starting(hash: &str) -> App {
+    let mut app = App::starting(hash);
+    app.sources_loaded(vec![SOURCE]);
+    app
+}
+
+/// 今（`at`）から `seconds` 秒遡る期間の、[`SOURCE`] の問い。
+fn back(at: i64, seconds: i64) -> Request {
+    Request {
+        source: Some(SOURCE.to_owned()),
+        ..Request::back(at, seconds)
+    }
+}
+
+/// 今までの server と同じ形の一覧（並びの初めの名を `default` に持つ。server の設定 `HEPTASCOPE_DEFAULT_SOURCE` を書いた時と同じ）。
+fn served<L: Into<Listed>>(list: Vec<L>) -> Listing {
+    let sources: Vec<Listed> = list.into_iter().map(Into::into).collect();
+    Listing {
+        default: sources.first().map(|l| l.name.clone()),
+        sources,
+        aliases: Vec::new(),
+    }
 }
 
 /// 画面を、試験の枠に載せる。
@@ -125,7 +160,7 @@ fn harness(app: App) -> Harness<'static, App> {
 
 /// 初めの読み（問いを出し、答えを渡す）を済ませた画面。
 fn loaded(answer: Frame) -> Harness<'static, App> {
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer);
     harness(app)
@@ -228,16 +263,16 @@ fn press(harness: &mut Harness<'_, App>, label: &str) {
     harness.run();
 }
 
-/// 既定のデータソースの名をまだ知らない間（一覧も初めの答えも届く前）の、読んでいる字と届かない時の題。
-const READING: &str = "既定のデータソース の行を読んでいます…";
-const NO_ROWS: &str = "この期間に、行は有りません。";
-const UNREACHABLE: &str = "既定のデータソース に届きません";
+/// データソースが 1 つ（[`SOURCE`]）の画面の、読んでいる字と、行が無い時の字と、届かない時の題。
+const READING: &str = "castlist の行を読んでいます…";
+const NO_ROWS: &str = "この期間に、castlist の行は有りません。";
+const UNREACHABLE: &str = "castlist に届きません";
 const RELOAD: &str = "すべて読み直す";
 const RETRY: &str = "もう 1 度";
 
 #[test]
 fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
-    let mut app = App::new();
+    let mut app = fresh();
     assert_eq!(app.period(), Period::Month);
     // 列をまだ知らないので、割り当ては空。
     assert_eq!(app.slots(), Slots::default());
@@ -248,7 +283,7 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
         Some(Request {
             from: "2026-10-28T12:34:56Z".to_owned(),
             to: "2026-11-28T12:34:56Z".to_owned(),
-            source: None,
+            source: Some(SOURCE.to_owned()),
             table: None,
             next: None,
         })
@@ -302,10 +337,11 @@ fn 初めは_読んでいる字を出し_期間は_31_日_割り当ては空() {
             eye: "-0.62,0.42,6.60".to_owned(),
             as_of: String::new(),
             lang: "ja",
-            // 既定のデータソースの名は、一覧か初めの答えが届くまで知らない。
-            source: String::new(),
+            // データソースは、一覧が届いてから決める（1 つだけなので、その名）。切り替えは 2 つ以上の時だけ。
+            source: SOURCE.to_owned(),
             sources: String::new(),
             sources_at: String::new(),
+            choices_at: String::new(),
             kind: "source",
             joined: String::new(),
             kinds: String::new(),
@@ -348,14 +384,14 @@ fn 期間の_1_時間と_1_日は_今から_1_時間と_1_日を遡って読む(
         ("#hours=1", Period::Hour, "2026-11-28T11:34:56Z"),
         ("#days=1", Period::Day, "2026-11-27T12:34:56Z"),
     ] {
-        let mut app = App::starting(hash);
+        let mut app = starting(hash);
         assert_eq!(app.period(), period, "{hash}");
         assert_eq!(
             app.poll(NOW),
             Some(Request {
                 from: from.to_owned(),
                 to: "2026-11-28T12:34:56Z".to_owned(),
-                source: None,
+                source: Some(SOURCE.to_owned()),
                 table: None,
                 next: None,
             }),
@@ -389,7 +425,7 @@ fn usage_space() -> SpaceSlots {
 
 #[test]
 fn 初めの状態を渡すと_その期間で読み_その割り当てで出す() {
-    let mut app = App::starting("#days=7&x=model&y=cost&color=role&size=apiRequestCount");
+    let mut app = starting("#days=7&x=model&y=cost&color=role&size=apiRequestCount");
     assert_eq!(app.period(), Period::Week);
     // 列をまだ知らないので、欄の引数は初めの答えが届くまで当てない（割り当ては空のまま）。
     assert_eq!(app.slots(), Slots::default());
@@ -400,7 +436,7 @@ fn 初めの状態を渡すと_その期間で読み_その割り当てで出す
         Some(Request {
             from: "2026-11-21T12:34:56Z".to_owned(),
             to: "2026-11-28T12:34:56Z".to_owned(),
-            source: None,
+            source: Some(SOURCE.to_owned()),
             table: None,
             next: None,
         })
@@ -429,10 +465,10 @@ fn 初めの状態を渡すと_その期間で読み_その割り当てで出す
         assert!(shown(&harness, label), "{label}");
     }
     // 既定の初めの状態を渡した画面は、`App::new` と同じ。
-    let mut plain = App::starting("");
+    let mut plain = starting("");
     assert_eq!(plain.period(), Period::Month);
     assert_eq!(plain.slots(), Slots::default());
-    assert_eq!(plain.poll(NOW), App::new().poll(NOW));
+    assert_eq!(plain.poll(NOW), fresh().poll(NOW));
 }
 
 #[test]
@@ -507,6 +543,7 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             source: "castlist".to_owned(),
             sources: String::new(),
             sources_at: String::new(),
+            choices_at: String::new(),
             kind: "source",
             joined: String::new(),
             // castlist の使用量の frame は、出来事の表との結び usage-events を述べる（点の種類の段に出る）。
@@ -619,7 +656,7 @@ fn 届かない時は_前に読めた行を出したまま_帯に訳と最後に
 
 #[test]
 fn 初めて開いて届かない時は_訳と_もう_1_度_の_button_を出す() {
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.failed(Failure::Connect);
     let mut harness = harness(app);
@@ -639,7 +676,7 @@ fn 初めて開いて届かない時は_訳と_もう_1_度_の_button_を出す
         Some(Request {
             from: "2026-10-28T12:34:58Z".to_owned(),
             to: "2026-11-28T12:34:58Z".to_owned(),
-            source: None,
+            source: Some(SOURCE.to_owned()),
             table: None,
             next: None,
         })
@@ -690,11 +727,11 @@ fn 帯と題は_読めなかった訳ごと_castlist_の名は_castlist_に聞�
         with_rows.state_mut().failed(why);
         with_rows.run();
         assert!(shown(&with_rows, line), "{why:?}");
-        // 初めて開いた時: 題（既定のデータソースの名をまだ知らないので、一般の語で言う）。
-        let mut app = App::new();
+        // 初めて開いた時: 題（データソースの名で言う）。
+        let mut app = fresh();
         assert!(app.poll(NOW).is_some());
         app.failed(why);
-        let title = why.title_for("既定のデータソース");
+        let title = why.title_for(SOURCE);
         assert!(shown(&harness(app), &title), "{why:?}");
     }
 }
@@ -744,7 +781,7 @@ fn 答えが替わると_図の範囲は新しい答えに合わせて戻る() {
 
 #[test]
 fn 読んでいる間に期間を替えたら_前の期間の答えと訳は出さず_新しい期間で読み直す() {
-    let mut app = App::new();
+    let mut app = fresh();
     // 31 日の問いを出した所。
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
@@ -817,7 +854,7 @@ fn header_の無い途中までは_誰が切ったかを決めつけない字に
             ("time", "time"),
             ("rows", "other"),
         ] {
-            let mut app = App::new().with_read_limit(limit);
+            let mut app = fresh().with_read_limit(limit);
             assert!(app.poll(NOW).is_some());
             // 続きの印が在っても、header が無ければ続けない（データソースが切った・古い server）。知らない訳の字も。
             let mut frame = cut_with_next("pages", "n1");
@@ -870,7 +907,7 @@ fn 期間を選び替えると_次に読む_from_と_to_が替わる() {
         assert_eq!(request.to, "2026-11-28T12:34:56Z", "{label}");
         assert_eq!(
             request.path(),
-            format!("/api/frame?from={from}&to=2026-11-28T12:34:56Z"),
+            format!("/api/frame?from={from}&to=2026-11-28T12:34:56Z&source=castlist"),
             "{label}"
         );
         harness.state_mut().loaded(&answer(sample()));
@@ -881,7 +918,7 @@ fn 期間を選び替えると_次に読む_from_と_to_が替わる() {
 #[test]
 fn 前に読み始めてから_10_分たつと読み直しを求め_たたなければ求めない() {
     assert_eq!(REFRESH_MS, 10 * 60 * 1000);
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     // 答えが届くまでに 3 秒かかった。
     app.loaded(&answer(sample()));
@@ -894,7 +931,7 @@ fn 前に読み始めてから_10_分たつと読み直しを求め_たたなけ
         Some(Request {
             from: "2026-10-28T12:44:56Z".to_owned(),
             to: "2026-11-28T12:44:56Z".to_owned(),
-            source: None,
+            source: Some(SOURCE.to_owned()),
             table: None,
             next: None,
         })
@@ -1253,6 +1290,7 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
             source: "castlist".to_owned(),
             sources: String::new(),
             sources_at: String::new(),
+            choices_at: String::new(),
             kind: "source",
             joined: String::new(),
             // castlist の使用量の frame は、出来事の表との結び usage-events を述べる（点の種類の段に出る）。
@@ -1283,7 +1321,7 @@ fn 空間の今の状態の印_画面と_z_と描き手は空間の時だけ() {
         "空間では原点の印を書く"
     );
     // 初めの状態で空間を開く。x などは空間の割り当てに効く（列を知ってから、初めの答えが届いた時に当てる）。
-    let mut app = App::starting("#view=space&x=role&z=apiRequestCount");
+    let mut app = starting("#view=space&x=role&z=apiRequestCount");
     assert_eq!(app.screen(), Screen::Space);
     assert_eq!(app.slots(), Slots::default());
     assert!(app.poll(NOW).is_some());
@@ -1363,7 +1401,7 @@ fn 空間のカテゴリの軸に帯を描き_軸の名にずらしの注_回し
 
 #[test]
 fn 空間の名の多い軸には帯を描かないが_注は出す() {
-    let mut app = App::starting("#view=space&x=session&y=model&z=cost");
+    let mut app = starting("#view=space&x=session&y=model&z=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&cast(40));
     let many = harness(app);
@@ -1371,13 +1409,13 @@ fn 空間の名の多い軸には帯を描かないが_注は出す() {
     assert_eq!(many.state().status().bands, "y");
     assert!(shown(&many, "X: セッション（ずらして表示）"));
     // セッションが 3 人なら描く。
-    let mut app = App::starting("#view=space&x=session&y=model&z=cost");
+    let mut app = starting("#view=space&x=session&y=model&z=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&cast(3));
     let few = harness(app);
     assert_eq!(few.state().status().bands, "xy");
     // Z がカテゴリの軸でも描く（X の金額は数なので描かない）。
-    let mut app = App::starting("#view=space&x=cost&y=model&z=role");
+    let mut app = starting("#view=space&x=cost&y=model&z=role");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let z = harness(app);
@@ -1386,7 +1424,7 @@ fn 空間の名の多い軸には帯を描かないが_注は出す() {
 
 #[test]
 fn 散布図のカテゴリの軸は名の周りにずらし_帯を描き_軸の名に注() {
-    let mut app = App::starting("#x=model&y=cost");
+    let mut app = starting("#x=model&y=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let harness = harness(app);
@@ -1413,12 +1451,12 @@ fn 散布図のカテゴリの軸は名の周りにずらし_帯を描き_軸の
 #[test]
 fn 散布図の名の字が出ない軸には帯を描かず_寄せて字が出ると描く() {
     // セッション 3 人は、区画が広く名の字が出るので描く。
-    let mut app = App::starting("#x=session&y=cost");
+    let mut app = starting("#x=session&y=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&cast(3));
     assert_eq!(harness(app).state().status().scatter_bands, "x");
     // セッション 40 人は、区画が横 60 点に満たず名の字が出ないので描かない（注は出す）。
-    let mut app = App::starting("#x=session&y=cost");
+    let mut app = starting("#x=session&y=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&cast(40));
     let mut many = harness(app);
@@ -1771,7 +1809,7 @@ impl Recorder {
 
 /// 描き手を渡して、空間で開き、見本の答えを読んだ画面。
 fn handed(recorder: &Recorder) -> Harness<'static, App> {
-    let mut app = App::starting("#view=space").with_renderer(Box::new(recorder.clone()));
+    let mut app = starting("#view=space").with_renderer(Box::new(recorder.clone()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     harness(app)
@@ -1821,7 +1859,7 @@ impl Renderer for Unable {
 #[test]
 fn 点を描けない環境では_空間にその旨だけを出し_散布図は使える() {
     const UNABLE: &str = "このブラウザでは 3D を描けません（WebGL2 の EXT_color_buffer_float が要ります）。散布図と表は使えます。";
-    let mut app = App::starting("#view=space&draw=lite").with_renderer(Box::new(Unable));
+    let mut app = starting("#view=space&draw=lite").with_renderer(Box::new(Unable));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -1873,7 +1911,7 @@ fn 描き方を選ぶと_その描き方で描き_url_に残る() {
 
 #[test]
 fn software_で描く環境では_自動なら軽い描き方から始め_選べばきれいに描く() {
-    let mut app = App::starting("#view=space").with_renderer(Box::new(Software));
+    let mut app = starting("#view=space").with_renderer(Box::new(Software));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -1892,7 +1930,7 @@ fn 目を回す間のコマが遅ければ_自動で軽い描き方に替わる(
         (0.040, 200, "full"),
         (0.016, 200, "full"),
     ] {
-        let mut app = App::starting("#view=space").with_renderer(Box::new(Recorder::default()));
+        let mut app = starting("#view=space").with_renderer(Box::new(Recorder::default()));
         assert!(app.poll(NOW).is_some());
         app.loaded(&answer(sample()));
         let mut harness = Harness::builder()
@@ -2103,7 +2141,7 @@ fn assert_near(actual: Option<Window>, expected: Window, slack: i64) {
 
 /// 初めの状態 `hash` で始め、見本の答えを読んだ画面。
 fn started(hash: &str) -> Harness<'static, App> {
-    let mut app = App::starting(hash);
+    let mut app = starting(hash);
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     harness(app)
@@ -2189,7 +2227,7 @@ fn 帯を_2_度押すと窓を外す() {
 
 #[test]
 fn esc_は窓が在れば窓を外し_選びは残す_窓が無ければ選びを外す() {
-    let mut app = App::starting(&format!("#view=space&window={NOV_28}"));
+    let mut app = starting(&format!("#view=space&window={NOV_28}"));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -2217,7 +2255,7 @@ fn esc_は窓が在れば窓を外し_選びは残す_窓が無ければ選び�
 
 #[test]
 fn 窓の外の点は_指を乗せても当たらず_押しても選ばない_選んだ点は残す() {
-    let mut app = App::starting(&format!("#view=space&window={NOV_28}"));
+    let mut app = starting(&format!("#view=space&window={NOV_28}"));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -2241,7 +2279,7 @@ fn 窓の外の点は_指を乗せても当たらず_押しても選ばない_�
 
 #[test]
 fn 窓の内の点の数と_空間の窓の内と外のいちばん手前の点の印() {
-    let mut app = App::starting(&format!("#view=space&window={NOV_28}"));
+    let mut app = starting(&format!("#view=space&window={NOV_28}"));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -2327,7 +2365,7 @@ fn 再生は_始めた後の初めの_poll_では進まず_次から時刻の差
 #[test]
 fn 入口の_play_は_読むのにかかった時を数えず_期間の初めから始める() {
     let span = sample_span();
-    let mut app = App::starting("#play=1");
+    let mut app = starting("#play=1");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     // 答えが届くまでに 3 秒かかった。
@@ -2348,7 +2386,7 @@ fn 入口の_play_は_読むのにかかった時を数えず_期間の初めか
 #[test]
 fn 再生の_1_歩は_250_ミリ秒より長い時を_250_ミリ秒として進む() {
     let span = sample_span();
-    let mut app = App::starting("#play=1");
+    let mut app = starting("#play=1");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     app.poll(NOW + 10);
@@ -2379,21 +2417,21 @@ fn space_の鍵で再生し_もう_1_度で止める() {
 fn 入口の_window_と_play_は_初めの答えが届いた時に効く() {
     let start = win(day(10), day(12));
     // 窓: 答えの前は無く、届いたら効く。
-    let mut app = App::starting(&format!("#window={}", start.text()));
+    let mut app = starting(&format!("#window={}", start.text()));
     assert!(app.poll(NOW).is_some());
     let before = app.window();
     app.loaded(&answer(sample()));
     let after = (app.window(), app.playing());
     // 期間の外の窓は外す。
-    let mut outside = App::starting("#window=2025-01-01T00:00:00Z/2025-01-02T00:00:00Z");
+    let mut outside = starting("#window=2025-01-01T00:00:00Z/2025-01-02T00:00:00Z");
     assert!(outside.poll(NOW).is_some());
     outside.loaded(&answer(sample()));
     // play=1: 窓が無ければ、期間の初めから 1 日の幅で再生する。窓が在れば、その窓から。
-    let mut play = App::starting("#play=1");
+    let mut play = starting("#play=1");
     assert!(play.poll(NOW).is_some());
     let play_before = play.playing();
     play.loaded(&answer(sample()));
-    let mut both = App::starting(&format!("#window={}&play=1", start.text()));
+    let mut both = starting(&format!("#window={}&play=1", start.text()));
     assert!(both.poll(NOW).is_some());
     both.loaded(&answer(sample()));
     let span = sample_span();
@@ -2486,7 +2524,7 @@ fn 狭い窓は_中を引くと動く() {
         to_ms: ms("2026-11-28T12:34:56Z"),
     };
     let start = win(span.from_ms + 100 * DAY, span.from_ms + 101 * DAY);
-    let mut app = App::starting(&format!("#days=365&window={}", start.text()));
+    let mut app = starting(&format!("#days=365&window={}", start.text()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(year));
     let mut harness = harness(app);
@@ -2699,7 +2737,7 @@ fn しまったまま図で選んでも表は出さず_出すとその行まで�
 
 #[test]
 fn 読んでいる間と_行が無い時は_しまった帯を出さない() {
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     let reading = harness(app);
     let empty = loaded(empty());
@@ -2724,7 +2762,7 @@ fn 上の帯の空間は_空間の_tab_を開き_最後に触った図にする(
         ("space".to_owned(), "space", true)
     );
     // #view=space で開くと、初めから空間の tab。
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     assert_eq!(app.status().panes, "space");
@@ -3031,7 +3069,7 @@ fn 欄の名を押すと_その欄で並べ_もう_1_度で向きが替わる() 
 
 #[test]
 fn 行を押すと_その点を選び_右の盤に出す() {
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -3049,7 +3087,7 @@ fn 行を押すと_その点を選び_右の盤に出す() {
 
 #[test]
 fn 空間で点を選ぶと_表のその行を明るくする() {
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -3068,7 +3106,7 @@ fn 空間で点を選ぶと_表のその行を明るくする() {
 
 #[test]
 fn 絞りの字を打つと_合わない点は図と表から消え_指も当たらない() {
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -3208,7 +3246,7 @@ fn 散布図でも_窓の外と絞りで隠した点は押しても選ばず_選
 
 #[test]
 fn 行を押しても表は巻かず_図で選ぶと巻き_読み直しで同じ点なら巻かない() {
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -3362,7 +3400,7 @@ fn そろえられない時の_i_はカーソルを乗せても訳を出さず_�
     ja.run();
     assert!(!shown(&ja, NONE), "乗せただけでは訳を出さない");
     // 英語の画面: 訳の字は盤に無く、題の横の ℹ を押すと出る。
-    let mut app = App::starting("").with_lang(Lang::En);
+    let mut app = starting("").with_lang(Lang::En);
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut en = harness(app);
@@ -3469,7 +3507,7 @@ fn そろえた等間隔の軸どうしは_横と縦の_1_マスの字が同じ(
 fn 等間隔の入力と出力は潰れるので既定でそろえず_人が押せばそろえる() {
     let mut json = sample();
     json["rows"]["inputTokens"] = json!([1, 1, 2, 3, 1]);
-    let mut app = App::starting("#x=inputTokens&y=outputTokens&xscale=linear&yscale=linear");
+    let mut app = starting("#x=inputTokens&y=outputTokens&xscale=linear&yscale=linear");
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(json));
     let mut harness = harness(app);
@@ -3696,7 +3734,7 @@ fn hosts() -> String {
 /// 列で読み、frame が届いたら、その列で読み直す）。
 fn framed(hash: &str, frame: &str, lang: Lang) -> Harness<'static, App> {
     let frame = Frame::parse(frame).unwrap();
-    let mut app = App::starting(hash).with_lang(lang);
+    let mut app = starting(hash).with_lang(lang);
     assert!(app.poll(NOW).is_some());
     app.loaded(&frame);
     harness(app)
@@ -4097,7 +4135,7 @@ fn 値の解説は_どの_frame_のどの列にも付き_link_の無い解説は
 #[test]
 fn views_が散布図だけなら_空間は選べず_url_の空間は散布図に落とす() {
     let frame = Frame::parse(&jobs(hints(json!(["scatter"])))).unwrap();
-    let mut app = App::starting("#view=space");
+    let mut app = starting("#view=space");
     assert!(app.poll(NOW).is_some());
     // 答えの前は、上の帯でどちらの画面も選べる。
     let mut harness = harness(app);
@@ -4188,13 +4226,20 @@ fn source_at(harness: &Harness<'_, App>, k: usize) -> Pos2 {
 
 #[test]
 fn データソースが_castlist_だけなら切り替えを出さず_data_source_は_castlist() {
-    // データソースの一覧がまだ届かない・届いても castlist だけ: どちらも今と同じ見え方。
-    for names in [None, Some(vec!["castlist".to_owned()])] {
+    // 一覧が castlist だけ（server の既定が在っても無くても）: 選ばずに castlist を読む。
+    for names in [
+        served(vec!["castlist"]),
+        Listing {
+            default: None,
+            ..served(vec!["castlist"])
+        },
+    ] {
         let mut app = App::new();
-        if let Some(names) = names.clone() {
-            app.sources_loaded(names);
-        }
-        assert_eq!(app.poll(NOW).and_then(|r| r.source), None);
+        app.listing_loaded(names.clone());
+        assert_eq!(
+            app.poll(NOW).and_then(|r| r.source).as_deref(),
+            Some("castlist")
+        );
         app.loaded(&answer(sample()));
         let harness = harness(app);
         assert!(!shown(&harness, "データソース"), "{names:?}");
@@ -4209,7 +4254,7 @@ fn データソースが_castlist_だけなら切り替えを出さず_data_sour
 #[test]
 fn データソースが_2_つ以上なら左の盤の割り当ての上に切り替えを出し_data_sources_に名と中心を書く() {
     let mut app = App::new();
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let harness = harness(app);
@@ -4234,7 +4279,7 @@ fn データソースが_2_つ以上なら左の盤の割り当ての上に切�
 #[test]
 fn 題がほかのデータソースと重なれば_切り替えの_button_に題と名を出す() {
     let mut app = App::new();
-    app.sources_loaded(vec![
+    app.listing_loaded(served(vec![
         Listed::from("castlist"),
         Listed {
             name: STUB.to_owned(),
@@ -4244,7 +4289,7 @@ fn 題がほかのデータソースと重なれば_切り替えの_button_に�
                 en: None,
             }),
         },
-    ]);
+    ]));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let harness = harness(app);
@@ -4262,7 +4307,7 @@ fn 題がほかのデータソースと重なれば_切り替えの_button_に�
 fn データソースを替えると_答えと選んだ点と割り当てを捨てて_そのデータソースで読み直し_期間と言語と表の開け閉めは保つ()
  {
     let mut app = App::new();
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -4320,10 +4365,10 @@ fn データソースを替えると_答えと選んだ点と割り当てを捨�
         .state_mut()
         .poll(NOW + 3000)
         .expect("castlist で読む");
-    assert_eq!(request.source, None);
+    assert_eq!(request.source.as_deref(), Some("castlist"));
     assert_eq!(
         request.path(),
-        "/api/frame?from=2026-08-30T12:34:59Z&to=2026-11-28T12:34:59Z"
+        "/api/frame?from=2026-08-30T12:34:59Z&to=2026-11-28T12:34:59Z&source=castlist"
     );
     harness.state_mut().loaded(&answer(sample()));
     harness.run();
@@ -4339,7 +4384,7 @@ fn データソースを替えると_答えと選んだ点と割り当てを捨�
 fn データソースを替えても_入口の_url_で決めた欄は保ち_ほかは新しい_frame_の手がかり() {
     // y=runs は castlist の frame に無いので、castlist では既定の金額。外のデータソースでは URL が手がかり（minutes）に勝つ。
     let mut app = App::starting("#y=runs");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -4359,7 +4404,7 @@ fn データソースを替えても_入口の_url_で決めた欄は保ち_ほ�
 fn 読んでいる間にデータソースを替えたら_前のデータソースの答えと訳は出さず_新しいデータソースで読み直す()
  {
     let mut app = App::new();
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     // castlist の問いを出した所（まだ答えが無いが、切り替えは出す）。
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
@@ -4383,20 +4428,19 @@ fn 読んでいる間にデータソースを替えたら_前のデータソー�
         .state_mut()
         .poll(NOW + 2000)
         .expect("castlist で読む");
-    assert_eq!(request.source, None);
+    assert_eq!(request.source.as_deref(), Some("castlist"));
     harness.state_mut().loaded(&answer(sample()));
     harness.run();
     assert_eq!(harness.state().status().rows, 5);
 }
 
 #[test]
-fn 入口の_source_はデータソースの一覧が届くまで読まず_在る名ならそのデータソース_無い名なら_castlist()
- {
-    // 在る名: 一覧が届くまで読まない（castlist に落とすかが決まらない）。
+fn 入口の_source_は一覧が届くまで読まず_在る名ならそのデータソース_無い名なら決め方の次の段() {
+    // 在る名: 一覧が届くまで読まない（一覧に在るかで、読む名が決まる）。
     let mut app = App::starting("#source=e2e&days=7");
     assert_eq!(app.poll(NOW), None);
     assert_eq!(app.status().state, "loading");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     let request = app.poll(NOW + 1000).expect("一覧が届いたら読む");
     assert_eq!(request.source.as_deref(), Some(STUB));
     assert_eq!(request.from, "2026-11-21T12:34:57Z");
@@ -4405,119 +4449,219 @@ fn 入口の_source_はデータソースの一覧が届くまで読まず_在�
     assert_eq!(harness.state().status().source, STUB);
     assert_eq!(harness.state().status().points, 3);
 
-    // 無い名: castlist に落とす。
+    // 無い名: 決め方の次の段の、server の既定（castlist）。
     let mut app = App::starting("#source=nope");
-    assert_eq!(app.poll(NOW), None);
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+    assert_eq!(app.status().source, "castlist");
+
+    // 無い名で、server の既定が無く、データソースが 1 つ: そのデータソース。
+    let mut app = App::starting("#source=e2e");
+    app.sources_loaded(vec!["castlist"]);
+    let request = app.poll(NOW).expect("ただ 1 つのデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+
+    // 無い名で、server の既定が無く、データソースが 2 つ以上: 読まずに選ぶ画面。
+    let mut app = App::starting("#source=nope");
     app.sources_loaded(two());
-    let request = app.poll(NOW + 1000).expect("castlist で読む");
-    assert_eq!(request.source, None);
-    assert_eq!(app.status().source, "castlist");
-
-    // 一覧に castlist だけの時も、castlist に落とす。
-    let mut app = App::starting("#source=e2e");
-    app.sources_loaded(vec!["castlist".to_owned()]);
-    assert_eq!(app.poll(NOW).expect("castlist で読む").source, None);
-    assert_eq!(app.status().source, "castlist");
-
-    // 一覧が読めない時は、castlist で読む（一覧は、読み直しの時に読み直す）。
-    let mut app = App::starting("#source=e2e");
-    assert!(app.sources_request());
     assert_eq!(app.poll(NOW), None);
-    app.sources_failed();
-    assert_eq!(app.poll(NOW + 1000).expect("castlist で読む").source, None);
-    // 既定のデータソースの名は、まだ知らない（初めの答えが届くと、その frame の名）。
+    assert_eq!(app.status().state, "choosing");
     assert_eq!(app.status().source, "");
-    app.loaded(&answer(sample()));
-    assert_eq!(app.status().source, "castlist");
 
-    // 名の無い source は、一覧を待たずに既定のデータソースで読む。
+    // 名の無い source は、無いのと同じ（一覧を待ち、決め方の次の段で決める）。
     let mut app = App::starting("#source=");
-    assert_eq!(app.poll(NOW).expect("すぐ読む").source, None);
+    assert_eq!(app.poll(NOW), None);
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
 }
 
 #[test]
-fn source_が既定のデータソースの名なら_一覧を待ってから_source_を付けずに読み_帯は出さない() {
-    // 既定の名かは一覧で知るので、一覧が届くまで読まない。届いたら、名の無い時と同じ（`source` を付けない）。
-    let mut app = App::starting("#source=castlist&days=7");
-    assert_eq!(app.poll(NOW), None);
-    app.sources_loaded(two());
-    assert_eq!(app.poll(NOW + 1000).expect("既定で読む").source, None);
-    assert_eq!(app.status().source, "castlist");
+fn server_の既定のデータソースも名を付けて読み_データソースが_2_つ以上なら_url_に書き_1_つなら書かない()
+ {
+    // server の既定（並びの初め）: 名を付けて読み、URL にも書く（既定を覚えない画面は、既定の名を書かない理由が無い）。
+    let mut app = App::starting("#days=7");
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
     app.loaded(&answer(sample()));
     let opened = harness(app);
     assert!(opened.query_by_label_contains("#source").is_none());
-    // URL には、既定のデータソースの名を書かない（名の無い時と同じ）。
-    assert_eq!(url(&opened), "#days=7");
+    assert_eq!(url(&opened), "#days=7&source=castlist");
 
-    // 既定のデータソースが並びの初めでない時も、`default` の名なら同じ。初めの名は、選んだデータソースとして読む。
-    let listing = || Listing {
+    // 既定が並びの初めでなくても、`default` の名。
+    let mut app = App::new();
+    app.listing_loaded(Listing {
         sources: two().into_iter().map(Listed::from).collect(),
         default: Some(STUB.to_owned()),
         aliases: Vec::new(),
-    };
-    let mut app = App::starting("#source=e2e");
-    app.listing_loaded(listing());
-    assert_eq!(app.poll(NOW).expect("既定で読む").source, None);
+    });
+    let request = app.poll(NOW).expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some(STUB));
     assert_eq!(app.status().source, STUB);
-    let mut app = App::starting("#source=castlist");
-    app.listing_loaded(listing());
-    let request = app.poll(NOW).expect("選んだデータソースで読む");
-    assert_eq!(request.source.as_deref(), Some("castlist"));
 
-    // 一覧が読めずに既定のデータソースで読んでいた: 一覧が届いて既定の名と分かれば、読み直さずに帯を消す。
-    let mut app = App::starting("#source=castlist");
-    assert!(app.sources_request());
-    app.sources_failed();
-    assert_eq!(app.poll(NOW).expect("既定で読む").source, None);
+    // データソースが 1 つ: 選ぶ物が無いので、URL に書かない（今までの URL と同じ形）。
+    let mut app = starting("#days=7");
+    let request = app.poll(NOW).expect("ただ 1 つのデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some(SOURCE));
     app.loaded(&answer(sample()));
-    let mut late = harness(app);
-    assert!(shown(&late, &unlisted("castlist")));
-    late.state_mut().sources_loaded(two());
-    late.run();
-    assert!(late.query_by_label_contains("#source").is_none());
-    assert_eq!(late.state().status().state, "ready");
-    assert_eq!(late.state().status().source, "castlist");
+    assert_eq!(url(&harness(app)), "#days=7");
+}
+
+/// 選ぶ画面の button の中心（`data-choices-at` の字の `k` 番目）。
+fn choice_at(harness: &Harness<'_, App>, k: usize) -> Pos2 {
+    let text = harness.state().status().choices_at;
+    let spot = text
+        .split(';')
+        .nth(k)
+        .unwrap_or_else(|| panic!("data-choices-at「{text}」に {k} 番目が在る"));
+    let (x, y) = spot.split_once(',').expect("x,y の形");
+    pos2(x.parse().unwrap(), y.parse().unwrap())
 }
 
 #[test]
-fn 一覧は書かれた順のまま出し_既定のデータソースは_default_の名_無ければ初めの名() {
-    // 並びは渡した順のまま（castlist を頭に足さない）。
+fn server_の既定が無くデータソースが_2_つ以上なら_読まずに選ぶ画面を出し_押すとそのデータソースで読んで覚える()
+ {
     let mut app = App::new();
-    app.sources_loaded(vec![STUB.to_owned(), "ci-runs".to_owned()]);
+    // 一覧が届くまでは読まない（読んでいる側）。
+    assert!(app.sources_request());
+    assert_eq!(app.poll(NOW), None);
+    assert_eq!(app.status().state, "loading");
+    // 並びは渡した順のまま。server の既定が無いので、決まらない。
+    app.sources_loaded(vec![STUB, "ci-runs"]);
     assert_eq!(app.status().sources, "e2e,ci-runs");
-    // `default` が無ければ、初めの名が既定のデータソース。
-    assert_eq!(app.status().source, STUB);
-    assert_eq!(app.poll(NOW).expect("既定で読む").source, None);
-
-    // `default` が在れば、その名（並びの初めでなくても）。
-    let listing = || Listing {
-        sources: vec![Listed::from(STUB), Listed::from("ci-runs")],
-        default: Some("ci-runs".to_owned()),
-        aliases: Vec::new(),
-    };
-    let mut app = App::new();
-    app.listing_loaded(listing());
-    assert_eq!(app.status().sources, "e2e,ci-runs");
-    assert_eq!(app.status().source, "ci-runs");
-    assert_eq!(app.poll(NOW).expect("既定で読む").source, None);
-
-    // 一覧に無い #source は、既定のデータソースに落とし、帯に既定の名を出す。
-    let mut app = App::starting("#source=nope");
-    app.listing_loaded(listing());
-    assert_eq!(app.poll(NOW).expect("既定で読む").source, None);
+    assert_eq!(app.poll(NOW), None);
+    let mut harness = harness(app);
+    assert!(shown(&harness, "データソースを選んでください"));
+    let status = harness.state().status();
+    assert_eq!(status.state, "choosing");
+    assert_eq!(status.source, "");
+    assert_eq!(status.choices_at.split(';').count(), 2);
+    // 何も選んでいないので、覚える名は無い。
+    assert_eq!(harness.state_mut().take_source(), None);
+    // 2 つ目を押す: そのデータソースで読み、このブラウザに覚える（1 度だけ取り出せる）。
+    let second = choice_at(&harness, 1);
+    click_at(&mut harness, second);
+    assert_eq!(
+        harness.state_mut().take_source().as_deref(),
+        Some("ci-runs")
+    );
+    assert_eq!(harness.state_mut().take_source(), None);
+    let request = harness
+        .state_mut()
+        .poll(NOW + 1000)
+        .expect("選んだデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some("ci-runs"));
     let mut json = runs();
     json["source"]["name"] = json!("ci-runs");
-    app.loaded(&stub_frame(json));
+    harness.state_mut().loaded(&stub_frame(json));
+    harness.run();
+    assert_eq!(harness.state().status().state, "ready");
+    assert_eq!(harness.state().status().choices_at, "");
+    assert!(!shown(&harness, "データソースを選んでください"));
+    assert_eq!(url(&harness), "#source=ci-runs");
+}
+
+#[test]
+fn 覚えたデータソースで開き_入口の_url_のデータソースは覚えたデータソースより先_覚えたデータソースは_server_の既定より先_開いただけでは覚えない()
+ {
+    // 覚えたデータソース（e2e）は、server の既定（castlist）より先。
+    let mut app = App::new().with_source_memory(Some(STUB.to_owned()));
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("覚えたデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some(STUB));
+    assert_eq!(app.take_source(), None);
+    app.loaded(&stub_frame(runs()));
+    let opened = harness(app);
+    assert_eq!(url(&opened), "#source=e2e");
+    assert!(opened.query_by_label_contains("前に選んだ").is_none());
+
+    // 入口の URL のデータソース（castlist）は、覚えたデータソースより先。URL で開いただけでは、覚えたデータソースを替えない。
+    let mut app = App::starting("#source=castlist").with_source_memory(Some(STUB.to_owned()));
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("URL のデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+    assert_eq!(app.take_source(), None);
+
+    // server の既定で開いただけでも、覚えない。
+    let mut app = App::new();
+    app.listing_loaded(served(two()));
+    assert!(app.poll(NOW).is_some());
+    assert_eq!(app.take_source(), None);
+
+    // 名の形でない覚えた字は、覚えていないのと同じ。
+    let mut app = App::new().with_source_memory(Some("Bad Name".to_owned()));
+    app.sources_loaded(two());
+    assert_eq!(app.poll(NOW), None);
+    assert_eq!(app.status().state, "choosing");
+}
+
+#[test]
+fn 左の盤の切り替えで選んだデータソースも覚え_覚えたデータソースが前の名なら今の名で開いて書き直す()
+{
+    let mut app = App::new();
+    app.listing_loaded(served(two()));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    let mut harness = harness(app);
+    press_source(&mut harness, STUB);
+    assert_eq!(harness.state_mut().take_source().as_deref(), Some(STUB));
+
+    // 覚えた名が前の名: 今の名で開き、このブラウザにも今の名を書き直す。
+    let mut app = App::new().with_source_memory(Some("e2e-old".to_owned()));
+    app.listing_loaded(Listing {
+        sources: two().into_iter().map(Listed::from).collect(),
+        default: None,
+        aliases: vec![("e2e-old".to_owned(), STUB.to_owned())],
+    });
+    let request = app.poll(NOW).expect("今の名で読む");
+    assert_eq!(request.source.as_deref(), Some(STUB));
+    assert_eq!(app.take_source().as_deref(), Some(STUB));
+}
+
+#[test]
+fn 覚えたデータソースが一覧に無ければ_消さずに決め方の次の段へ落とし_訳を帯か選ぶ画面に出す() {
+    // server の既定が在る: 既定で読み、帯に出す。覚えた名は書き替えない（データソースが戻れば、また効く）。
+    let mut app = App::new().with_source_memory(Some("gone".to_owned()));
+    app.listing_loaded(served(two()));
+    let request = app.poll(NOW).expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+    assert_eq!(app.take_source(), None);
+    app.loaded(&answer(sample()));
     assert!(shown(
         &harness(app),
-        "#source の nope はデータソースの一覧に無いので、既定のデータソース（ci-runs）を出しています。"
+        "前に選んだ gone はデータソースの一覧に無いので、castlist を出しています。"
+    ));
+
+    // server の既定が無く、データソースが 2 つ以上: 選ぶ画面に訳を出す。
+    let mut app = App::new().with_source_memory(Some("gone".to_owned()));
+    app.sources_loaded(two());
+    assert_eq!(app.poll(NOW), None);
+    let choosing = harness(app);
+    assert_eq!(choosing.state().status().state, "choosing");
+    assert!(shown(
+        &choosing,
+        "前に選んだ gone はデータソースの一覧に無いので、ほかのデータソースを選んでください。"
+    ));
+
+    // データソースが 1 つ: そのデータソースで開き、帯に出す。入口の URL の名も無い時と同じ。
+    let mut app = App::starting("#source=nope").with_source_memory(Some("gone".to_owned()));
+    app.sources_loaded(vec!["castlist"]);
+    let request = app.poll(NOW).expect("ただ 1 つのデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+    app.loaded(&answer(sample()));
+    // 入口の URL の名の訳を出す（覚えた名の訳より先）。
+    assert!(shown(
+        &harness(app),
+        "#source の nope はデータソースの一覧に無いので、castlist を出しています。"
     ));
 }
 
 #[test]
 fn 外のデータソースの読み込み中と届かない時と行が無い時と途中までの字は_データソースの名を出す() {
     let mut app = App::starting("#source=e2e");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
     assert!(shown(&harness, "e2e の行を読んでいます…"));
@@ -4575,22 +4719,20 @@ fn 外のデータソースの読み込み中と届かない時と行が無い�
     assert!(!shown(&harness, NO_ROWS));
 }
 
-/// 一覧が読めなかった時の帯の字（`#source` の名を castlist に替えて読んでいる時）。
-fn unlisted(name: &str) -> String {
+/// 一覧が読めなかった時の帯の字（入口の名 `said` を、一覧で確かめずに読んでいる時）。
+fn unlisted(said: &str) -> String {
     format!(
-        "データソースの一覧を読めないので、#source の {name} の代わりに既定のデータソース（castlist）を出しています。読み直すと、一覧も読み直します。"
+        "データソースの一覧を読めないので、{said} を一覧で確かめずに読んでいます。読み直すと、一覧も読み直します。"
     )
 }
 
-/// 一覧に無い名で落とした時の帯の字。
+/// 一覧に無い名で落とした時の帯の字（server の既定の castlist を出している時）。
 fn dropped(name: &str) -> String {
-    format!(
-        "#source の {name} はデータソースの一覧に無いので、既定のデータソース（castlist）を出しています。"
-    )
+    format!("#source の {name} はデータソースの一覧に無いので、castlist を出しています。")
 }
 
 #[test]
-fn 一覧が読めなければ_castlist_で読んで帯に出し_読み直しで一覧も読み直し_読めれば_source_のデータソースで読む()
+fn 一覧が読めなければ_入口の名を一覧で確かめずに読んで帯に出し_読み直しで一覧も読み直し_在れば帯を消す()
  {
     let mut app = App::starting("#source=e2e");
     // 開いた時に 1 度読む。読んでいる間は、2 度目を求めない。
@@ -4598,46 +4740,94 @@ fn 一覧が読めなければ_castlist_で読んで帯に出し_読み直しで
     assert!(!app.sources_request());
     assert_eq!(app.poll(NOW), None);
     app.sources_failed();
-    // 一覧は無いまま。castlist で読み、帯に出す。読めなかったからといって、すぐには読み直さない。
-    assert_eq!(app.poll(NOW + 1000).expect("castlist で読む").source, None);
+    // 一覧は無いまま。入口の名で読み、帯に出す。読めなかったからといって、すぐには一覧を読み直さない。
+    let request = app.poll(NOW + 1000).expect("入口の名で読む");
+    assert_eq!(request.source.as_deref(), Some(STUB));
     assert!(!app.sources_request());
-    app.loaded(&answer(sample()));
+    app.loaded(&stub_frame(runs()));
     let mut harness = harness(app);
-    assert!(shown(&harness, &unlisted("e2e")));
-    assert_eq!(harness.state().status().source, "castlist");
+    assert!(shown(&harness, &unlisted("#source の e2e")));
+    assert_eq!(harness.state().status().source, STUB);
     assert_eq!(harness.state().status().sources, "");
+    // 一覧を知らない間は、入口の名を URL に残す。
+    assert_eq!(url(&harness), "#source=e2e");
     // 「読み直す」: frame と一緒に、一覧も読み直す。
     press(&mut harness, RELOAD);
-    assert_eq!(
-        harness
-            .state_mut()
-            .poll(NOW + 2000)
-            .expect("読み直す")
-            .source,
-        None
-    );
-    assert!(harness.state_mut().sources_request());
-    harness.state_mut().sources_loaded(two());
-    harness.run();
-    // 一覧に在るので、#source のデータソースに替えて読む（読んでいた castlist の答えは捨てる）。
-    assert_eq!(harness.state().status().source, STUB);
-    harness.state_mut().loaded(&answer(sample()));
-    harness.run();
-    assert_eq!(harness.state().status().state, "loading");
-    let request = harness
-        .state_mut()
-        .poll(NOW + 3000)
-        .expect("外のデータソースで読む");
+    let request = harness.state_mut().poll(NOW + 2000).expect("読み直す");
     assert_eq!(request.source.as_deref(), Some(STUB));
+    assert!(harness.state_mut().sources_request());
+    harness.state_mut().listing_loaded(served(two()));
+    harness.run();
+    // 一覧に在る: 読み直さずに（読んでいる答えを捨てずに）、帯を消す。
     harness.state_mut().loaded(&stub_frame(runs()));
     harness.run();
-    assert_eq!(harness.state().status().points, 3);
-    assert!(!shown(&harness, &unlisted("e2e")));
+    assert_eq!(harness.state().status().state, "ready");
+    assert_eq!(harness.state().status().source, STUB);
+    assert!(!shown(&harness, &unlisted("#source の e2e")));
     assert!(harness.query_by_label_contains("#source").is_none());
 }
 
 #[test]
-fn 一覧が読めず_castlist_も届かない時は_もう_1_度と_10_分の読み直しで一覧も読み直す() {
+fn 一覧が読めずに読んでいた入口の名が_届いた一覧に無ければ_決め直して読み直し帯に出す() {
+    let mut app = App::starting("#source=e2e");
+    assert!(app.sources_request());
+    app.sources_failed();
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(runs()));
+    app.listing_loaded(served(vec!["castlist"]));
+    // 一覧に無い: 決め方の次の段（server の既定 castlist）に替えて読み直す（読んでいた答えは捨てる）。
+    assert_eq!(app.status().state, "loading");
+    let request = app.poll(NOW + 1000).expect("決め直したデータソースで読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+    app.loaded(&answer(sample()));
+    assert!(shown(&harness(app), &dropped("e2e")));
+}
+
+#[test]
+fn 一覧が読めず覚えた名が在れば_覚えた名で読み帯に出す() {
+    let mut app = App::new().with_source_memory(Some(STUB.to_owned()));
+    assert!(app.sources_request());
+    app.sources_failed();
+    let request = app.poll(NOW).expect("覚えた名で読む");
+    assert_eq!(request.source.as_deref(), Some(STUB));
+    app.loaded(&stub_frame(runs()));
+    assert!(shown(&harness(app), &unlisted("前に選んだ e2e")));
+}
+
+#[test]
+fn 一覧が読めず入口の名も無ければ_読まずに_一覧を読めないと_もう_1_度を出し_押すと一覧を読み直す() {
+    let mut app = App::new();
+    assert!(app.sources_request());
+    app.sources_failed();
+    assert_eq!(app.poll(NOW), None);
+    assert_eq!(app.status().state, "error");
+    let mut harness = harness(app);
+    assert!(shown(&harness, "データソースの一覧を読めません"));
+    // 自分では一覧を読み直さない（「もう 1 度」で読み直す）。
+    assert!(!harness.state_mut().sources_request());
+    harness.get_by_label(RETRY).click();
+    harness.run();
+    assert!(harness.state_mut().sources_request());
+    assert_eq!(harness.state().status().state, "loading");
+    harness.state_mut().listing_loaded(served(two()));
+    harness.run();
+    let request = harness
+        .state_mut()
+        .poll(NOW + 1000)
+        .expect("server の既定で読む");
+    assert_eq!(request.source.as_deref(), Some("castlist"));
+
+    // 点の種類（結び）で開いて一覧が読めない時も、結びを探さずに同じ画面を出す。
+    let mut app = App::starting("#points=issue-cost");
+    assert!(app.sources_request());
+    app.sources_failed();
+    assert_eq!(app.poll(NOW), None);
+    assert_eq!(app.status().state, "error");
+    assert!(shown(&self::harness(app), "データソースの一覧を読めません"));
+}
+
+#[test]
+fn 一覧が読めず_入口の名のデータソースも届かない時は_もう_1_度と_10_分の読み直しで一覧も読み直す() {
     let mut app = App::starting("#source=e2e");
     assert!(app.sources_request());
     app.sources_failed();
@@ -4657,9 +4847,9 @@ fn 一覧が読めず_castlist_も届かない時は_もう_1_度と_10_分の�
 }
 
 #[test]
-fn source_の名が一覧に無ければ_castlist_で読み_帯に出し_データソースを替えると消える() {
+fn source_の名が一覧に無ければ_server_の既定で読み_帯に出し_データソースを替えると消える() {
     let mut app = App::starting("#source=nope");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -4689,12 +4879,15 @@ fn source_の名が前の名なら_今の名で読み_url_も今の名にし_帯
     // URL に出ているのは前の名なので、開いた時の字を元にせず（書く物とみなし）、ブラウザの入口がすぐ書き替える。
     assert_eq!(opened.state().url_base(), None);
     assert!(!shown(&opened, &dropped("e2e-old")));
-    // 一覧が読めずに castlist で読んでいた: 一覧が届いたら今の名に替えて読む。
+    // 一覧が読めずに前の名で読んでいた: 一覧が届いたら今の名に替えて読む。
     let mut app = App::starting("#source=e2e-old");
     assert!(app.sources_request());
     app.sources_failed();
-    assert!(app.poll(NOW).is_some());
-    app.loaded(&answer(sample()));
+    assert_eq!(
+        app.poll(NOW).expect("前の名で読む").source.as_deref(),
+        Some("e2e-old")
+    );
+    app.failed(Failure::Source);
     app.listing_loaded(listing());
     let request = app.poll(NOW + 1000).expect("今の名で読み直す");
     assert_eq!(request.source.as_deref(), Some(STUB));
@@ -4702,7 +4895,7 @@ fn source_の名が前の名なら_今の名で読み_url_も今の名にし_帯
     let late = harness(app);
     assert_eq!(url(&late), "#source=e2e");
     assert!(!shown(&late, &dropped("e2e-old")));
-    // 読み替えに無い名は、今までどおり castlist で読み、帯に出す。
+    // 読み替えに無い名は、server の既定で読み、帯に出す。
     let mut app = App::starting("#source=nope");
     app.listing_loaded(listing());
     assert!(app.poll(NOW).is_some());
@@ -4754,7 +4947,7 @@ fn データソースの下に_1_点が何を束ねた物かを出す() {
         ["1 点 = モデル・セッション・agent type ごとの 10 分（UTC）"]
     );
     // 英語は、鍵の名を「, 」でつなぐ。
-    let mut en = App::starting("").with_lang(Lang::En);
+    let mut en = starting("").with_lang(Lang::En);
     assert!(en.poll(NOW).is_some());
     en.loaded(&answer(sample()));
     let en = crate::harness(en);
@@ -4813,7 +5006,7 @@ fn unit_line(harness: &Harness<'_, App>) -> Vec<String> {
 #[test]
 fn データソースが問いを断った時は_番号と短い期間で読み直す訳を出す() {
     let mut app = App::starting("#source=e2e");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.failed(Failure::SourceRefused(400));
     let harness = harness(app);
@@ -4828,7 +5021,7 @@ fn データソースが問いを断った時は_番号と短い期間で読み�
 #[test]
 fn 外のデータソースに届いたが答えを読めない時は_届かない時と別の題と訳() {
     let mut app = App::starting("#source=e2e");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.failed(Failure::SourceUnreadable);
     let mut harness = harness(app);
@@ -5127,7 +5320,7 @@ fn kind_at(harness: &Harness<'_, App>, k: usize) -> Pos2 {
 /// データソース tracker を出した画面（データソースの一覧は 3 つ）。
 fn on_tracker() -> Harness<'static, App> {
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     let request = app.poll(NOW).expect("tracker で読む");
     assert_eq!(request.source.as_deref(), Some(TRACKER));
     app.loaded(&stub_frame(issues()));
@@ -5150,7 +5343,7 @@ fn joined_with(usage: Value) -> Harness<'static, App> {
 fn 結びが無ければ点の種類の段を出さず_data_kind_は_source() {
     // 結びを述べない外のデータソースの frame と、結びを捨てた castlist の frame: どちらも今と同じ見え方。
     let mut app = App::starting("#source=e2e");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(runs()));
     let mut harness = harness(app);
@@ -5346,10 +5539,13 @@ fn 入口の_points_はデータソースの一覧を待ち_データソース�
     assert_eq!((status.kind, status.joined.as_str()), ("joined", JOIN));
     // データソースの一覧が届くまで読まない。
     assert_eq!(app.poll(NOW), None);
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     // 一覧の順に、データソースの既定の表を読んで、結びを述べた frame を探す（#source= は読み飛ばす）。
     let request = app.poll(NOW + 1000).expect("castlist を読む");
-    assert_eq!((request.source, request.table), (None, None));
+    assert_eq!(
+        (request.source.as_deref(), request.table),
+        (Some("castlist"), None)
+    );
     assert_eq!(request.from, "2026-11-21T12:34:57Z");
     app.loaded(&answer(sample()));
     let request = app.poll(NOW + 1000).expect("e2e を読む");
@@ -5387,14 +5583,20 @@ fn 入口の_points_はデータソースの一覧を待ち_データソース�
 #[test]
 fn 入口の_points_の結びがどのデータソースにも無ければ_データソースのままで出し帯に訳を出す() {
     let mut app = App::starting("#points=nope");
-    app.sources_loaded(two());
-    assert_eq!(app.poll(NOW).expect("castlist").source, None);
+    app.listing_loaded(served(two()));
+    assert_eq!(
+        app.poll(NOW).expect("castlist").source.as_deref(),
+        Some("castlist")
+    );
     app.loaded(&answer(sample()));
     assert_eq!(app.poll(NOW).expect("e2e").source.as_deref(), Some(STUB));
     app.loaded(&stub_frame(runs()));
     // どのデータソースもみな読めて、見つからない: データソースのまま（castlist）で読む（読めないデータソースが在れば、探しきれなかった訳。別の試験）。
     let request = app.poll(NOW).expect("castlist で読む");
-    assert_eq!((request.source, request.table), (None, None));
+    assert_eq!(
+        (request.source.as_deref(), request.table),
+        (Some("castlist"), None)
+    );
     let status = app.status();
     assert_eq!((status.kind, status.joined.as_str()), ("source", ""));
     assert_eq!(status.join_failure, "missing");
@@ -5408,18 +5610,8 @@ fn 入口の_points_の結びがどのデータソースにも無ければ_デ�
         "#points の結び「nope」を述べた表が見つからないので、データソースのままで出しています。"
     ));
 
-    // 一覧が読めなければ、castlist だけを探す。
-    let mut app = App::starting("#points=nope");
-    assert!(app.sources_request());
-    assert_eq!(app.poll(NOW), None);
-    app.sources_failed();
-    assert_eq!(app.poll(NOW + 1000).expect("castlist").source, None);
-    app.loaded(&answer(sample()));
-    assert_eq!(
-        app.poll(NOW + 1000).expect("データソースのまま").source,
-        None
-    );
-    assert_eq!(app.status().join_failure, "missing");
+    // 一覧が読めなければ、結びを探さない（「一覧を読めない」と「もう 1 度」。
+    // 一覧が読めず入口の名も無ければ_読まずに_一覧を読めないと_もう_1_度を出し_押すと一覧を読み直す の試験）。
 }
 
 #[test]
@@ -5524,21 +5716,21 @@ fn castlist_の既定の画面で_usage_events_を選ぶと_使用量と出来�
         (status.kind, status.joined.as_str()),
         ("joined", "usage-events")
     );
-    // castlist には source を付けず、表の名を付ける。
+    // castlist にも source を付け、表の名を付ける。
     let first = harness.state_mut().poll(NOW + 1000).expect("使用量の表");
     assert_eq!(
         (first.source.as_deref(), first.table.as_deref()),
-        (None, Some("usage"))
+        (Some("castlist"), Some("usage"))
     );
     assert_eq!(
         first.path(),
-        "/api/frame?from=2026-10-28T12:34:57Z&to=2026-11-28T12:34:57Z&table=usage"
+        "/api/frame?from=2026-10-28T12:34:57Z&to=2026-11-28T12:34:57Z&source=castlist&table=usage"
     );
     harness.state_mut().loaded(&answer(sample()));
     let second = harness.state_mut().poll(NOW + 1000).expect("出来事の表");
     assert_eq!(
         (second.source.as_deref(), second.table.as_deref()),
-        (None, Some("events"))
+        (Some("castlist"), Some("events"))
     );
     harness.state_mut().loaded(&events());
     harness.run();
@@ -5562,8 +5754,11 @@ fn castlist_の既定の画面で_usage_events_を選ぶと_使用量と出来�
 fn 結びを探す間に読めないデータソースが在れば_探しきれなかった訳を出し_結びを残して読み直しで探し直す()
  {
     let mut app = App::starting("#points=issue-cost");
-    app.sources_loaded(three());
-    assert_eq!(app.poll(NOW).expect("castlist").source, None);
+    app.listing_loaded(served(three()));
+    assert_eq!(
+        app.poll(NOW).expect("castlist").source.as_deref(),
+        Some("castlist")
+    );
     app.loaded(&answer(sample()));
     assert_eq!(app.poll(NOW).expect("e2e").source.as_deref(), Some(STUB));
     app.failed(Failure::Source);
@@ -5595,8 +5790,9 @@ fn 結びを探す間に読めないデータソースが在れば_探しきれ�
             .state_mut()
             .poll(NOW + 2000)
             .expect("castlist")
-            .source,
-        None
+            .source
+            .as_deref(),
+        Some("castlist")
     );
     harness.state_mut().loaded(&answer(sample()));
     assert!(harness.state_mut().poll(NOW + 2000).is_some());
@@ -5617,14 +5813,20 @@ fn 結びを探す間に読めないデータソースが在れば_探しきれ�
 
     // 10 分の読み直しでも探し直す（どのデータソースも読めなかった時も、探しきれなかった訳）。
     let mut app = App::starting("#points=issue-cost");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     for _ in 0..3 {
         assert!(app.poll(NOW).is_some());
         app.failed(Failure::Busy);
     }
     assert_eq!(app.status().join_failure, "unsearched");
     assert_eq!(app.poll(NOW + REFRESH_MS - 1), None);
-    assert_eq!(app.poll(NOW + REFRESH_MS).expect("探し直す").source, None);
+    assert_eq!(
+        app.poll(NOW + REFRESH_MS)
+            .expect("探し直す")
+            .source
+            .as_deref(),
+        Some("castlist")
+    );
 }
 
 #[test]
@@ -5682,11 +5884,14 @@ fn データソースの一覧が届いたら_出している_frame_の手がか
         on: "session".to_owned(),
         require: Require::Left(0),
     });
-    let mut app = App::new();
+    // 一覧の前に frame を出すのは、一覧が読めずに入口の名で読んだ時（一覧が届くまで、今のデータソースだけを知る）。
+    let mut app = App::starting("#source=castlist");
+    assert!(app.sources_request());
+    app.sources_failed();
     assert!(app.poll(NOW).is_some());
     app.loaded(&frame);
     assert_eq!(app.status().kinds, "usage-events,usage-work");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert_eq!(app.status().kinds, "usage-events,usage-work,cost-runs");
 }
 
@@ -5721,13 +5926,16 @@ fn データソースの一覧の表の一覧で_表の名の無い結びの項�
     };
     // 表の一覧が無ければ、違う表とみなして捨てる。
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(listed(None));
+    app.listing_loaded(served(listed(None)));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(named.clone()));
     assert_eq!(app.status().kinds, "");
     // 一覧の初めが issues なら、同じ表。
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(listed(Some(vec!["issues".to_owned(), "events".to_owned()])));
+    app.listing_loaded(served(listed(Some(vec![
+        "issues".to_owned(),
+        "events".to_owned(),
+    ]))));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(named));
     assert_eq!(app.status().kinds, JOIN);
@@ -5743,19 +5951,19 @@ fn frame_の手がかりの表の一覧で_データソースの一覧に表の�
         {"name": "events"},
     ]);
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(named.clone()));
     // 届いた frame の表の一覧の初めが issues なので、表の名の無い結びの項と同じ表。
     assert_eq!(app.status().kinds, JOIN);
     // 表の無い一覧が後から届いても、frame から覚えた表の一覧は残る。
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert_eq!(app.status().kinds, JOIN);
 
     // 初めが別の表（events）なら、既定の表ではないので、今までどおり捨てる。
     named["hints"]["tables"] = json!([{"name": "events"}, {"name": "issues"}]);
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(named));
     assert_eq!(app.status().kinds, "");
@@ -5764,11 +5972,11 @@ fn frame_の手がかりの表の一覧で_データソースの一覧に表の�
 /// 外のデータソースの一覧を渡して `hash` で開き、castlist の初めの答えを出した画面。
 fn sourced(hash: &str) -> Harness<'static, App> {
     let mut app = App::starting(hash);
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     let request = app.poll(NOW).expect("初めの読み");
-    match request.source {
+    match request.source.as_deref() {
+        Some("castlist") | None => app.loaded(&answer(sample())),
         Some(_) => app.loaded(&stub_frame(runs())),
-        None => app.loaded(&answer(sample())),
     }
     harness(app)
 }
@@ -5776,9 +5984,9 @@ fn sourced(hash: &str) -> Harness<'static, App> {
 /// 今のデータソースの答えを渡す（castlist か外のデータソース）。
 fn answer_now(harness: &mut Harness<'_, App>, at: i64) {
     let request = harness.state_mut().poll(at).expect("読み直す");
-    match request.source {
+    match request.source.as_deref() {
+        Some("castlist") | None => harness.state_mut().loaded(&answer(sample())),
         Some(_) => harness.state_mut().loaded(&stub_frame(runs())),
-        None => harness.state_mut().loaded(&answer(sample())),
     }
     harness.run();
 }
@@ -5790,7 +5998,7 @@ fn url(harness: &Harness<'_, App>) -> String {
 #[test]
 fn url_の字は_初めの答えの後に決まり_開いた字を元にし_見る人が替えた条件を書く() {
     // 初めの答えの前は無い（欄がまだ決まっていない）。
-    let mut app = App::starting("#view=space&days=7");
+    let mut app = starting("#view=space&days=7");
     assert_eq!(app.url(), None);
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
@@ -5822,7 +6030,7 @@ fn url_の字は_初めの答えの後に決まり_開いた字を元にし_見�
 
 #[test]
 fn 答えの前に見る人が条件を替えたら_元を持たない() {
-    let mut app = App::starting("#days=7");
+    let mut app = starting("#days=7");
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
     press(&mut harness, "90 日");
@@ -5836,7 +6044,7 @@ fn 答えの前に見る人が条件を替えたら_元を持たない() {
 #[test]
 fn url_の_lang_は_開いた_url_に在ったか_言語を替えた時だけ書く() {
     let lang = |hash: &str| {
-        let mut app = App::starting(hash).with_lang(Lang::En);
+        let mut app = starting(hash).with_lang(Lang::En);
         assert!(app.poll(NOW).is_some());
         app.loaded(&answer(sample()));
         let mut harness = harness(app);
@@ -5877,7 +6085,7 @@ fn データソースを替えると見る人の選んだ欄の印は外れ_読�
     assert_eq!(url(&harness), "#y=runs&source=e2e");
     press_source(&mut harness, "castlist");
     answer_now(&mut harness, NOW + 1000);
-    assert_eq!(url(&harness), "");
+    assert_eq!(url(&harness), "#source=castlist");
     press_source(&mut harness, STUB);
     answer_now(&mut harness, NOW + 2000);
     assert_eq!(harness.state().status().y, "minutes");
@@ -5900,7 +6108,7 @@ fn 今の言語と今の図を押し直しても_url_の字は替わらず_答�
     press(&mut opened, "散布図");
     assert_eq!(url(&opened), "");
     // 答えの前に押し直しても、見る人が替えたとはみなさない（開いた字を元にする）。
-    let mut app = App::starting("#x=model&play=0");
+    let mut app = starting("#x=model&play=0");
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
     choose_lang(&mut harness, "日本語");
@@ -5964,7 +6172,7 @@ fn 並べる列が答えに無ければ初めの並べで開き_開いただけ�
 fn 入口の_url_の目と選んだ点と並べは_データソースを替えたら当てずに捨てる() {
     // 答えの前にデータソースを替える: 外のデータソースの初めの答えに、開いた URL の目を当てない。
     let mut app = App::starting("#view=space&eye=-1.10,0.60,5.20&sort=runs");
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     let mut harness = harness(app);
     press_source(&mut harness, STUB);
@@ -5978,7 +6186,7 @@ fn 入口の_url_の目と選んだ点と並べは_データソースを替え�
     // 開いて初めの答えに当てた値も、データソースを替えて戻しても、当て直さない。
     let mut harness = started("#view=space&eye=-1.10,0.60,5.20");
     assert_eq!(harness.state().status().eye, "-1.10,0.60,5.20");
-    harness.state_mut().sources_loaded(two());
+    harness.state_mut().listing_loaded(served(two()));
     harness.run();
     press_source(&mut harness, STUB);
     answer_now(&mut harness, NOW + 1000);
@@ -6502,7 +6710,7 @@ fn 描く速さの板は_初めは出さず_f_で出して消し_url_に残る()
 
 #[test]
 fn 描く速さの板は_url_の_fps_1_で開き_チェックで閉じ_散布図では出さない() {
-    let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Recorder::default()));
+    let mut app = starting("#view=space&fps=1").with_renderer(Box::new(Recorder::default()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -6555,7 +6763,7 @@ fn 描く速さの板の_gpu_の行は_webgpu_なら長さ_webgl2_なら測れ�
             "none",
         ),
     ] {
-        let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Clocked(timing)));
+        let mut app = starting("#view=space&fps=1").with_renderer(Box::new(Clocked(timing)));
         assert!(app.poll(NOW).is_some());
         app.loaded(&answer(sample()));
         let mut harness = harness(app);
@@ -6569,7 +6777,7 @@ fn 描く速さの板の_gpu_の行は_webgpu_なら長さ_webgl2_なら測れ�
 
 #[test]
 fn 狭い窓では_描く速さの板を右下の_1_行に縮める() {
-    let mut app = App::starting("#view=space&fps=1").with_renderer(Box::new(Clocked(Timing::Able)));
+    let mut app = starting("#view=space&fps=1").with_renderer(Box::new(Clocked(Timing::Able)));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = Harness::builder()
@@ -6683,7 +6891,7 @@ fn no_hidden(harness: &Harness<'_, App>, what: &str) {
 #[test]
 fn データソースから来た字は_どの画面でも_消える字を印にして描く() {
     // 空間の点の形も、額で描く（形の凡例の段の字）。
-    let mut app = App::starting("#shape=cost");
+    let mut app = starting("#shape=cost");
     assert!(app.poll(NOW).is_some());
     app.loaded(&hidden_frame());
     let mut harness = harness(app);
@@ -6710,7 +6918,7 @@ fn データソースから来た字は_どの画面でも_消える字を印に
 
 #[test]
 fn 印に替えても_frame_の値と_data_の欄は替えない() {
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded(&hidden_frame());
     let mut harness = harness(app);
@@ -6765,7 +6973,7 @@ fn with_hidden(mut frame: Value) -> Value {
 #[test]
 fn 結んだ点の画面も_消える字を印にして描く() {
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(with_hidden(issues())));
     let mut harness = harness(app);
@@ -6801,7 +7009,7 @@ const GEAR_STOPPED: &str = "設定（自動の読み直しは止めている）"
 fn 自動の読み直しは_選んだ間ごとに_前に読み始めた時から数える() {
     for refresh in [Refresh::Five, Refresh::Ten, Refresh::Thirty, Refresh::Hour] {
         let ms = refresh.ms().unwrap();
-        let mut app = App::new().with_refresh(refresh);
+        let mut app = fresh().with_refresh(refresh);
         assert!(app.poll(NOW).is_some());
         app.loaded(&answer(sample()));
         assert_eq!(app.poll(NOW + ms - 1), None, "{refresh:?}");
@@ -6809,12 +7017,12 @@ fn 自動の読み直しは_選んだ間ごとに_前に読み始めた時から
     }
     // 既定は 10 分（今までの間）。
     assert_eq!(Refresh::default().ms(), Some(REFRESH_MS));
-    assert_eq!(App::new().refresh(), Refresh::Ten);
+    assert_eq!(fresh().refresh(), Refresh::Ten);
 }
 
 #[test]
 fn 止めると_間では読まず_読み直す_と期間の選び替えでは読む() {
-    let mut app = App::new().with_refresh(Refresh::Off);
+    let mut app = fresh().with_refresh(Refresh::Off);
     // 初めの読みは、止めていても読む。
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
@@ -6837,7 +7045,7 @@ fn 止めると_間では読まず_読み直す_と期間の選び替えでは�
 fn 間を選び替えると_前に読み始めた時から新しい間で数え直し_過ぎていればすぐ読む() {
     let minute = 60_000;
     // 延ばす: 10 分 → 30 分。10 分では読まず、30 分で読む。
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     assert_eq!(app.poll(NOW + 9 * minute), None);
@@ -6846,7 +7054,7 @@ fn 間を選び替えると_前に読み始めた時から新しい間で数え�
     assert_eq!(app.poll(NOW + 30 * minute - 1), None);
     assert!(app.poll(NOW + 30 * minute).is_some());
     // 縮める: 10 分 → 5 分。もう 6 分たっていれば、すぐ読む。
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     assert_eq!(app.poll(NOW + 6 * minute), None);
@@ -7063,7 +7271,7 @@ fn 設定の画面を開いている間は_space_で再生せず_esc_は時の�
 #[test]
 fn 間の選び替えと設定の開け閉めは_url_を書き出す印にしない() {
     // 初めの答えの前に間を替えても、開いて初めの答えの URL の元を持つ（言語を替えた時は持たない）。
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.choose_refresh(Refresh::Thirty);
     app.loaded(&answer(sample()));
@@ -7081,7 +7289,7 @@ fn 間の選び替えと設定の開け閉めは_url_を書き出す印にしな
 #[test]
 fn 設定の画面を開いている間は_左の盤を描かないので_データソースの切り替えの中心を空にする() {
     let mut app = App::new();
-    app.sources_loaded(two());
+    app.listing_loaded(served(two()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     let mut harness = harness(app);
@@ -7134,7 +7342,7 @@ const LOGS: &[(&str, &str, f64)] = &[
 
 /// 記録の表の初めの答えを出した画面（`append` なら手がかり `appendOnly`）。
 fn logs_app(append: bool) -> App {
-    let mut app = App::new();
+    let mut app = fresh();
     let request = app.poll(NOW).expect("初めの読み");
     app.loaded(&log_frame(&request, LOGS, append));
     app
@@ -7142,7 +7350,7 @@ fn logs_app(append: bool) -> App {
 
 /// 31 日の期間の全部を読む問い（`at` に読み始めた時）。
 fn whole(at: i64) -> Request {
-    Request::back(at, Period::Month.seconds())
+    back(at, Period::Month.seconds())
 }
 
 #[test]
@@ -7165,7 +7373,7 @@ fn 足すだけの表は_自動の読み直しで持つ答えの終わりから_
         Request {
             from: "2026-11-28T09:34:56Z".to_owned(),
             to: "2026-11-28T12:44:56Z".to_owned(),
-            source: None,
+            source: Some(SOURCE.to_owned()),
             table: None,
             next: None,
         }
@@ -7249,14 +7457,14 @@ fn 手がかりの無い表と途中までの答えと時刻の無い行の在�
     let mut app = logs_app(false);
     assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
     // 途中まで。
-    let mut app = App::new();
+    let mut app = fresh();
     let request = app.poll(NOW).unwrap();
     let mut frame = log_frame(&request, LOGS, true);
     frame.truncated = true;
     app.loaded(&frame);
     assert_eq!(app.poll(NOW + REFRESH_MS), Some(whole(NOW + REFRESH_MS)));
     // 時刻の無い行。
-    let mut app = App::new();
+    let mut app = fresh();
     let request = app.poll(NOW).unwrap();
     let mut json = log_frame(&request, LOGS, true).to_json();
     json["values"][0][0] = Value::Null;
@@ -7316,9 +7524,9 @@ fn 読めなかった後も_持つ答えがあれば次も読み足す() {
 
 #[test]
 fn 期間が_3_時間より短ければ_読み足しの窓は期間の初めから() {
-    let mut app = App::starting("#hours=1");
+    let mut app = starting("#hours=1");
     let request = app.poll(NOW).expect("初めの読み");
-    assert_eq!(request, Request::back(NOW, Period::Hour.seconds()));
+    assert_eq!(request, back(NOW, Period::Hour.seconds()));
     app.loaded(&log_frame(
         &request,
         &[("2026-11-28T12:00:00Z", "a", 1.0)],
@@ -7326,7 +7534,7 @@ fn 期間が_3_時間より短ければ_読み足しの窓は期間の初めか�
     ));
     let at = NOW + REFRESH_MS;
     let request = app.poll(at).expect("読み足し");
-    assert_eq!(request, Request::back(at, Period::Hour.seconds()));
+    assert_eq!(request, back(at, Period::Hour.seconds()));
     // 窓が期間の全部なので、持つ行（a）も読んだ物で置き換わる。
     app.loaded(&log_frame(
         &request,
@@ -7364,13 +7572,13 @@ fn 期間を選び替えると全部を読み_その読みが届かなくても�
     let mut harness = harness(logs_app(true));
     press(&mut harness, "7 日");
     let at = NOW + 1000;
-    let week = Request::back(at, Period::Week.seconds());
+    let week = back(at, Period::Week.seconds());
     assert_eq!(harness.state_mut().poll(at), Some(week));
     harness.state_mut().failed(Failure::Busy);
     let at = at + REFRESH_MS;
     assert_eq!(
         harness.state_mut().poll(at),
-        Some(Request::back(at, Period::Week.seconds()))
+        Some(back(at, Period::Week.seconds()))
     );
 }
 
@@ -7386,7 +7594,7 @@ fn appending(mut json: Value) -> Value {
 /// 結んだ点で、結ぶ表を 2 つ読み終えた画面（`usage` が `appendOnly` か）。
 fn joined_appending(usage_append: bool) -> Harness<'static, App> {
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(appending(issues())));
     let mut harness = harness(app);
@@ -7488,7 +7696,7 @@ fn log_page(request: &Request, rows: &[(&str, &str, f64)], next: Option<&str>) -
 /// 「止めない」で初めの問いを出し、heptascope の server が止めた初めのページ（行は `LOGS` の初めの 1 つ・印 `next`）を渡した画面と、
 /// 初めの問い。
 fn following(next: &str) -> (App, Request) {
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).expect("初めの読み");
     app.loaded_cut(&log_page(&first, &LOGS[..1], Some(next)), Cut::Pages);
     (app, first)
@@ -7506,7 +7714,7 @@ fn continued(first: &Request, next: &str) -> Request {
 fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終えた答えで選ぶ() {
     // 全部を 1 度に読んだ画面で点を 1 つずつ選び、その URL を作る。初めのページ（a・b）だけの答えでは見つからない点（続きの
     // ページの行 c の点）の URL を使う。
-    let mut full = App::starting("#view=space");
+    let mut full = starting("#view=space");
     let request = full.poll(NOW).expect("初めの読み");
     full.loaded(&log_frame(&request, LOGS, false));
     let mut harness = harness(full);
@@ -7522,7 +7730,7 @@ fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終�
         }
     }
     let in_first_page = |written: &str| {
-        let mut app = App::starting(written);
+        let mut app = starting(written);
         let request = app.poll(NOW).expect("初めの読み");
         app.loaded(&log_frame(&request, &LOGS[..2], false));
         !crate::harness(app).state().status().selected.is_empty()
@@ -7534,7 +7742,7 @@ fn 入口の_url_の選んだ点が続きの行に在れば_続きを読み終�
     assert!(written.contains("pick="), "{written}");
 
     // その URL を「止めない」で開く: 初めのページ（a・b）には c が無いが、続きを読む間は選びを捨てない。
-    let mut app = App::starting(&written).with_read_limit(ReadLimit::All);
+    let mut app = starting(&written).with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).expect("初めの読み");
     app.loaded_cut(&log_page(&first, &LOGS[..2], Some("p2")), Cut::Pages);
     let mut harness = crate::harness(app);
@@ -7588,7 +7796,7 @@ fn 止めないで_header_と続きの印が在れば_初めの問いのまま�
     assert_eq!(request, continued(&first, token));
     assert_eq!(
         request.path(),
-        "/api/frame?from=2026-10-28T12:34:56Z&to=2026-11-28T12:34:56Z&next=p%202%2B%26%23%E6%97%A5%E6%9C%AC"
+        "/api/frame?from=2026-10-28T12:34:56Z&to=2026-11-28T12:34:56Z&source=castlist&next=p%202%2B%26%23%E6%97%A5%E6%9C%AC"
     );
     let mut harness = harness(app);
     assert!(shown(
@@ -7631,7 +7839,7 @@ fn 止めないで_header_と続きの印が在れば_初めの問いのまま�
             .is_none()
     );
     // 行は、1 度に読んだ物と同じ順（列ごとに足した）。
-    let mut whole_app = App::new();
+    let mut whole_app = fresh();
     let request = whole_app.poll(NOW).unwrap();
     whole_app.loaded(&log_frame(&request, LOGS, false));
     assert_eq!(harness.state().status().points, whole_app.status().points);
@@ -7647,7 +7855,7 @@ fn 止めないで_header_と続きの印が在れば_初めの問いのまま�
 #[test]
 fn 止めないでも_header_か続きの印の無い答えは続けない() {
     // header は在るが、続きの印が無い。
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).unwrap();
     let mut page = log_page(&first, LOGS, Some("x"));
     page.next = None;
@@ -7665,13 +7873,13 @@ fn 止めないでも_header_か続きの印の無い答えは続けない() {
         "途中まで: 読む大きさの上限で止めました。期間を短くすると、全部を読めます。"
     ));
     // 印は在るが、header が無い（データソースが切った・古い server）。
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).unwrap();
     app.loaded(&log_page(&first, LOGS, Some("x")));
     assert_eq!(app.poll(NOW + 1000), None);
     assert_eq!(app.status().cut_by, "source");
     // 「止める」なら、header と印が在っても続けない。
-    let mut app = App::new();
+    let mut app = fresh();
     assert_eq!(app.read_limit(), ReadLimit::Stop);
     let first = app.poll(NOW).unwrap();
     app.loaded_cut(&log_page(&first, LOGS, Some("x")), Cut::Pages);
@@ -7857,7 +8065,7 @@ fn 足すだけの表は_続きを読み終えた後だけ読み足し_止めた
         frame
     };
     // 読み終えた: 次の自動の読み直しは、直近だけを読み足す。
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).unwrap();
     app.loaded_cut(&page(&first, &LOGS[..1], Some("a")), Cut::Pages);
     assert!(app.poll(NOW + 1000).is_some());
@@ -7869,7 +8077,7 @@ fn 足すだけの表は_続きを読み終えた後だけ読み足し_止めた
     assert_eq!(request.from, "2026-11-28T09:34:56Z");
     assert_eq!(request.next, None);
     // 止めた: 次は期間の全部を読む。
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     let first = app.poll(NOW).unwrap();
     app.loaded_cut(&page(&first, &LOGS[..1], Some("a")), Cut::Pages);
     app.stop_following();
@@ -7879,7 +8087,7 @@ fn 足すだけの表は_続きを読み終えた後だけ読み足し_止めた
 #[test]
 fn 結んだ点は_表ごとに続きを読み終えてから結ぶ() {
     let mut app = App::starting("#source=tracker").with_read_limit(ReadLimit::All);
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(issues()));
     let mut harness = harness(app);
@@ -7919,7 +8127,7 @@ fn 結んだ点は_表ごとに続きを読み終えてから結ぶ() {
 #[test]
 fn データソースが切った表と上限で止めた表を結んだ点は_止めないへ替えると初めから読み直す() {
     let mut app = App::starting("#source=tracker");
-    app.sources_loaded(three());
+    app.listing_loaded(served(three()));
     assert!(app.poll(NOW).is_some());
     app.loaded(&stub_frame(issues()));
     let mut harness = harness(app);
@@ -7990,13 +8198,13 @@ fn 設定の画面の読む量を選ぶとすぐ効いて覚える印が立ち_�
     assert_eq!(harness.state().status().read_limit_at, "");
     assert_eq!(harness.state().status().topics_at, "");
     // 全部を出している時に替えても、読み直さない（次の読みから効く）。
-    let mut app = App::new();
+    let mut app = fresh();
     assert!(app.poll(NOW).is_some());
     app.loaded(&answer(sample()));
     app.choose_read_limit(ReadLimit::All);
     assert_eq!(app.poll(NOW + 1000), None);
     // 覚えた値で開く（with_read_limit）時は、覚え直す印を立てない。
-    let mut app = App::new().with_read_limit(ReadLimit::All);
+    let mut app = fresh().with_read_limit(ReadLimit::All);
     assert_eq!(app.read_limit(), ReadLimit::All);
     assert_eq!(app.take_read_limit(), None);
 }
