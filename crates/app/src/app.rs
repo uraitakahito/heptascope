@@ -490,6 +490,8 @@ pub struct App {
     ring: Option<Pos2>,
     /// 最後に描いた散布図で、X・Y に区画の帯と境の線を描いたか。
     scatter_bands: [bool; 2],
+    /// 最後に描いた散布図で描いた点の数か、上限を越えて描かなかった訳（`data-drawn`・知らせの帯）。
+    scatter_plotted: Plotted,
     /// 絞りの字（表の枚の上の欄と、しまった帯の欄）。
     filter: String,
     /// 絞りの版（絞りの字か答えが替わるたびに進める。表の行を拾い直す）。
@@ -1981,7 +1983,13 @@ impl App {
                 (true, true) => "true",
                 (true, false) => "false",
             },
-            drawn: if seen { self.room.drawn } else { 0 },
+            drawn: if seen {
+                self.room.drawn
+            } else if self.layout.visible().contains(&Pane::Scatter) {
+                self.scatter_plotted.drawn()
+            } else {
+                0
+            },
             probe: match (seen, self.room.probe) {
                 (true, Some(at)) => format!("{:.1},{:.1}", at.x, at.y),
                 _ => String::new(),
@@ -2564,6 +2572,12 @@ impl App {
                 }
                 (None, _) => {}
             }
+            // 散布図の点が多すぎて描かなかった（訳は、前の枚で描いた散布図の物）。
+            if self.layout.visible().contains(&Pane::Scatter)
+                && let Some(line) = self.scatter_plotted.notice()
+            {
+                lines.push(line);
+            }
         }
         // 結べない訳・見つからない結び・データソースの読み替えは、前に読めた行を出している時だけ（読めていなければ、中央に出す）。
         let shown = self.loaded.is_some();
@@ -3091,6 +3105,7 @@ impl App {
             plotted: &mut self.plotted,
             ring: &mut self.ring,
             scatter_bands: &mut self.scatter_bands,
+            scatter_plotted: &mut self.scatter_plotted,
             hovered: &mut self.hovered,
             matched: &self.matched,
             sheet: &mut self.sheet,
@@ -3130,6 +3145,7 @@ struct Panes<'a> {
     plotted: &'a mut Option<egui_plot::PlotTransform>,
     ring: &'a mut Option<Pos2>,
     scatter_bands: &'a mut [bool; 2],
+    scatter_plotted: &'a mut Plotted,
     hovered: &'a mut Option<usize>,
     /// 点ごとに、絞りに合うか。
     matched: &'a [bool],
@@ -3181,6 +3197,14 @@ impl egui_tiles::Behavior<Pane> for Panes<'_> {
                     *self.plotted = Some(drawn.transform);
                     *self.ring = drawn.ring;
                     *self.scatter_bands = drawn.bands;
+                    // 知らせの帯は点の前に描くので、描くかが替わったら、次の枚で帯を描き直す。
+                    let refused = |plotted: &Plotted| matches!(plotted, Plotted::Refused(_));
+                    if *self.scatter_plotted != drawn.plotted
+                        && (refused(&*self.scatter_plotted) || refused(&drawn.plotted))
+                    {
+                        ui.ctx().request_repaint();
+                    }
+                    *self.scatter_plotted = drawn.plotted;
                 }
                 Pane::Space => self.room.show(ui, self.view, self.lens, self.matched),
                 Pane::Table => {
@@ -4251,9 +4275,6 @@ fn scatter(
     // 選んだ点の、画面の上の位置と半径（窓の外の点でも描く。絞りで隠した点には描かない）。
     let mut ring: Option<(Pos2, f32)> = None;
     let chosen_i = chosen.as_ref().map(|(_, i)| *i);
-    let mut shapes = Vec::with_capacity(dots.order.len());
-    // 窓の外の点（先に描くので、窓の内の点の下になる）。
-    let mut faint = Vec::new();
     // カテゴリの区画の帯と境の線（点の下）。名の字が出ない軸（区画 1 つが [`NAME_SHOWN`] 以下）は描かない（寄せると出てくる）。
     // 塗るのは 1 本の軸だけ（2 本を塗ると市松になる。X、X に描かなければ Y）。境の線は、描く軸にはみな引く。
     let found = [ax, ay].map(|axis| bands(view, axis));
@@ -4308,34 +4329,38 @@ fn scatter(
             });
         ratio_lines(&painter, &plot.transform, ks);
     }
-    for &i in &dots.order {
+    // 描く点の、画面の上の位置（図の枠（点の半径の分を足した所）の外の点と、絞りに合わない点は描かない: 無い）。
+    let place = |i: usize| {
         let [px, py] = dots.at[i];
         let pos = plot
             .transform
             .position_from_point(&egui_plot::PlotPoint::new(px, py));
-        if !frame.expand(RADIUS_MAX).contains(pos) {
+        (frame.expand(RADIUS_MAX).contains(pos) && matched.get(i).copied().unwrap_or(false))
+            .then_some(pos)
+    };
+    // 描く点の数が上限を越えたら、点の網の目を作らず、指の下の点・押した点も探さない（訳は知らせの帯に出す）。
+    let plotted = Plotted::of(dots.order.iter().filter(|&&i| place(i).is_some()).count());
+    // 窓の外の点（先に足すので、窓の内の点の下になる）と、窓の内の点（画面の上の中心・半径・色）。
+    let mut faint = Vec::new();
+    let mut inside = Vec::with_capacity(plotted.drawn());
+    let order: &[usize] = if plotted.drawn() > 0 {
+        &dots.order
+    } else {
+        &[]
+    };
+    for &i in order {
+        let Some(pos) = place(i) else {
             continue;
-        }
-        if !matched.get(i).copied().unwrap_or(false) {
-            continue;
-        }
+        };
         let radius = dots.radius[i];
         if chosen_i == Some(i) {
             ring = Some((pos, radius));
         }
         if !window.is_none_or(|w| view.t_ms(i).is_some_and(|t| w.contains(t))) {
-            faint.push(egui::Shape::circle_filled(
-                pos,
-                radius,
-                OUTSIDE.gamma_multiply(OUTSIDE_FADE),
-            ));
+            faint.push((pos, radius, OUTSIDE.gamma_multiply(OUTSIDE_FADE)));
             continue;
         }
-        shapes.push(egui::Shape::circle_filled(
-            pos,
-            radius,
-            dots.color[i].gamma_multiply(0.55),
-        ));
+        inside.push((pos, radius, dots.color[i].gamma_multiply(0.55)));
         // 指の下の点と、押した点（窓の内で、絞りに合う点だけ。円から 4 点の内でいちばん近い点）。
         for (at, best) in [(pointer, &mut nearest), (pressed, &mut hit)] {
             if let Some(at) = at {
@@ -4346,8 +4371,13 @@ fn scatter(
             }
         }
     }
-    painter.extend(faint);
-    painter.extend(shapes);
+    if plotted.drawn() > 0 {
+        let texture = dot_texture(ui.ctx());
+        painter.add(egui::Shape::mesh(dot_mesh(
+            texture,
+            faint.into_iter().chain(inside),
+        )));
+    }
     if let Some((i, _, at)) = hit
         && let Some(key) = Chosen::of(view, i)
     {
@@ -4371,6 +4401,7 @@ fn scatter(
         transform: plot.transform,
         ring: ring.map(|(at, _)| at),
         bands: banded,
+        plotted,
     }
 }
 
@@ -4386,6 +4417,112 @@ struct Scattered {
     ring: Option<Pos2>,
     /// X・Y に区画の帯と境の線を描いたか。
     bands: [bool; 2],
+    /// 描いた点の数か、上限を越えて描かなかった訳。
+    plotted: Plotted,
+}
+
+/// 散布図に描く点（図の枠の内で、絞りに合う点）の上限。点は 1 つの網の目（[`dot_mesh`]）で描き、egui-wgpu が、その枚の網の目を全て
+/// 1 つの頂点の buffer と 1 つの index の buffer に入れる。egui-wgpu 0.37.0 は、buffer が足りないと、容量を「前の 2 倍」と「要る大きさ」の
+/// 大きい方に広げる（`renderer.rs` の 1018〜1022 行・1063〜1068 行）。点 1 つは頂点 4 つ（80 byte）と index 6 つ（24 byte）なので、150 万点で
+/// 120 MB、2 倍に広げても 240 MB で、wgpu の既定の buffer の限り（256 MiB。画面は限りを上げていない）の内に、ほかの部品の分を残す。
+/// egui-wgpu を上げたら広げ方を見直す（試験 `散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_256_MiB_を越えない`）。
+const SCATTER_DOTS_MAX: usize = 1_500_000;
+
+/// 散布図の点の円の字の一辺（texel）。字の円は、縁の 1 texel の内でぼかす。
+const DOT_TEXTURE: usize = 32;
+
+/// 散布図で描いた点の数か、描かなかった訳（`data-drawn`・知らせの帯）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plotted {
+    /// 描いた点の数。
+    Drawn(usize),
+    /// 描く点（この数）が上限（[`SCATTER_DOTS_MAX`]）を越えたので、描かなかった。
+    Refused(usize),
+}
+
+impl Default for Plotted {
+    /// まだ描いていない（0 点を描いたのと同じ）。
+    fn default() -> Self {
+        Self::Drawn(0)
+    }
+}
+
+impl Plotted {
+    /// 描く点の数から。
+    fn of(count: usize) -> Self {
+        if count > SCATTER_DOTS_MAX {
+            Self::Refused(count)
+        } else {
+            Self::Drawn(count)
+        }
+    }
+
+    /// 描いた点の数（描かなかった時は 0）。
+    fn drawn(self) -> usize {
+        match self {
+            Self::Drawn(count) => count,
+            Self::Refused(_) => 0,
+        }
+    }
+
+    /// 知らせの帯の字（上限を越えて描かなかった時だけ）。
+    fn notice(self) -> Option<String> {
+        match self {
+            Self::Refused(count) => {
+                Some(t_args("notice-scatter-over", &[("points", count.into())]))
+            }
+            Self::Drawn(_) => None,
+        }
+    }
+}
+
+/// 散布図の点の円の字（白い円。一辺 [`DOT_TEXTURE`] texel）の画素。
+fn dot_image() -> egui::ColorImage {
+    let half = DOT_TEXTURE as f32 / 2.0;
+    // 円の半径（縁の 1 texel は、外へ向けて薄くする）。
+    let radius = half - 1.0;
+    let pixels = (0..DOT_TEXTURE * DOT_TEXTURE)
+        .map(|k| {
+            let x = (k % DOT_TEXTURE) as f32 + 0.5 - half;
+            let y = (k / DOT_TEXTURE) as f32 + 0.5 - half;
+            let alpha = (radius + 0.5 - x.hypot(y)).clamp(0.0, 1.0);
+            Color32::from_white_alpha((alpha * 255.0).round() as u8)
+        })
+        .collect();
+    egui::ColorImage::new([DOT_TEXTURE; 2], pixels)
+}
+
+/// 散布図の点の円の字（初めの 1 度だけ作り、egui の memory に置く）。
+fn dot_texture(ctx: &egui::Context) -> egui::TextureId {
+    let id = egui::Id::new("scatter-dot");
+    if let Some(texture) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return texture.id();
+    }
+    let texture = ctx.load_texture("scatter-dot", dot_image(), egui::TextureOptions::LINEAR);
+    let at = texture.id();
+    ctx.data_mut(|d| d.insert_temp(id, texture));
+    at
+}
+
+/// 散布図の点の網の目: 点（画面の上の中心・半径・色）ごとに、円の字（`texture`）を貼った四角（頂点 4・index 6）を、渡した順に足す
+/// （後の点が上に描かれる）。四角は、字の円が点の半径に合う大きさ。
+fn dot_mesh(
+    texture: egui::TextureId,
+    dots: impl IntoIterator<Item = (Pos2, f32, Color32)>,
+) -> egui::Mesh {
+    let dots = dots.into_iter();
+    let mut mesh = egui::Mesh::with_texture(texture);
+    let (count, _) = dots.size_hint();
+    mesh.reserve_vertices(4 * count);
+    mesh.reserve_triangles(2 * count);
+    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    // 字の一辺の半分と、字の円の半径の比。
+    let scale = DOT_TEXTURE as f32 / (DOT_TEXTURE as f32 - 2.0);
+    for (at, radius, color) in dots {
+        let side = 2.0 * radius * scale;
+        mesh.add_rect_with_uv(Rect::from_center_size(at, vec2(side, side)), uv, color);
+    }
+    mesh
 }
 
 /// 点に指を乗せた時の枠（その点の中身。`used` は図に使っている列。[`hover_lines`]）。図の端では、内に収まる側に出す。
@@ -4991,5 +5128,101 @@ mod tests {
             include_str!("../../../docs/src/ui.md").contains(&line),
             "画面のページの字と同じ: {line}"
         );
+    }
+
+    /// 散布図の点 1 つが、egui-wgpu の buffer に使う byte（四角 1 つの頂点 4 つと index 6 つ）。
+    const DOT_BYTES: usize =
+        4 * std::mem::size_of::<egui::epaint::Vertex>() + 6 * std::mem::size_of::<u32>();
+
+    #[test]
+    fn 散布図の点の網の目は_点ごとに頂点_4_つと_index_6_つで_1_点_104_byte() {
+        assert_eq!(DOT_BYTES, 104);
+        let texture = egui::TextureId::Managed(7);
+        let dots = [
+            (pos2(10.0, 20.0), 2.5, Color32::RED),
+            (pos2(30.0, 40.0), 15.5, Color32::BLUE),
+            (pos2(50.0, 60.0), 4.0, Color32::GREEN),
+        ];
+        let mesh = dot_mesh(texture, dots);
+        assert_eq!(mesh.texture_id, texture);
+        assert_eq!(mesh.vertices.len(), 4 * dots.len());
+        assert_eq!(mesh.indices.len(), 6 * dots.len());
+        assert_eq!(
+            mesh.vertices.len() * std::mem::size_of::<egui::epaint::Vertex>()
+                + mesh.indices.len() * std::mem::size_of::<u32>(),
+            DOT_BYTES * dots.len()
+        );
+        // 渡した順に足す（後の点が上）。四角は、点の中心に置き、字の円が点の半径に合う大きさ（字の縁の 1 texel の分だけ大きい）。
+        for (k, (at, radius, color)) in dots.into_iter().enumerate() {
+            let corners = &mesh.vertices[4 * k..4 * k + 4];
+            assert!(corners.iter().all(|v| v.color == color));
+            let (lo, hi) = (corners[0].pos, corners[3].pos);
+            let center = pos2((lo.x + hi.x) / 2.0, (lo.y + hi.y) / 2.0);
+            assert!(center.distance(at) < 1e-4, "{center:?}");
+            let side = hi.x - lo.x;
+            assert!((side - 2.0 * radius * 32.0 / 30.0).abs() < 1e-4, "{side}");
+        }
+        let none: Vec<(Pos2, f32, Color32)> = Vec::new();
+        assert_eq!(dot_mesh(texture, none).vertices.len(), 0);
+    }
+
+    #[test]
+    fn 散布図の点の字は_中が白く塗られ_縁の外は透ける() {
+        let image = dot_image();
+        assert_eq!(image.size, [32, 32]);
+        let at = |x: usize, y: usize| image.pixels[y * 32 + x];
+        assert_eq!(at(16, 16), Color32::WHITE);
+        assert_eq!(at(0, 0), Color32::TRANSPARENT);
+        // 縁の 1 texel は、白と透けの間。
+        let edge = at(16, 1).a();
+        assert!((1..255).contains(&edge), "{edge}");
+    }
+
+    #[test]
+    fn 散布図の点の上限まで_少しずつ増やしても_buffer_の容量は_256_MiB_を越えない() {
+        // egui-wgpu 0.37.0 の renderer.rs の 1018〜1022 行（index）と 1063〜1068 行（頂点）の広げ方: 足りなければ、
+        // 「前の容量の 2 倍」と「要る大きさ」の大きい方。初めの容量は、頂点 1024 個と index 3072 個（465〜468 行）。
+        // egui-wgpu を上げたら、ここの写しも見直す。
+        fn grow(capacity: u64, required: u64) -> u64 {
+            if capacity < required {
+                (capacity * 2).max(required)
+            } else {
+                capacity
+            }
+        }
+        // wgpu の既定の buffer の限り（max_buffer_size）。
+        const LIMIT: u64 = 256 * 1024 * 1024;
+        let vertex = std::mem::size_of::<egui::epaint::Vertex>() as u64;
+        let index = std::mem::size_of::<u32>() as u64;
+        // 点のほかの部品（軸・字・表・帯）の頂点と index（多めに見る）。
+        let (other_vertices, other_indices) = (100_000_u64, 150_000_u64);
+        let (mut vertices, mut indices) = (vertex * 1024, index * 1024 * 3);
+        // 続きを読むたびに点が増える形: 0 点から上限まで 1,000 点ずつ。
+        for points in (0..=SCATTER_DOTS_MAX as u64).step_by(1_000) {
+            vertices = grow(vertices, vertex * (4 * points + other_vertices));
+            indices = grow(indices, index * (6 * points + other_indices));
+            assert!(vertices <= LIMIT, "{points} 点で頂点の容量 {vertices}");
+            assert!(indices <= LIMIT, "{points} 点で index の容量 {indices}");
+        }
+        // 上限の 2 倍の点なら、越える（上限に意味がある）。
+        let points = 2 * SCATTER_DOTS_MAX as u64;
+        assert!(vertex * (4 * points + other_vertices) > LIMIT);
+    }
+
+    #[test]
+    fn 散布図の描く点が上限を越えたら_描かずに_0_点とし_知らせの帯に訳を出す() {
+        crate::i18n::set(Lang::Ja);
+        assert_eq!(SCATTER_DOTS_MAX, 1_500_000);
+        let within = Plotted::of(SCATTER_DOTS_MAX);
+        assert_eq!((within.drawn(), within.notice()), (SCATTER_DOTS_MAX, None));
+        let over = Plotted::of(SCATTER_DOTS_MAX + 1);
+        assert_eq!(over.drawn(), 0);
+        assert_eq!(
+            over.notice().as_deref(),
+            Some(
+                "散布図は 150 万点までを描きます（今は 1500001 点）。絞るか寄せるか、空間で見ると描けます。"
+            )
+        );
+        assert_eq!(Plotted::default().drawn(), 0);
     }
 }

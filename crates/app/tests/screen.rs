@@ -485,7 +485,8 @@ fn 読めた行を図にし_data_の欄に書く今の状態を持つ() {
             fps: String::new(),
             gpu_ms: String::new(),
             settled: "",
-            drawn: 0,
+            // 散布図で描いた点の数（図の枠の内で、絞りに合う点）。
+            drawn: 4,
             probe: String::new(),
             probe_color: String::new(),
             probe_floor: String::new(),
@@ -1525,7 +1526,7 @@ fn 点を選び_何も無い所を_2_度押すと_目は戻り_選びは残る()
 }
 
 #[test]
-fn 空間で描いた点の数を持ち_散布図では_0() {
+fn 空間で描いた点の数を持ち_散布図では_散布図で描いた点の数() {
     let harness = space(answer(sample()));
     let status = harness.state().status();
     assert_eq!(status.points, 4);
@@ -1543,7 +1544,8 @@ fn 空間で描いた点の数を持ち_散布図では_0() {
     assert!(status.probe_color.starts_with('#') && status.probe_color.len() == 7);
     let mut harness = harness;
     press(&mut harness, "散布図");
-    assert_eq!(harness.state().status().drawn, 0);
+    // 散布図で描いた点の数（4 点とも図の枠の内で、絞りも無い）。
+    assert_eq!(harness.state().status().drawn, 4);
     assert_eq!(harness.state().status().probe, "");
 }
 
@@ -3097,6 +3099,21 @@ fn 入口の_filter_は絞りの字の欄に入る() {
     assert_eq!(
         (status.filter, status.listed, table_rows(&harness)),
         ("tpm".to_owned(), 2, vec![KEY_2, KEY_3])
+    );
+}
+
+#[test]
+fn 散布図の_data_drawn_は_描いた点_絞りに合う点だけを数える() {
+    let harness = started("#filter=tpm");
+    let status = harness.state().status();
+    assert_eq!(status.view, "scatter");
+    // 窓が無いので、絞りに合う点（窓の内の点）を全て描く。絞りに合わない点は描かない。
+    assert_eq!(status.drawn, status.inside);
+    assert!(
+        (1..status.points).contains(&status.drawn),
+        "{} / {}",
+        status.drawn,
+        status.points
     );
 }
 

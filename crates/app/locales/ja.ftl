@@ -53,6 +53,8 @@ notice-follow-looped = 途中まで: データソースが前と同じ続きの�
 notice-follow-failed = 途中まで: 続きを読めませんでした（{ $rows } 行）。
 notice-joined-failure = { $title }: { $text }
 notice-points-missing = #points の結び「{ $join }」を述べた表が見つからないので、データソースのままで出しています。
+# 散布図で描く点（図の枠の内で、絞りに合う点）が上限を越えたので、点を描かなかった（$points は描く点の数）。
+notice-scatter-over = 散布図は 150 万点までを描きます（今は { $points } 点）。絞るか寄せるか、空間で見ると描けます。
 joined-failure-title = 結び「{ $join }」を描けません
 joined-failure-read = 表 { $table } を読めません（{ $why }）
 joined-failure-entity = 表 { $table } に、鍵 { $on } の列がありません
