@@ -5,7 +5,7 @@ heptascope は、どのデータソースの行でも、同じ形で受け取っ
 > [!IMPORTANT]
 > **heptascope はデータを持たない**。値と、その意味（項目の名・単位・まとめ方）と、見せ方の手がかりは、データソース（持ち主）が frame に書いて渡す。heptascope は、表示中だけ受け取って描き、手元には残さない。表示している間は、読んだ行を画面の memory に持ち、続きの分だけを読み足す（手がかりの `appendOnly` の表だけ）。閉じれば消える。
 
-- 版: `heptascope/1`（frame の `protocol` の欄）。決まりの変え方は、下の「版」。
+- バージョン: `heptascope/1`（frame の `protocol` の欄）。決まりの変え方は、下の「バージョン」。
 - 形を機械で確かめる JSON Schema: [`protocol/heptascope-1.schema.json`](protocol/heptascope-1.schema.json)。
 - 例: [`protocol/example-usage.json`](protocol/example-usage.json)（実際のデータソースの例。[castlist の使用量](example-castlist.md) の行）。結びの例: [`protocol/example-issues.json`](protocol/example-issues.json)・[`protocol/example-events.json`](protocol/example-events.json)（1 つのデータソースの 2 つの表。下の「表と結び」）。
 
@@ -51,7 +51,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 
 | 欄 | 要るか | 中身 |
 |---|---|---|
-| `protocol` | 要る | `"heptascope/1"`。heptascope は、受ける版の一覧に無い frame を読まない（そのデータソースだけを「読めない」にする）。前の名の `"hexascope/1"` は 0.35.0 だけが受けた（下の「版」） |
+| `protocol` | 要る | `"heptascope/1"`。heptascope は、受けるバージョンの一覧に無い frame を読まない（そのデータソースだけを「読めない」にする）。前の名の `"hexascope/1"` は 0.35.0 だけが受けた（下の「バージョン」） |
 | `source` | 要る | `name`（英小文字・数字・`-`。設定のデータソースの名と同じ）・`title`（見せる名。`ja`・`en`。どちらかが無ければ、ある方か `name`） |
 | `table` | 任意 | 表の名（英小文字・数字・`-`）。無ければ既定の表 |
 | `from`・`to` | 要る | 問いの窓（RFC 3339）。データソースがそろえた字でよい |
@@ -62,7 +62,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 | `truncated`・`truncatedBy` | 任意 | データソースが自分の上限で切ったか（`truncatedBy` は字。画面に出す訳の手がかり）。heptascope がページを辿る内に自分の上限で止めた時は、heptascope が書く（`pages`・`size`・`time`。`/api/frame` の答えの header `Heptascope-Cut` も付けるので、画面はどちらが切ったかを header で見分ける） |
 | `hints` | 任意 | 見せ方の手がかり（下の「手がかり」） |
 
-知らない欄は捨てる（下の「版」）。
+知らない欄は捨てる（下の「バージョン」）。
 
 ## 列
 
@@ -91,7 +91,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 | `key` | 任意 | `dimension` の列だけ。真なら、束ねる時の鍵（同じ鍵の行を 1 つの点にする）。画面が点を見分ける（読み直しで同じ点を選んだままにする）のにも使う。鍵の列も時刻の列の `bucket` も無い frame では、行ごとに 1 点で、同じ時刻の点（時刻の列も無ければ、どの点も）は見分けられない |
 | `entity` | 任意 | `dimension` の列だけ。その列の値が何の鍵か（英小文字で始まり、英小文字・数字・`-`。例 `session`・`issue`）。手がかりの `joined` で名を付けた結びが、同じ `entity` の列どうしで等しい値をつなぐ（下の「表と結び」）。値は字か整数（`type` が `string`・`integer`）。`dimension` でない列・`type` の合わない列・字でない物なら `entity` だけを捨てる（列は読む）。1 つの frame で同じ `entity` を 2 つ以上の列に書けば、前の列だけを鍵にし、後の列の `entity` は捨てる。束ねの鍵（`key`）とは別で、点の束ね方は変えない |
 | `hidden` | 任意 | 真なら、束ねと結びの鍵には使うが、画面の項目の選び・絞り・表には出さない（無ければ偽）。名で重なりうる物の id など（例 `shopId`: 名の同じ店が在りうるので、店は id で束ね、名は `latest` で見せる） |
-| `aggregate` | 任意 | 束ねる時のまとめ方（下の「まとめ方」）。前の名 `agg` は 0.40.0 から読まない（書くと誤り。下の「版」） |
+| `aggregate` | 任意 | 束ねる時のまとめ方（下の「まとめ方」）。前の名 `agg` は 0.40.0 から読まない（書くと誤り。下の「バージョン」） |
 
 ### 値の解説
 
@@ -123,7 +123,7 @@ GET <データソースのパス>?from=<RFC 3339>&to=<RFC 3339>[&next=<ページ
 
 ### まとめ方
 
-heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの点に束ねる（`bucket` も `key` も無ければ、行ごとに 1 点）。列ごとのまとめ方は `aggregate` で決める。`time` の列には `aggregate` を書かない（時刻は下の決まりで取る。知っている語なら `latest` でも誤りで、frame を読めない。知らない語は、ほかの列と同じく列ごと捨てる。下の「版」）。
+heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの点に束ねる（`bucket` も `key` も無ければ、行ごとに 1 点）。列ごとのまとめ方は `aggregate` で決める。`time` の列には `aggregate` を書かない（時刻は下の決まりで取る。知っている語なら `latest` でも誤りで、frame を読めない。知らない語は、ほかの列と同じく列ごと捨てる。下の「バージョン」）。
 
 | `aggregate` | 使える役 | 束ねた値 |
 |---|---|---|
@@ -184,7 +184,7 @@ heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの
   ```
 
   `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、heptascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭。server の設定 `HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」）。
-- 版は `heptascope/1` のまま（データソースの答えの頭の形は替わらない。1 つの答えに frame をいくつも入れる形は `heptascope/2`。下の「版」）。
+- バージョンは `heptascope/1` のまま（データソースの答えの頭の形は替わらない。1 つの答えに frame をいくつも入れる形は `heptascope/2`。下の「バージョン」）。
 
 ### 結び
 
@@ -254,12 +254,12 @@ frame の字（題・表の名・列の見出し・説明・単位と通貨・li
 
 字を値として使う（鍵・link の置き字に使う）なら、消える字を入れない。絵文字の異体字の選び（U+FE0F。例 ❤️）や、字をつなぐ字（ZWJ、U+200D。例 👨‍👩‍👧）を使う絵文字も、印が出て、つながらずに描かれる。
 
-## 版
+## バージョン
 
 - `heptascope/1` の中では、**任意の欄と、決まった欄の語を足すだけ**にする。heptascope は知らない欄を捨て、列の `type`・`role`・`aggregate` に知らない語があれば**その列だけを捨てる**（frame は読む。`aggregate` の比が捨てた列を指せば、比の列も捨てる）。捨てる列も、`name`（字と重なり）と `values` の長さ（ほかの列と同じか）は確かめ、合わなければ誤り（frame を読めない）。ほかの欄は見ない。手がかりの知らない語も捨てる。だから、古い heptascope も新しいデータソースを読め、新しい heptascope も古いデータソースを読める。
-- JSON Schema は、今の版の語で閉じてある（データソースの作り手が、今の heptascope が読む形かを確かめるため）。語を足した時は、Schema も一緒に足す。
+- JSON Schema は、今のバージョンの語で閉じてある（データソースの作り手が、今の heptascope が読む形かを確かめるため）。語を足した時は、Schema も一緒に足す。
 - 0.34.0 で、手がかりの `explain` だけは消した（書いてあっても読み捨てる。代わりは列の `valueNotes`）。
-- 0.35.0 で、名を hexascope から heptascope に替え、受け渡しの名も `hexascope/1` から `heptascope/1` に替えた（形は同じ）。0.35.0 は、データソースを替える間だけ、前の名 `hexascope/1` の frame も同じに読んだ。0.36.0 で前の名を読むのをやめた（`hexascope/1` の frame は、ほかの受けない版と同じく「読めない」）。JSON Schema（`heptascope-1.schema.json`）は今の名だけを受ける。
+- 0.35.0 で、名を hexascope から heptascope に替え、受け渡しの名も `hexascope/1` から `heptascope/1` に替えた（形は同じ）。0.35.0 は、データソースを替える間だけ、前の名 `hexascope/1` の frame も同じに読んだ。0.36.0 で前の名を読むのをやめた（`hexascope/1` の frame は、ほかの受けないバージョンと同じく「読めない」）。JSON Schema（`heptascope-1.schema.json`）は今の名だけを受ける。
 - 0.40.0 で、列のまとめ方の欄の名を `agg` から `aggregate` に替えた（略さない名にした。語と意味は同じ）。上の「足すだけ」の例外で、両方を読む期間は置かない。前の名 `agg` を書いた列があると誤り（frame を読めない）にし、訳を画面に出す（知らない欄として捨てると、まとめ方が黙って既定の足すになり、違う値を出すため）。だから、0.40.0 からの heptascope は、`agg` で書く古いデータソースを読めない（「新しい heptascope も古いデータソースを読める」の例外）。逆向きも例外で、0.39.x までの heptascope は `aggregate` を知らない欄として捨てるので、新しい名だけで書いた frame の最大・比の列を、黙って既定でまとめる（「古い heptascope も新しいデータソースを読める」の例外）。JSON Schema も `agg` を受けない。
-- 欄の意味を替える・欄を要る物にする・答えの頭の形を替える（1 つの答えに frame をいくつも入れる など）時は、`heptascope/2` にする。heptascope は受ける版の一覧を持ち、受けない版のデータソースだけを「読めない」にする。
-- 列の `entity` と手がかりの `joined`（上の「表と結び」）は、`heptascope/1` に足した語。今の版の heptascope の画面は、読んだ frame が述べた結びを左の盤の点の種類に出し、選ぶと結びの表を読んで結ぶ（[画面](ui.md) の「点の種類」）。画面が手がかりを読むのはデータソースの既定の表の frame と結びの表の frame だけ。表は、データソースの表の一覧（`/api/sources` の `tables` と、frame の手がかりの `tables`）で照らす（上の「だれが述べるか・捨てる結び」。どちらにも `tables` の無いデータソースは、表の一覧を知らないデータソース）。手がかりの `tables` も、`heptascope/1` に足した語（古い heptascope は捨てて読む。書かないデータソースは、今までどおり）。後の版で足す見込みの物: 時の枠（ISO の週など）で結ぶ形・表をまたぐ比・結んだ点の初めの割り当て（今は、画面の一般の決め方で埋める）。
+- 欄の意味を替える・欄を要る物にする・答えの頭の形を替える（1 つの答えに frame をいくつも入れる など）時は、`heptascope/2` にする。heptascope は受けるバージョンの一覧を持ち、受けないバージョンのデータソースだけを「読めない」にする。
+- 列の `entity` と手がかりの `joined`（上の「表と結び」）は、`heptascope/1` に足した語。今のバージョンの heptascope の画面は、読んだ frame が述べた結びを左の盤の点の種類に出し、選ぶと結びの表を読んで結ぶ（[画面](ui.md) の「点の種類」）。画面が手がかりを読むのはデータソースの既定の表の frame と結びの表の frame だけ。表は、データソースの表の一覧（`/api/sources` の `tables` と、frame の手がかりの `tables`）で照らす（上の「だれが述べるか・捨てる結び」。どちらにも `tables` の無いデータソースは、表の一覧を知らないデータソース）。手がかりの `tables` も、`heptascope/1` に足した語（古い heptascope は捨てて読む。書かないデータソースは、今までどおり）。後のバージョンで足す見込みの物: 時の枠（ISO の週など）で結ぶ形・表をまたぐ比・結んだ点の初めの割り当て（今は、画面の一般の決め方で埋める）。

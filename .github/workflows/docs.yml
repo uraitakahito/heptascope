@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  # 道具の版。上げる時は、release の file（linux x86_64）の SHA-256 も一緒に上げる。
+  # 道具のバージョン。上げる時は、release の file（linux x86_64）の SHA-256 も一緒に上げる。
   MDBOOK_VERSION: 0.5.4
   MDBOOK_SHA256: 3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7
 
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: mdbook を入れる（版と checksum を固定）
+      - name: mdbook を入れる（バージョンと checksum を固定）
         run: |
           mkdir -p "$HOME/docs-tools/bin"
           curl -fsSL -o "$RUNNER_TEMP/mdbook.tar.gz" \
@@ -37,11 +37,11 @@ jobs:
           echo "${MDBOOK_SHA256}  $RUNNER_TEMP/mdbook.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mdbook.tar.gz" -C "$HOME/docs-tools/bin"
           echo "$HOME/docs-tools/bin" >> "$GITHUB_PATH"
-      # mdbook build と、「サーバーの API」のページ（Redoc。docs/api-reference/）を本に置く。同梱の Redoc の版も見る。
+      # mdbook build と、「サーバーの API」のページ（Redoc。docs/api-reference/）を本に置く。同梱の Redoc のバージョンも見る。
       # mdbook は include の先が無くても ERROR の行を出すだけで exit 0 なので、ERROR・WARN の行が出たら落とす（ci/mdbook-build.sh）。
       - name: 本を作る
         run: ci/docs-build.sh
-      # 上の検査が、本物の mdbook の出力で欠けを当てるか（mdbook の版を上げて出力の形が変わった時に、黙って通らないように）。
+      # 上の検査が、本物の mdbook の出力で欠けを当てるか（mdbook のバージョンを上げて出力の形が変わった時に、黙って通らないように）。
       - name: 欠けた本で落ちるかを見る
         run: ci/test-mdbook-build.sh --with-mdbook
       # 本の「サーバーの API」のページを、本物のブラウザで見る（e2e/docs-tests。描ける・外へ出ない・前の api.html の送り）。
@@ -56,7 +56,7 @@ jobs:
       - name: Node の依存を、lock のとおりに入れる
         working-directory: e2e
         run: pnpm install --frozen-lockfile
-      - name: Chromium の cache（版は lock の Playwright の版で決まる）
+      - name: Chromium の cache（バージョンは lock の Playwright のバージョンで決まる）
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

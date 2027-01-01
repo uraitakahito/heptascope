@@ -47,7 +47,7 @@ pub const ELLIPSIS: char = '…';
 /// Default_Ignorable_Code_Point は Unicode 16.0.0 の `DerivedCoreProperties.txt` から写した。egui が見えない字として描く字
 /// （epaint 0.37.0 の `text/unicode.rs` の `invisible_char`）は、みなこの組に入る（試験が見る）。egui の font に無い字は、
 /// Web ではブラウザの canvas が描き、ブラウザはこの組の字を何も描かないので、egui の組だけでは足りない。Unicode や egui の
-/// 版を上げたら、この表を見直す。
+/// バージョンを上げたら、この表を見直す。
 pub fn hidden(c: char) -> bool {
     c.is_control()
         || matches!(

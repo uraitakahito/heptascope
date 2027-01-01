@@ -6,15 +6,15 @@
 //! server（データソースに聞く側）と、画面（WebAssembly）の両方が使う。
 //!
 //! 誤り（[`FrameError`]。そのデータソースだけを「読めない」にする）と、捨てる物を分ける:
-//! - 誤り: JSON の object でない・版が `heptascope/1` でない・要る欄の欠け・名の字の誤り・同じ列の名・
+//! - 誤り: JSON の object でない・バージョンが `heptascope/1` でない・要る欄の欠け・名の字の誤り・同じ列の名・
 //!   時刻の役の列が 2 つ以上・時刻の役の列が `datetime` でない・`unit` と `currency` の両方・正でない `floor`・
 //!   0 から 12 の桁でない `decimals`・時刻の列でない `bucket`・読めない `bucket`・`dimension` でない `key`・役に合わない `aggregate`・
 //!   前の名 `agg`（0.40.0 で `aggregate` に替えた）・
 //!   形の崩れた比・無い列か `measure` でない列か自分か比の列を指す比・数の役（`measure`）の列が数の型でない・
 //!   `fields` と `values` の数の違い・列の長さの違い・列の型に合わない値。知っている欄の値の JSON の型が違う時も誤り。
-//! - 列ごと捨てる（frame は読む）: `type`・`role`・`aggregate` に知らない語のある列（後の版で足す語）と、捨てた列を指す比の列。知らない語の列は、名と values の長さのほかは見ない。
+//! - 列ごと捨てる（frame は読む）: `type`・`role`・`aggregate` に知らない語のある列（後のバージョンで足す語）と、捨てた列を指す比の列。知らない語の列は、名と values の長さのほかは見ない。
 //!   捨てた列は [`Frame::fields`] にも [`Frame::columns`] にも残さない（列の番号は、残した列の中の位置）。
-//! - 捨てる: 知らない欄（後の版で足す欄）と、手がかり（`hints`）のうち、知らない語・無い列・役の合わない列を指す物。
+//! - 捨てる: 知らない欄（後のバージョンで足す欄）と、手がかり（`hints`）のうち、知らない語・無い列・役の合わない列を指す物。
 //!   列の `entity` のうち、名の欄でない列・字か整数でない列・形の違う名・同じ名の 2 つ目の物（`entity` だけ）。手がかりの `joined` の
 //!   うち、形の悪い結びと、自分の表を含まない結びと、中身の違う同じ `id` の結び（その結びだけ）。
 //!   列の `valueNotes`（値の解説）は、どの形の違いも誤りにしない（形の合わない 1 件・受ける形でない link・[`MAX_NOTES`] を越えた分だけを捨てる）。
@@ -29,7 +29,7 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-/// 書く版。読む時も受ける。
+/// 書くバージョン。読む時も受ける。
 pub const PROTOCOL: &str = "heptascope/1";
 
 /// 読んで確かめた frame。列の記述（[`Frame::fields`]）と値（[`Frame::columns`]）は同じ並び。
@@ -507,7 +507,7 @@ pub enum FrameError {
     Json(String),
     /// 頭が JSON の object でない。
     NotObject,
-    /// 版が [`PROTOCOL`] でない（見えた版。無ければ `None`）。
+    /// バージョンが [`PROTOCOL`] でない（見えたバージョン。無ければ `None`）。
     Protocol(Option<String>),
     /// 要る欄が無い。
     Missing(String),
@@ -610,9 +610,9 @@ impl fmt::Display for FrameError {
             Self::Json(e) => write!(f, "JSON として読めない: {e}"),
             Self::NotObject => write!(f, "frame が JSON の object でない"),
             Self::Protocol(Some(seen)) => {
-                write!(f, "受けない版の frame（{seen}。受けるのは {PROTOCOL}）")
+                write!(f, "受けないバージョンの frame（{seen}。受けるのは {PROTOCOL}）")
             }
-            Self::Protocol(None) => write!(f, "frame に版（protocol）が無い"),
+            Self::Protocol(None) => write!(f, "frame にバージョン（protocol）が無い"),
             Self::Missing(at) => write!(f, "要る欄 {at} が無い"),
             Self::Type { at, want } => write!(f, "{at} の値の型が違う（要るのは {want}）"),
             Self::Timestamp { at, value } => write!(f, "{at} が RFC 3339 の時刻でない: {value}"),
@@ -647,7 +647,7 @@ impl fmt::Display for FrameError {
             }
             Self::OldAgg(name) => write!(
                 f,
-                "列 {name} の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書く版にする）"
+                "列 {name} の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書くバージョンにする）"
             ),
             Self::Ratio { field, to } => write!(
                 f,
@@ -1390,7 +1390,7 @@ fn drafts(fields: &[Value]) -> Result<Vec<Draft>, FrameError> {
             "measure" => Some(Role::Measure),
             _ => None,
         };
-        // 知らない語のある列は、ほかの欄を見ずに捨てる（後の版の語の列は、ほかの欄の意味も違いうる）。
+        // 知らない語のある列は、ほかの欄を見ずに捨てる（後のバージョンの語の列は、ほかの欄の意味も違いうる）。
         let (Some(kind), Some(role)) = (kind, role) else {
             drafts.push(Draft::dropped(name));
             continue;
@@ -1557,7 +1557,7 @@ impl Draft {
     }
 }
 
-/// `aggregate` の値を語にする。知らない名と、`ratio` でない object は、後の版の語として捨てる側に回す。
+/// `aggregate` の値を語にする。知らない名と、`ratio` でない object は、後のバージョンの語として捨てる側に回す。
 fn agg_word(value: Option<&Value>, name: &str) -> Result<AggWord, FrameError> {
     let bad = || FrameError::BadAgg(name.into());
     Ok(match value {
@@ -2514,12 +2514,12 @@ mod tests {
     }
 
     #[test]
-    fn 版が_null_なら版が無いのと同じ() {
+    fn バージョンが_null_ならバージョンが無いのと同じ() {
         let mut v = minimal();
         v["protocol"] = Value::Null;
         let e = err(v);
         assert_eq!(e, FrameError::Protocol(None));
-        assert!(e.to_string().contains("版"), "{e}");
+        assert!(e.to_string().contains("バージョン"), "{e}");
     }
 
     #[test]
@@ -2971,7 +2971,7 @@ mod tests {
             (Some(json!({"left": 1})), Require::Left(1)),
         ] {
             let mut j = issue_events();
-            j["note"] = json!("後の版の欄");
+            j["note"] = json!("後のバージョンの欄");
             match require {
                 Some(r) => j["require"] = r,
                 None => {
@@ -3330,7 +3330,7 @@ mod tests {
 
     #[test]
     fn 捨てた列を置き字にした型は捨てる() {
-        // 知らない語の列（後の版の型）は捨てるので、それを置き字にした link も捨てる。
+        // 知らない語の列（後のバージョンの型）は捨てるので、それを置き字にした link も捨てる。
         let mut v = minimal();
         v["fields"]
             .as_array_mut()
@@ -3721,7 +3721,7 @@ mod tests {
         for hints in [
             json!("scatter"),
             json!({"defaults": [1], "primary": 3, "views": "scatter"}),
-            // 前の版の欄（無い欄として読み捨てる）。
+            // 前のバージョンの欄（無い欄として読み捨てる）。
             json!({"explain": {"field": "repo", "docs": "https://example.com/notes.json"}}),
             json!({"views": [1, "nope"]}),
         ] {
@@ -4242,7 +4242,7 @@ mod tests {
         }
         assert_eq!(
             FrameError::OldAgg("minutes".into()).to_string(),
-            "列 minutes の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書く版にする）"
+            "列 minutes の agg は、heptascope 0.40.0 で aggregate に替わった（データソースを新しい名で書くバージョンにする）"
         );
         // 知らない type・role の列は、ほかの欄を見ずに捨てる（前の名があっても同じ）。
         let mut v = minimal();

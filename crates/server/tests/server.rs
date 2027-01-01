@@ -35,7 +35,7 @@ const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "spare=http://127.0.0.1:9")
 struct Server {
     child: Child,
     port: u16,
-    /// 起きた時の 1 行（`heptascope <版> listen=…`）。
+    /// 起きた時の 1 行（`heptascope <バージョン> listen=…`）。
     line: String,
     /// その後に stdout に出た行。
     lines: Arc<Mutex<Vec<String>>>,
@@ -155,7 +155,7 @@ impl Server {
 #[test]
 fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分から終わる() {
     let server = Server::start();
-    // 起きた時の行に、版と、待ち受けた所と、データソースの名が、この順で出る（既定のデータソースの名は、設定した時だけ。下の試験）。
+    // 起きた時の行に、バージョンと、待ち受けた所と、データソースの名が、この順で出る（既定のデータソースの名は、設定した時だけ。下の試験）。
     assert!(
         server
             .line
@@ -164,8 +164,8 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
         server.line
     );
     assert!(server.line.ends_with(" sources=spare"), "{}", server.line);
-    // 記録の頭（時刻と水準）の後は、決まった欄だけ（前の版の castlist=・agent_docs= などは無い）。
-    let (_, told) = server.line.split_once("heptascope ").expect("版の欄");
+    // 記録の頭（時刻と水準）の後は、決まった欄だけ（前のバージョンの castlist=・agent_docs= などは無い）。
+    let (_, told) = server.line.split_once("heptascope ").expect("バージョンの欄");
     let names: Vec<&str> = told
         .split_whitespace()
         .skip(1)

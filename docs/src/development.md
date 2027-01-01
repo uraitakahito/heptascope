@@ -2,15 +2,15 @@
 
 ## 道具
 
-Rust は `rustup` で入れる（Homebrew の `rust` は `rust-toolchain.toml` を読まない）。版は `rust-toolchain.toml` が決め、この repo の中で `cargo` を打つと、その版と、画面を WebAssembly にする時の target（`wasm32-unknown-unknown`）が入って使われる。
+Rust は `rustup` で入れる（Homebrew の `rust` は `rust-toolchain.toml` を読まない）。バージョンは `rust-toolchain.toml` が決め、この repo の中で `cargo` を打つと、そのバージョンと、画面を WebAssembly にする時の target（`wasm32-unknown-unknown`）が入って使われる。
 
-Rust の版を上げる時は、`Containerfile` の build の段の image（`rust:<版>-alpine`）の tag と digest も一緒に替える。この image は、Docker Hub でなく ECR Public（`public.ecr.aws/docker/library/rust`。Docker の公式の image の写し）から取る。ECR Public が、取り元の IP の取りの量の上限（login 無しは IP ごとに月 500 GB。GitHub の runner は IP を分け合うので、待っても直らない）で断った時だけ、CI と release は、同じ digest の物を mirror.gcr.io（`mirror.gcr.io/library/rust`。Google の Docker Hub の写し）から取り、`docker build --build-context` で `FROM` の名をそれに替える（`ci/pull-image.sh --contexts`）。digest は `docker buildx imagetools inspect public.ecr.aws/docker/library/rust:<版>-alpine` の `Digest`。版を上げたら、mirror.gcr.io にも同じ digest があるかを `docker buildx imagetools inspect mirror.gcr.io/library/rust:<版>-alpine` で見る（無くても、ふだんの ECR Public の取りは変わらない。断られた時の予備が「在らない」で落ちるだけ）。
+Rust のバージョンを上げる時は、`Containerfile` の build の段の image（`rust:<バージョン>-alpine`）の tag と digest も一緒に替える。この image は、Docker Hub でなく ECR Public（`public.ecr.aws/docker/library/rust`。Docker の公式の image の写し）から取る。ECR Public が、取り元の IP の取りの量の上限（login 無しは IP ごとに月 500 GB。GitHub の runner は IP を分け合うので、待っても直らない）で断った時だけ、CI と release は、同じ digest の物を mirror.gcr.io（`mirror.gcr.io/library/rust`。Google の Docker Hub の写し）から取り、`docker build --build-context` で `FROM` の名をそれに替える（`ci/pull-image.sh --contexts`）。digest は `docker buildx imagetools inspect public.ecr.aws/docker/library/rust:<バージョン>-alpine` の `Digest`。バージョンを上げたら、mirror.gcr.io にも同じ digest があるかを `docker buildx imagetools inspect mirror.gcr.io/library/rust:<バージョン>-alpine` で見る（無くても、ふだんの ECR Public の取りは変わらない。断られた時の予備が「在らない」で落ちるだけ）。
 
-CI の job `advisories` の cargo-deny は、release の binary を版と checksum で固定して置く。上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。どちらも自動では上がらない（この repo は Dependabot を使っていない）。
+CI の job `advisories` の cargo-deny は、release の binary をバージョンと checksum で固定して置く。上げる時は `.github/workflows/ci.yml` の `CARGO_DENY_VERSION` と `CARGO_DENY_SHA256` を一緒に替える（checksum は、[cargo-deny の release](https://github.com/EmbarkStudios/cargo-deny/releases) に付いている `…-x86_64-unknown-linux-musl.tar.gz.sha256` の値）。どちらも自動では上がらない（この repo は Dependabot を使っていない）。
 
-依存の crate は、公開から 2 日たっていない版を新しく選ばない（`.cargo/config.toml`。`Cargo.lock` にある版は、そのまま使う）。
+依存の crate は、公開から 2 日たっていないバージョンを新しく選ばない（`.cargo/config.toml`。`Cargo.lock` にあるバージョンは、そのまま使う）。
 
-画面のブラウザの試験（`e2e/`）だけは Node を使う。版は `e2e/.node-version`、pnpm の版は `e2e/package.json` の `packageManager`、Playwright の版は `e2e/pnpm-lock.yaml` が決める（公開から 2 日たっていない版は入れない。`e2e/pnpm-workspace.yaml`）。設定は `e2e/playwright.config.ts`。Node と Playwright は binary に入らない（下の「ブラウザの試験」）。
+画面のブラウザの試験（`e2e/`）だけは Node を使う。バージョンは `e2e/.node-version`、pnpm のバージョンは `e2e/package.json` の `packageManager`、Playwright のバージョンは `e2e/pnpm-lock.yaml` が決める（公開から 2 日たっていないバージョンは入れない。`e2e/pnpm-workspace.yaml`）。設定は `e2e/playwright.config.ts`。Node と Playwright は binary に入らない（下の「ブラウザの試験」）。
 
 ```sh
 cargo fmt --all --check
@@ -19,7 +19,7 @@ cargo clippy --locked --target wasm32-unknown-unknown -p heptascope-app -- -D wa
 cargo test --locked                                                # 画面（wasm）は build せず、代わりの物を埋め込んだ server で流す
 ci/check-wording.sh                                                # 公開する字と答えの字に、1 台の環境や人の手元を指す言い方と、兄弟の画面でやめた呼び方と、値からの link の行き先と、コンピューターを指す「機械」と、特定のデータだけの言葉が無いか
 ci/test-check-wording.sh                                           # 上の見張りが、悪い例を当てるか
-ci/test-check-release-version.sh                                   # release の tag と版の突き合わせの試験
+ci/test-check-release-version.sh                                   # release の tag とバージョンの突き合わせの試験
 ci/test-check-image-absent.sh                                      # 同じ tag の image が無いかの確かめの試験（偽の docker で打つ）
 ci/test-push-image.sh                                              # release の image の置きのやり直し（ci/push-image.sh）の試験（偽の docker で打つ）
 ci/test-pull-image.sh                                              # 元の image と release で置いた image の取りのやり直し（ci/pull-image.sh）の試験（偽の docker で打つ）
@@ -35,7 +35,7 @@ HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8
 ci/docs-build.sh                                                   # この本を作る（mdbook と、「サーバーの API」のページ（Redoc）を docs/book に置く。mdbook が ERROR・WARN の行を出したら落とす（ci/mdbook-build.sh））
 ci/test-mdbook-build.sh --with-mdbook                              # 本の作りの検査（ci/mdbook-build.sh）の試験（偽の mdbook と、本物の mdbook で欠けた本の写し）
 (cd e2e && pnpm test:docs)                                         # 作った本の「サーバーの API」のページを、本物のブラウザで見る（先に ci/docs-build.sh。下の「ブラウザの試験」）
-ci/docs-redoc.sh                                                   # 本に同梱する Redoc を、決めた版で置き直す（版を上げる時だけ。--check で、置いた物が決めた版の物かを見る）
+ci/docs-redoc.sh                                                   # 本に同梱する Redoc を、決めたバージョンで置き直す（バージョンを上げる時だけ。--check で、置いた物が決めたバージョンの物かを見る）
 uvx --from check-jsonschema check-jsonschema --schemafile docs/src/protocol/heptascope-1.schema.json docs/src/protocol/example-*.json   # 受け渡しの例を JSON Schema でみな確かめる（CI では流さない。CI の frame.rs の試験は、Schema の pattern・型・語の一覧だけを例と照らす）
 shellcheck ci/*.sh                                                 # ci/ の script の書き方
 cargo test --locked --release -p heptascope --test rows_memory -- --ignored --nocapture --exact 上限ちょうどの_frame_を返すデータソースを続けて読んだ時の_memory_の山   # /api/frame が上限ちょうどの frame を中継した時の memory の山を測る（CI では流さない）
@@ -46,7 +46,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 
 | 名 | 中身 | 既定 |
 |---|---|---|
-| `HEPTASCOPE_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行（`heptascope <版> listen=… sources=… default=…`）に出る | `0.0.0.0:8080` |
+| `HEPTASCOPE_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行（`heptascope <バージョン> listen=… sources=… default=…`）に出る | `0.0.0.0:8080` |
 | `HEPTASCOPE_SOURCES` | データソースの一覧。`名=http://<host>:<port>/<path>` を `,` で並べる（名は英小文字・数字・`-` で、英小文字か数字で始まり、重ならない。パスは無くてよく、英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）が無い。`https://`・`?`・`#`・利用者の名は受けない）。server だけが読み、画面にも CSP にも出さない | 無い（**要る**。1 つは書く） |
 | `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソースの名（`source` の無い問いが読み、URL のデータソースもブラウザに覚えたデータソースも無い人を画面が開く物）。`HEPTASCOPE_SOURCES` に在る名だけ（前の名（別名）は書けない。空の値は無いのと同じ）。`/api/sources` の `default` で画面に渡す。任意 | 無い（`source` の無い問いは 400。画面は、データソースが 2 つ以上なら選ぶ画面を出す） |
 | `HEPTASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEPTASCOPE_SOURCES` に在り、重ならない。host は英数字と `.`・`-`、port は無くてよく、書くなら 1〜65535） | 無い（聞く先の `<host>:<port>` のまま送る） |
@@ -71,7 +71,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 | `e2e/` | 画面のブラウザの試験（Playwright）。`playwright.config.ts` 相手の代わりの物と heptascope の起こし方・`frame-stub.mjs` データソースの代わり（見本の行を持つ）・`tests/ready.setup.ts` 画面が build した物かの確かめ・`tests/helpers.ts` 道具・`tests/*.spec.ts` 試験 |
 | `Containerfile`・`.dockerignore` | image の作り方（build の段で画面と binary と許しの文の一覧を作り、空の image に binary 1 つと `/licenses` を置く）と、build の中に入れる物（名指した物だけ） |
 | `.github/workflows/` | `ci.yml`（PR と main の確かめ。文書だけの PR では重い job を飛ばす。下の「CI が流す job」）・`docs.yml`（本）・`release.yml`（tag で image を出す。[release を出す](release.md)） |
-| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、本の「サーバーの API」の置き場 `docs/api-reference`（同梱の Redoc の `redoc/` は除く）と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag と版の突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`。`pull-image.sh` は、CI と release が build の前に元の image を取る所でも使う）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、本を作る script（`docs-build.sh`。中の `mdbook-build.sh` が、mdbook の ERROR・WARN の行で落とす。SUMMARY.md の章の file が無い時は、`docs/book.toml` の `create-missing = false` で mdbook が落ちる）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
+| `ci/` | 画面の build（`build-web.sh`）と、公開する字の見張り（`check-wording.sh`。見るのは README・CHANGELOG・本と、本の「サーバーの API」の置き場 `docs/api-reference`（同梱の Redoc の `redoc/` は除く）と、`crates/server/src`・`crates/core/src`・`crates/app/src`・`crates/app/locales`・`crates/server/web-src`・`e2e/tests`）と、release の tag とバージョンの突き合わせ（`check-release-version.sh`）と、同じ tag の image が無いかの確かめ（`check-image-absent.sh`）と、release の image の置きと取り直しのやり直し（`push-image.sh`・`pull-image.sh`。`pull-image.sh` は、CI と release が build の前に元の image を取る所でも使う）と、PR が文書だけを変えたかの判じ（`docs-only.sh`）と、本を作る script（`docs-build.sh`。中の `mdbook-build.sh` が、mdbook の ERROR・WARN の行で落とす。SUMMARY.md の章の file が無い時は、`docs/book.toml` の `create-missing = false` で mdbook が落ちる）と、口の OpenAPI の docs を作る・確かめる script（`gen-openapi.sh`）と、それぞれの試験と、出す image に入ってよい物だけが入っているか（`check-image.sh`・`image-contents.txt`・`scan-binary.sh`・`strings-deny.txt`・`strings-allow.txt`）・動くか（`smoke-image.sh`）を見る script（下の「image を作って確かめる」）と、空間の絵の読みやすさと速さの測り（`measure-space.mjs`。下の「空間の絵を測る」） |
 | `docs/` | この本（mdBook。日本語だけ）。`docs/api-reference/` は「サーバーの API」のページ（Redoc と、手で書いた決まり `guide.md` と、server の code から作った OpenAPI。`ci/docs-build.sh` が本に置く） |
 
 ## 画面を build する
@@ -86,11 +86,11 @@ HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8
 
 - `ci/build-web.sh` は、`cargo build --release --locked --target wasm32-unknown-unknown -p heptascope-app` の後、`wasm-bindgen --target web` で、JavaScript から読む形にする。`wasm-opt` は掛けない。release の profile は `strip = true` だが、それだと wasm-bindgen が読む節（`target_features`）まで落ちるので、この build だけ strip を `debuginfo` にし、名の節は wasm-bindgen に落とさせる。
 - server の `build.rs` は、`crates/server/web/` の 2 つが在れば埋め込み、無ければ代わりの物（「画面はまだ build されていません（ci/build-web.sh を流す）」と書いた小さな JavaScript と、中身の無い wasm）を埋め込む。だから `cargo test`・`cargo clippy` は、wasm の道具が無くても通る。どちらを埋め込んだかは `/healthz` の `web` の欄（`built`・`placeholder`）。`ci/build-web.sh` の後に `cargo build`・`cargo run` を打てば、build した物に替わる（`build.rs` が `web/` を見張る）。
-- **wasm-bindgen の CLI は、`Cargo.lock` の crate の `wasm-bindgen` と同じ版でなければ動かない。** `ci/build-web.sh` は、版を `Cargo.lock` から読み、その版の release の binary を、script の中の表（版 × target の SHA-256）と突き合わせて `~/.cache/heptascope-wasm-bindgen/` に取る。表に無い組は、取らずに止まる。
+- **wasm-bindgen の CLI は、`Cargo.lock` の crate の `wasm-bindgen` と同じバージョンでなければ動かない。** `ci/build-web.sh` は、バージョンを `Cargo.lock` から読み、そのバージョンの release の binary を、script の中の表（バージョン × target の SHA-256）と突き合わせて `~/.cache/heptascope-wasm-bindgen/` に取る。表に無い組は、取らずに止まる。
   - 取る target は、動かす環境の OS・CPU で決まる: macOS arm64 は `aarch64-apple-darwin`、Linux x86_64 は `x86_64-unknown-linux-musl`、Linux arm64 は `aarch64-unknown-linux-gnu`（alpine など libc が musl なら `aarch64-unknown-linux-musl`）。
   - **image の build**（`Containerfile` の build の段。alpine で、libc は musl）が取るのは、CI と release の runner（arm64）では `aarch64-unknown-linux-musl`。x86_64 の環境で image を作る時は `x86_64-unknown-linux-musl`。どちらも表に在る。
-  - 環境変数 `WASM_BINDGEN` に CLI の path を渡すと、取りに行かずにそれを使う（版が違えば止まる）。
-- **依存の版上げで crate の `wasm-bindgen` だけが上がった PR は、表を足すまで、CI の job `web`・`e2e`・`image` が赤くなる**（`Cargo.lock の wasm-bindgen が <版> に上がった。ci/build-web.sh の表に <版> × <target> の checksum を足す` と出る）。足し方: その版の release（`https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/<版>`）から、上の 4 つの target の `wasm-bindgen-<版>-<target>.tar.gz` を取り、`shasum -a 256` で量って（release に並ぶ `.sha256sum` と同じことを見て）、`sha_for` の表に足す。量った日も書き替える。
+  - 環境変数 `WASM_BINDGEN` に CLI の path を渡すと、取りに行かずにそれを使う（バージョンが違えば止まる）。
+- **依存のバージョンを上げて crate の `wasm-bindgen` だけが上がった PR は、表を足すまで、CI の job `web`・`e2e`・`image` が赤くなる**（`Cargo.lock の wasm-bindgen が <バージョン> に上がった。ci/build-web.sh の表に <バージョン> × <target> の checksum を足す` と出る）。足し方: そのバージョンの release（`https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/<バージョン>`）から、上の 4 つの target の `wasm-bindgen-<バージョン>-<target>.tar.gz` を取り、`shasum -a 256` で量って（release に並ぶ `.sha256sum` と同じことを見て）、`sha_for` の表に足す。量った日も書き替える。
 - 画面の中身（部品・項目・`data-` の欄）は [画面](ui.md)。
 
 ## 画面の字
@@ -130,13 +130,13 @@ ui.label(t_args("top-read-at", &[("time", time.into()), ("rows", rows.into()), (
 
 `e2e/` の試験（Playwright）は、データソースの代わり（`e2e/frame-stub.mjs`。受け渡しの frame を返す小さな server）と、同じ commit の heptascope を、それぞれが自分で取った port（`127.0.0.1:0`。取れた port は、起きた行の `listen=` から読む）で起こして、画面を Chromium で開く。ほかのサービスも DB も要らない。画面は canvas 1 枚（egui）で DOM を持たないので、見るのは `document.body` の `data-` の欄（[画面](ui.md) の「`data-` の欄」）・canvas の写しの色の数・console・HTTP の答え。canvas の中の部品（期間の選び・項目の選び・「すべて読み直す」）は DOM から押せないので、期間と項目は、入口の URL の `#` の引数（[画面](ui.md) の「URL の引数」）で替える。絵の比べはしない。
 
-要る道具は、Rust（上の「道具」）と、Node・pnpm（版は `e2e/.node-version` と `e2e/package.json` の `packageManager`）。
+要る道具は、Rust（上の「道具」）と、Node・pnpm（バージョンは `e2e/.node-version` と `e2e/package.json` の `packageManager`）。
 
 ```sh
 ci/build-web.sh                                    # 試験が開くのは、build した画面（代わりの物を埋め込んだ server では、初めの確かめ tests/ready.setup.ts で止まる）
 cd e2e
 pnpm install --frozen-lockfile                     # 初めに 1 度
-pnpm exec playwright install --only-shell chromium # 初めに 1 度（Playwright の Chromium。版は lock の Playwright の版で決まる）
+pnpm exec playwright install --only-shell chromium # 初めに 1 度（Playwright の Chromium。バージョンは lock の Playwright のバージョンで決まる）
 pnpm test
 ```
 
@@ -183,7 +183,7 @@ ci/smoke-image.sh heptascope:dev     # 空の image の中で起こし、デー�
 ci/scan-binary.sh <binary>           # binary の中の字だけを見る（image は要らない）
 ```
 
-- `Containerfile` の build の段は、`ci/build-web.sh` で画面を WebAssembly にしてから、それを埋め込んだ server を build する（`cargo build --release --locked -p heptascope`）。build の段の image（`rust:<版>-alpine`）の Rust は rustup で入れた物で、wasm の target（`wasm32-unknown-unknown`）は `rustup target add` で足す。足す道具は `musl-dev`・`bash`・`curl`（`ci/build-web.sh` が使う `tar`・`gzip`・`sha256sum`・`awk` は、alpine に初めから在る）。build の段の image の版は `rust-toolchain.toml` と合わせ、digest で固める。
+- `Containerfile` の build の段は、`ci/build-web.sh` で画面を WebAssembly にしてから、それを埋め込んだ server を build する（`cargo build --release --locked -p heptascope`）。build の段の image（`rust:<バージョン>-alpine`）の Rust は rustup で入れた物で、wasm の target（`wasm32-unknown-unknown`）は `rustup target add` で足す。足す道具は `musl-dev`・`bash`・`curl`（`ci/build-web.sh` が使う `tar`・`gzip`・`sha256sum`・`awk` は、alpine に初めから在る）。build の段の image のバージョンは `rust-toolchain.toml` と合わせ、digest で固める。
 - **build には memory が要る**: 画面（egui・wgpu）の wasm と、server の release の build（LTO）を、cache 無しで初めから流す。memory の小さい builder（2 GiB ほど）では、compile の途中で空回りして進まなくなった（1 時間を超えて、出力が止まったまま）。手元で作るなら、memory の大きい builder で流す。CI の runner では通る。
 - build の中に入るのは、`.dockerignore` が名指した物だけ。`crates/server/web/`（手元で build した画面）は入れず、image の中で作り直す。
 - script は `docker` の命令を呼ぶ（CI の runner に在る物）。`ci/check-image.sh` は、GNU の `find`・`tar` と bash 4（`mapfile`）と `jq`・`strings`・`gitleaks` が要るので、Linux で流す。`ci/smoke-image.sh` は `jq`・`curl`・Node（データソースの代わりを起こす）が要る。
@@ -219,7 +219,7 @@ server の口の OpenAPI 3.1 の docs（`docs/api-reference/heptascope.openapi.j
 | 口の path・引数・答えの型と説明 | handler の注（`utoipa::path`）と、答えを書き出す型（`ToSchema`）と、それらの doc の注 |
 | 誤りの応答（状態・`X-Amzn-Errortype`・`code`） | 誤りの表（`crates/server/src/errors.rs` の `REASONS`。答えも同じ表から返す） |
 | `/api/frame` の本文の形 | 受け渡しの JSON Schema（`docs/src/protocol/heptascope-1.schema.json`）を `components.schemas.Frame` に写す |
-| `info.version` | `"1"`（受け渡しの形 `heptascope/1` の版。heptascope の版とは結ばない） |
+| `info.version` | `"1"`（受け渡しの形 `heptascope/1` のバージョン。heptascope のバージョンとは結ばない） |
 
 どれかを替えたら `ci/gen-openapi.sh` を流し、作り直した json を同じ commit に入れる（CI の job `test` が `--check` で落とす）。口を足す時は、handler に注を付け、`crates/server/src/openapi.rs` の `PATHS` と `paths(…)` に足す（`tests/openapi.rs` が、docs の口と `PATHS` が同じで、どれも router が答えることを見る）。`/healthz`・`/api/sources`・誤りの答えの型の欄は、字の順に並べる（答えの字を変えないため。`tests/wire.rs` が字そのものを見る）。
 
@@ -235,21 +235,21 @@ server の口の OpenAPI 3.1 の docs（`docs/api-reference/heptascope.openapi.j
 
 | 層 | 中身 | 在り処 |
 |---|---|---|
-| 受け入れ | 本物の binary を空いた port で起こし、HTTP で叩く（起きる・設定の誤りで起きない（データソースが 1 つも無い・既定の名が一覧に無い）・待ち受けられなければ起きない・起きた時の行（データソースの名と既定の名）・前の版の設定を読まずに起き、読まないと知らせる・アクセス制御が断った要求を記録に残す・止める合図で終わる） | `crates/server/tests/server.rs` |
-| 道筋 | データソースの代わりに、決めた答えを返す偽の server を process の中に立て、Router を直に呼ぶ。偽の server が受けた要求（method・path・引数・header）も見る | `crates/server/tests/` の `guard.rs`（アクセス制御の層・無いパス）・`health.rs`・`web.rs`（画面を配るパス: 型・`ETag` と 304・gzip・`HEAD`・入口の HTML に inline の script と style が無い。build した画面でも代わりの物でも通り、`HEPTASCOPE_EXPECT_WEB=built` を付けると、build した物であることも見る。CI の job `web`）・`frame.rs`（frame のパスの入口: 引数の誤りと 366 日を超える期間の 400・答えの header・前のパス `/api/rows` が無い・時間切れ。既定のデータソースで見る）・`sources.rs`（データソース: `/api/sources` の形（書いた順の名・既定の名 `default`・読めた frame の題 `title` と表の一覧 `tables`・前の名 `aliases`）・`source` の無い問いが既定のデータソースへ回る・中継で引数が届き本文がそのまま返る・`Host` はデータソースの host のまま（書けばその字）・形の悪い答え・答えの型・問いと合わない答え（データソースの名・期間・表）・期限・データソースみなで 1 つの並び・大きすぎる答え・データソースが 4xx で断った時（`errors.source.refused`）・知らないデータソースの名・データソースが落ちている時）・`source_pages.rs`（データソースのページを辿る: 列ごとに継ぐ・続きのページの確かめ・行とページと継いだ大きさの上限と期限で止める印・流し終えるまで次を読まない・並んで待った問いの 503）・`config.rs`（前の版で外したパスが無いことと、前の版で外した設定を書いても CSP が替わらないこと）・`licenses.rs`（許しの文のパス）・`nowhere.rs`（試験の道具の「だれも待っていない所」が使えるか）（道具は `crates/server/tests/common/`） |
+| 受け入れ | 本物の binary を空いた port で起こし、HTTP で叩く（起きる・設定の誤りで起きない（データソースが 1 つも無い・既定の名が一覧に無い）・待ち受けられなければ起きない・起きた時の行（データソースの名と既定の名）・前のバージョンの設定を読まずに起き、読まないと知らせる・アクセス制御が断った要求を記録に残す・止める合図で終わる） | `crates/server/tests/server.rs` |
+| 道筋 | データソースの代わりに、決めた答えを返す偽の server を process の中に立て、Router を直に呼ぶ。偽の server が受けた要求（method・path・引数・header）も見る | `crates/server/tests/` の `guard.rs`（アクセス制御の層・無いパス）・`health.rs`・`web.rs`（画面を配るパス: 型・`ETag` と 304・gzip・`HEAD`・入口の HTML に inline の script と style が無い。build した画面でも代わりの物でも通り、`HEPTASCOPE_EXPECT_WEB=built` を付けると、build した物であることも見る。CI の job `web`）・`frame.rs`（frame のパスの入口: 引数の誤りと 366 日を超える期間の 400・答えの header・前のパス `/api/rows` が無い・時間切れ。既定のデータソースで見る）・`sources.rs`（データソース: `/api/sources` の形（書いた順の名・既定の名 `default`・読めた frame の題 `title` と表の一覧 `tables`・前の名 `aliases`）・`source` の無い問いが既定のデータソースへ回る・中継で引数が届き本文がそのまま返る・`Host` はデータソースの host のまま（書けばその字）・形の悪い答え・答えの型・問いと合わない答え（データソースの名・期間・表）・期限・データソース全てで 1 つの並び・大きすぎる答え・データソースが 4xx で断った時（`errors.source.refused`）・知らないデータソースの名・データソースが落ちている時）・`source_pages.rs`（データソースのページを辿る: 列ごとに継ぐ・続きのページの確かめ・行とページと継いだ大きさの上限と期限で止める印・流し終えるまで次を読まない・並んで待った問いの 503）・`config.rs`（前のバージョンで外したパスが無いことと、前のバージョンで外した設定を書いても CSP が替わらないこと）・`licenses.rs`（許しの文のパス）・`nowhere.rs`（試験の道具の「だれも待っていない所」が使えるか）（道具は `crates/server/tests/common/`） |
 | 単体 | 外に触らない純な関数（設定の読み方 `crates/server/src/config.rs`・受け渡しの frame を読んで確かめる・書く `crates/core/src/frame.rs`・frame の行を束ねて点にする `crates/core/src/points.rs`・表を鍵で束ねてから結ぶ `crates/core/src/join.rs`・項目 `crates/core/src/dim.rs`・行のまとめと写し `crates/core/src/view.rs`・点の形の段 `crates/core/src/shape.rs`・空間の点の描き方の段の並びと shader `crates/app/src/light.rs`（下の「shader の試験」）・3D の空間 `crates/core/src/space.rs`・画面の描かない状態と URL の `#` の引数の読み方 `crates/app/src/state.rs`・`ETag` `crates/server/src/web.rs`）と、データソースを読む順の並び（`crates/server/src/rows.rs`） | 各 file の `#[cfg(test)]` |
 | 画面 | 画面（`App`）を egui_kittest の枠に載せ、部品を名で引いて見る（項目の選び替え・行が 0・届かない時・途中までの帯・期間・自動の読み直し（間ごとの読む時・止める・選び直しの数え直し）・「すべて読み直す」・読み足しと全部の読み（手がかり appendOnly の表）・設定の画面（歯車で開き Esc で閉じる・間を選ぶ・開いている間は画面の鍵を取らない）・散布図と空間の切り替えと画面ごとの割り当て・空間の目（ドラッグ・ホイール・ダブルクリック）とその決まり・クリックした点の盤と鍵で持つ選び）。空間の点は、画面が最後に描いた位置（`App::spot`）をカーソルでクリックする。HTTP は使わず、読めた答え・読めなかった訳・今の時刻を、試験が画面に渡す。絵の比べはしない。日本語の字は試験の font に無いので、描けない字を許して流す（`allow_missing_glyphs`）。入力の部品に名が無ければ、egui_kittest が誤りにする | `crates/app/tests/screen.rs` |
 | ブラウザ | データソースの代わり（`e2e/frame-stub.mjs`）と、同じ commit の heptascope（build した画面を埋め込んだ物）を、それぞれが自分で取った port（`127.0.0.1:0`）で起こし、Chromium で開く。`data-` の欄（状態・行と点の数・割り当て・途中までの印）・console の誤りと CSP の違反が 0・canvas が窓の幅と、下の licenses の link の行（高さ 18）を除いた高さで 1 色でない・licenses の link が canvas の下の行に在って重ならない（散布図と空間・2 つの窓の大きさ）・wasm の型と CSP と gzip・データソースに届かない時の `error`・URL の `#` の引数（期間と画面と項目）・空間の画面の印（`data-view`・`data-z`・`data-renderer`）・点の形（`shape.spec.ts`。`data-shape`・`data-shape-steps` と、描いた画素）・点の描き方（`light.spec.ts`。点の色・影・表示する期間の外の点の画素と、描けない時・GPU が落ちた時の知らせ）を見る | `e2e/`（Playwright。CI の job `e2e`。Node の依存の弱点は job `advisories` の `pnpm audit`） |
 | image | 空の image の中で起き、埋め込んだ画面が build した物（`/healthz` の `web` が `built`・wasm が本物）で、container の外のデータソースの代わりに届いて `/api/sources` と `/api/frame` が答え、データソースの代わりを止めると 502 を返し、断るべき物を断り、止める合図で終わって起こし直せる | `ci/smoke-image.sh <image>`（CI の job `image`） |
 | memory の測り | 偽のデータソースに向けて、本物の binary の `/api/frame` を呼び、memory の山（peak RSS）を出す（答えの上限ちょうどの frame を続けて中継した時と、ページを上限まで辿った時）。CI では流さない（`#[ignore]`） | `crates/server/tests/rows_memory.rs` |
-| release の版 | tag と `Cargo.toml` の版・`CHANGELOG.md` の節の突き合わせを、通る形と落ちる形で打つ | `ci/test-check-release-version.sh`（CI の job `test`） |
+| release のバージョン | tag と `Cargo.toml` のバージョン・`CHANGELOG.md` の節の突き合わせを、通る形と落ちる形で打つ | `ci/test-check-release-version.sh`（CI の job `test`） |
 | 同じ tag の image が無いかの確かめ | release が image を置く前に使う `ci/check-image-absent.sh` を、偽の docker で打つ（無いと確かに分かった時だけ通り、もうある時と、あるか無いかを聞けない時は落ちる） | `ci/test-check-image-absent.sh`（CI の job `test`） |
 | image の置きと取り直しのやり直し | release が使う `ci/push-image.sh`・`ci/pull-image.sh`（`pull-image.sh` は CI の job `image` も使う）を、偽の docker で打つ（「unknown blob」・EOF・止まる時は待ってやり直し、許しが無い・login の断り・在らない・digest と違う時はすぐ落ちる。ECR Public の取りの量の上限の断りは、待たずに予備の mirror.gcr.io から取る） | `ci/test-push-image.sh`・`ci/test-pull-image.sh`（CI の job `test`） |
 | 文書だけの PR の判じ | 変わった file の path の並びを渡し、`README.md` と `docs/` の下だけの時に限って `true` が出るかを見る（code・workflow・lock・似た名・空・git が囲んだ path は `false`） | `ci/test-docs-only.sh`（CI の job `test`） |
 
 ### shader の試験
 
-`crates/app/src/light.rs` の試験は、GPU もブラウザも使わずに、`src/light/*.wgsl` の書き誤りを見つける（ブラウザでは、誤った shader が空の絵になるだけのことがある）。wgpu が中で使う [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga) と同じ版で、段ごとに次を見る。
+`crates/app/src/light.rs` の試験は、GPU もブラウザも使わずに、`src/light/*.wgsl` の書き誤りを見つける（ブラウザでは、誤った shader が空の絵になるだけのことがある）。wgpu が中で使う [naga](https://github.com/gfx-rs/wgpu/tree/trunk/naga) と同じバージョンで、段ごとに次を見る。
 
 - WGSL として読め、検査を通る（WebGPU が受ける形）。
 - GLSL ES 3.00 に変えられる（WebGL2 の道。wgpu がブラウザの中でするのと同じ変換）。

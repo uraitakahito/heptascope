@@ -183,7 +183,7 @@ pub(crate) struct Health {
     now: String,
     /// いつも `ok`。
     status: Status,
-    /// heptascope の版。
+    /// heptascope のバージョン。
     version: &'static str,
     /// 埋め込んだ画面が、build した物（`built`）か、代わりの物（`placeholder`）か。
     #[cfg_attr(feature = "openapi", schema(value_type = String, example = "built"))]

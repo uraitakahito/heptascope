@@ -11,7 +11,7 @@
 # 「Claude Code の session id」（前の呼び方の「席」「アクター」は書かない。castlist・callboard と同じ。t-65wy・t-2gjz）。
 # 人の役目（roster の担当）は「メンバー」（前の呼び方の「担当」は書かない。t-2gjz）。「アクター」「担当」は、前の名を述べる
 # 鉤括弧の中（「アクター」）でだけ書ける。
-# CHANGELOG.md は、出した版の節に前の呼び方「源」「席」「アクター」「担当」が残る（出した版の記録は書き替えない）ので、
+# CHANGELOG.md は、出したバージョンの節に前の呼び方「源」「席」「アクター」「担当」が残る（出したバージョンの記録は書き替えない）ので、
 # それらだけは見ない。
 # 見る形: 語の Mac（macOS は当てない）・/Users/<名>・札・費え・源・席・鉤括弧の外のアクター・担当・値からの link の行き先
 # （/messages/tasks・/actors/・/graph/network・「メッセージの記録」）・コンピューターを指す「機械」（を動かす機械・この機械・
@@ -22,7 +22,7 @@
 #   コードでは、castlist にしか無い項目の id の字（"costPerResponse" など）も。試験（最初の #[cfg(test)] から後ろ）と見本（sample.rs）は見ない。
 # - README と本の docs/src（*.md・例の *.json）: agent・トークン・roster。castlist はデータソースの例として挙げてよい。例のページ
 #   （example-castlist.md）とその frame の例（example-usage.json）は見ない。
-# - 前の版の設定の名のように、要って残す行は「check-wording: off」と「check-wording: on」の行で囲む（囲みの内は見ない）。
+# - 前のバージョンの設定の名のように、要って残す行は「check-wording: off」と「check-wording: on」の行で囲む（囲みの内は見ない）。
 # - CHANGELOG.md とブラウザの試験（*.ts）は見ない。
 # 使い方: ci/check-wording.sh [path…]（既定は README.md・CHANGELOG.md・docs/src・docs/api-reference・crates/server/src・crates/core/src・
 # crates/app/src・crates/app/locales・crates/server/web-src・e2e/tests）
@@ -112,7 +112,7 @@ fi
 
 # 値からの link の行き先（roster・callboard の画面の path と、その link の名）は、heptascope の外（起こす行の設定）にだけ書く。
 # heptascope は行き先を知らない汎用の作りなので、公開する字と code に書かない（t-qppj）。CHANGELOG.md は、0.16.0 の節に
-# 前に外した link の path が残るので見ない（出した版の記録は書き替えない）。
+# 前に外した link の path が残るので見ない（出したバージョンの記録は書き替えない）。
 if [ "${#source_files[@]}" -gt 0 ]; then
   status=0
   grep -HnE '/messages/tasks|/actors/|/graph/network|メッセージの記録' "${source_files[@]}" >&2 || status=$?
@@ -155,7 +155,7 @@ perl -CSDA -Mutf8 -e '
   exit($hits ? 1 : 0);
 ' "${files[@]}" || status=$?
 if [ "$status" -eq 1 ]; then
-  echo "NG: 公開する字に、特定のデータだけの言葉（agent・トークン・castlist・roster・Claude か、castlist にしか無い項目の id）がある（上の行）。「項目」「値」「数」「データソース」のように、どのデータにも通じる言い方にする。castlist の例は docs/src/example-castlist.md に書く。前の版の設定の名のように要る行は、check-wording: off と on の行で囲む" >&2
+  echo "NG: 公開する字に、特定のデータだけの言葉（agent・トークン・castlist・roster・Claude か、castlist にしか無い項目の id）がある（上の行）。「項目」「値」「数」「データソース」のように、どのデータにも通じる言い方にする。castlist の例は docs/src/example-castlist.md に書く。前のバージョンの設定の名のように要る行は、check-wording: off と on の行で囲む" >&2
   exit 1
 fi
 if [ "$status" -ne 0 ]; then

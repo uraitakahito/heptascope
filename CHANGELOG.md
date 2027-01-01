@@ -1,6 +1,6 @@
 # 変えたこと
 
-版ごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要る版と、動かし方（設定・image）が変わったかを書く。release の workflow は、tag の版の節（`## <版>`）が無いと何も出さない（`ci/check-release-version.sh`）。
+バージョンごとに、画面と、呼ぶ先（castlist。0.16.1 までは four-keys も）の要るバージョンと、動かし方（設定・image）が変わったかを書く。release の workflow は、tag のバージョンの節（`## <バージョン>`）が無いと何も出さない（`ci/check-release-version.sh`）。
 
 ## 0.46.0
 

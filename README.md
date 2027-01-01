@@ -11,7 +11,7 @@
 - [データソースを作る](https://uraitakahito.github.io/heptascope/sources.html)
 - [開発](https://uraitakahito.github.io/heptascope/development.html)
 
-版ごとに変えたことは [CHANGELOG.md](CHANGELOG.md)。
+バージョンごとに変えたことは [CHANGELOG.md](CHANGELOG.md)。
 
 ## License
 

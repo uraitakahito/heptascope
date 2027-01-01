@@ -396,7 +396,7 @@ pub fn origin(edges: [f32; 3]) -> [f32; 3] {
     edges.map(|e| -e)
 }
 
-/// 字の並びの、版で替わらない hash（FNV-1a 64）。std の `Hash` は版や process で替わりうるので使わない。
+/// 字の並びの、バージョンで替わらない hash（FNV-1a 64）。std の `Hash` はバージョンや process で替わりうるので使わない。
 fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in bytes {

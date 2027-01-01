@@ -7161,7 +7161,7 @@ fn 歯車で設定の画面を開き_間を選ぶとすぐ効いて覚える印�
 }
 
 #[test]
-fn 設定の画面の_この画面について_は版と_licenses_の_link() {
+fn 設定の画面の_この画面について_はバージョンと_licenses_の_link() {
     let mut harness = loaded(answer(sample()));
     harness.get_by_label(GEAR).click();
     harness.run();

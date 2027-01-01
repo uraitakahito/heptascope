@@ -122,7 +122,7 @@ pub(crate) struct Sheet {
 }
 
 impl Sheet {
-    /// 行を、要る時だけ作り直す。`generation` は答えの数、`filtered` は絞りの版、`matched` は点ごとに絞りに合うか。
+    /// 行を、要る時だけ作り直す。`generation` は答えの数、`filtered` は絞りのバージョン、`matched` は点ごとに絞りに合うか。
     /// まだ並べていない時と、並べる欄が答えの frame の選びに無い時は、主の量の列（frame の手がかりの `primary`）の大きい順に
     /// する。主の量が無ければ、並べ替えない（点の並び。主の量の無い frame は点の数を主の量とするので、どの点も同じ）。
     pub(crate) fn refresh(

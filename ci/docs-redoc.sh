@@ -2,14 +2,14 @@
 # 本の「サーバーの API」のページ（docs/api-reference/）が OpenAPI を描くのに使う Redoc（https://github.com/Redocly/redoc。MIT）を、
 # npm の tarball から取り、docs/api-reference/redoc/ に置く。置いた物は repo に入れ、手で直さない。外（CDN）からは読まない
 # （ページの Content-Security-Policy を、この site の中だけに閉じるため。CDN の中身が替わっても本が替わらないため）。
-#   ci/docs-redoc.sh          下の版の tarball を取り、npm の integrity（sha512）を見て、redoc.standalone.js と許しの文を置き直す
+#   ci/docs-redoc.sh          下のバージョンの tarball を取り、npm の integrity（sha512）を見て、redoc.standalone.js と許しの文を置き直す
 #   ci/docs-redoc.sh --check  置いてある物が、下の sha256 と同じかを見る（ci/docs-build.sh が流す。取りに行かない）
-# 版は 2.x を使う。3.x は、読む人の browser から Redocly へ使われ方を送り（telemetry。既定で入）、図の印を cdn.redocly.com から取るため。
+# バージョンは 2.x を使う。3.x は、読む人の browser から Redocly へ使われ方を送り（telemetry。既定で入）、図の印を cdn.redocly.com から取るため。
 # 2.x の standalone は外へ取りに行かないが、左の欄の下の「API docs by Redocly」の印（img）だけは cdn.redoc.ly を指す。
 # これは、ページの Content-Security-Policy（docs/api-reference/index.html）が止める（読む人の browser から外へ出ない）。
 # 許しの文: Redoc の LICENSE（MIT）と、束に入った依存の許しの文（redoc.standalone.js.LICENSE.txt）を、束と一緒に置いて本に出す。
-# 上げる時は、版・integrity（npm の registry の dist.integrity）・下の 3 つの sha256 を一緒に替え、ci/docs-redoc.sh を流して commit する。
-# 公開から 2 日たっていない版は使わない（e2e/pnpm-workspace.yaml と同じ）。
+# 上げる時は、バージョン・integrity（npm の registry の dist.integrity）・下の 3 つの sha256 を一緒に替え、ci/docs-redoc.sh を流して commit する。
+# 公開から 2 日たっていないバージョンは使わない（e2e/pnpm-workspace.yaml と同じ）。
 # 要る物: curl・tar・openssl・base64・shasum か sha256sum。
 set -euo pipefail
 finished=false
