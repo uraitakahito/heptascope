@@ -236,9 +236,13 @@ fn server_の書く答えの欄は_null_を許さない() {
     fn nulls(value: &Value, at: &str, found: &mut Vec<String>) {
         match value {
             Value::Object(object) => {
-                if let Some(Value::Array(types)) = object.get("type")
-                    && types.iter().any(|t| t == "null")
-                {
+                // `"type": ["string", "null"]` の形と、`oneOf` の中の `"type": "null"` の形（`$ref` の欄）の両方を見る。
+                let null = match object.get("type") {
+                    Some(Value::Array(types)) => types.iter().any(|t| t == "null"),
+                    Some(t) => t == "null",
+                    None => false,
+                };
+                if null {
                     found.push(at.to_owned());
                 }
                 for (key, child) in object {
