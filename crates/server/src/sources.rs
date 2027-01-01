@@ -70,9 +70,11 @@ pub(crate) struct SourceList {
     /// 前の名から今の名へ（設定 `HEPTASCOPE_SOURCE_ALIASES`。前の名の字の順）。前の名を読み替えるのは画面で、中継は今の名だけを受ける。
     /// 設定が無ければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     aliases: Option<BTreeMap<String, String>>,
     /// 既定のデータソースの名（`/api/frame` に `source` が無い時に読む物。設定 `HEPTASCOPE_DEFAULT_SOURCE`）。設定が無ければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     default: Option<String>,
     /// データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。
     sources: Vec<SourceItem>,
@@ -88,9 +90,11 @@ pub(crate) struct SourceItem {
     name: String,
     /// 最後に読めた frame が手がかりの `tables` で述べた表の一覧（初めが既定の表）。述べた frame をまだ読めていなければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     tables: Option<Vec<TableItem>>,
     /// 最後に読めた frame の題（在る言語だけ）。まだ読めていなければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     title: Option<Label>,
 }
 
@@ -108,6 +112,7 @@ pub(crate) enum SourceKind {
 pub(crate) struct TableItem {
     /// 見せる名（在る言語だけ）。無ければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     label: Option<Label>,
     /// 表の名（`/api/frame` の `table` に書く字）。
     name: String,
@@ -119,9 +124,11 @@ pub(crate) struct TableItem {
 pub(crate) struct Label {
     /// 英語。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     en: Option<String>,
     /// 日本語。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
     ja: Option<String>,
 }
 

@@ -228,3 +228,41 @@ fn 口の_summary_に_markdown_の印を書かない() {
         assert!(!summary.contains(['`', '*', '[']), "{path}: {summary}");
     }
 }
+
+#[test]
+fn server_の書く答えの欄は_null_を許さない() {
+    // server の書く答えの任意の欄は、値が無ければ欄ごと書かない（`skip_serializing_if`）ので、null は返さない。
+    // 型に null を足すと、読み手が要らない null を扱うことになる。Frame は受け渡しの JSON Schema の写しなので外す。
+    fn nulls(value: &Value, at: &str, found: &mut Vec<String>) {
+        match value {
+            Value::Object(object) => {
+                // `"type": ["string", "null"]` の形と、`oneOf` の中の `"type": "null"` の形（`$ref` の欄）の両方を見る。
+                let null = match object.get("type") {
+                    Some(Value::Array(types)) => types.iter().any(|t| t == "null"),
+                    Some(t) => t == "null",
+                    None => false,
+                };
+                if null {
+                    found.push(at.to_owned());
+                }
+                for (key, child) in object {
+                    nulls(child, &format!("{at}/{key}"), found);
+                }
+            }
+            Value::Array(items) => {
+                for (i, child) in items.iter().enumerate() {
+                    nulls(child, &format!("{at}[{i}]"), found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let doc = document();
+    let mut found = Vec::new();
+    for (name, schema) in doc["components"]["schemas"].as_object().unwrap() {
+        if name != "Frame" {
+            nulls(schema, name, &mut found);
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}

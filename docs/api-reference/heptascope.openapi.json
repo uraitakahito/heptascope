@@ -553,17 +553,11 @@
         "properties": {
           "en": {
             "description": "英語。",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "ja": {
             "description": "日本語。",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           }
         },
         "type": "object"
@@ -584,21 +578,11 @@
             "items": {
               "$ref": "#/components/schemas/TableItem"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "title": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Label",
-                "description": "最後に読めた frame の題（在る言語だけ）。まだ読めていなければ書かない。"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/Label",
+            "description": "最後に読めた frame の題（在る言語だけ）。まだ読めていなければ書かない。"
           }
         },
         "required": [
@@ -625,17 +609,11 @@
             "propertyNames": {
               "type": "string"
             },
-            "type": [
-              "object",
-              "null"
-            ]
+            "type": "object"
           },
           "default": {
             "description": "既定のデータソースの名（`/api/frame` に `source` が無い時に読む物。設定 `HEPTASCOPE_DEFAULT_SOURCE`）。設定が無ければ書かない。",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "sources": {
             "description": "データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。",
@@ -661,15 +639,8 @@
         "description": "表 1 つ。",
         "properties": {
           "label": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Label",
-                "description": "見せる名（在る言語だけ）。無ければ書かない。"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/Label",
+            "description": "見せる名（在る言語だけ）。無ければ書かない。"
           },
           "name": {
             "description": "表の名（`/api/frame` の `table` に書く字）。",
@@ -688,10 +659,7 @@
             "description": "字の `{{n}}` に入る数。",
             "format": "int64",
             "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
+            "type": "integer"
           }
         },
         "type": "object"
