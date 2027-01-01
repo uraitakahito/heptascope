@@ -102,14 +102,14 @@ test('#points=<結びの id> で開くと、データソースの既定の表か
   expect(problems).toEqual([]);
 });
 
-test('#points= の結びがどのデータソースにも無ければ、データソースのまま（既定のデータソース）で開き、data-join-failure は missing', async ({ page }) => {
+test('#points= の結びがどのデータソースにも無ければ、データソースのままに戻り（既定が無いので選ぶ画面）、data-join-failure は missing', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${WITH_JOINS}/#points=nope`);
+  await page.goto(`${WITH_JOINS}/#points=nope`);
+  await expect(body(page)).toHaveAttribute('data-state', 'choosing');
   await expect(body(page)).toHaveAttribute('data-kind', 'source');
   await expect(body(page)).toHaveAttribute('data-joined', '');
   await expect(body(page)).toHaveAttribute('data-join-failure', 'missing');
-  await expect(body(page)).toHaveAttribute('data-source', RECORDS);
-  await expectCounts(page, SAMPLE.month);
+  await expect(body(page)).toHaveAttribute('data-source', '');
   expect(problems).toEqual([]);
 });
 

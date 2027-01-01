@@ -17,7 +17,7 @@ setup('画面を埋め込んだ heptascope-server が起きていて、見本の
   const to = new Date(NOW);
   const from = new Date(to.getTime() - 31 * DAY);
   const window = `from=${from.toISOString()}&to=${to.toISOString()}`;
-  for (const url of [`${FRAME_STUB}/records?${window}`, `${HEPTASCOPE}/api/frame?${window}`]) {
+  for (const url of [`${FRAME_STUB}/records?${window}`, `${HEPTASCOPE}/api/frame?source=${RECORDS}&${window}`]) {
     const answer = await request.get(url);
     expect(answer.status(), url).toBe(200);
     const frame = await answer.json();

@@ -402,7 +402,8 @@ mod tests {
             "http://127.0.0.1:18900/frames/ci"
         );
         assert_eq!(settings.sources[1].url(), "http://Source.box:8080/");
-        assert_eq!(settings.default_source.as_deref(), Some("ci-runs"));
+        // 既定を書かなければ、初めの名でも既定にしない。
+        assert_eq!(settings.default_source, None);
     }
 
     #[test]

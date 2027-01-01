@@ -18,8 +18,8 @@ test('データソースが 1 つだけなら、切り替えを出さず、data-
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expect(body(page)).toHaveAttribute('data-sources', '');
   await expect(body(page)).toHaveAttribute('data-sources-at', '');
-  // 一覧は、既定のデータソースの名を述べる。一度読めたデータソースの項は、frame の題と、表の一覧（使用量・出来事・仕事。初めが
-  // 既定の表）も持つ。
+  // 既定のデータソースを設定していないので、一覧に default は無い（1 つだけなので、画面は選ばずにそれを読む）。一度読めた
+  // データソースの項は、frame の題と、表の一覧（使用量・出来事・仕事。初めが既定の表）も持つ。
   expect(await (await request.get(`${HEPTASCOPE}/api/sources`)).json()).toEqual({
     sources: [
       {
@@ -33,14 +33,48 @@ test('データソースが 1 つだけなら、切り替えを出さず、data-
         ],
       },
     ],
-    default: RECORDS,
   });
+  expect(problems).toEqual([]);
+});
+
+test('既定が無くデータソースが 2 つなら、初めは何も読まずに選ぶ画面を出し、押すとそのデータソースを読んで覚える', async ({ page }) => {
+  const problems = collectProblems(page);
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/frame') asked.push(r.url());
+  });
+  await page.goto(`${WITH_SOURCES}/`);
+  await expect(body(page)).toHaveAttribute('data-state', 'choosing');
+  await expect(body(page)).toHaveAttribute('data-source', '');
+  await expect(body(page)).toHaveAttribute('data-sources', `${RECORDS},e2e`);
+  await test.info().attach('sources-choose', { body: await page.screenshot(), contentType: 'image/png' });
+  // 選ぶまで /api/frame を読まない。
+  expect(asked).toEqual([]);
+  const text = (await body(page).getAttribute('data-choices-at')) ?? '';
+  expect(text, 'data-choices-at').toMatch(/^\d+(\.\d+)?,\d+(\.\d+)?;\d+(\.\d+)?,\d+(\.\d+)?$/);
+  const [x, y] = text.split(';')[1].split(',').map(Number);
+  const frame = page.waitForResponse((r) => {
+    const url = new URL(r.url());
+    return url.pathname === '/api/frame' && url.searchParams.get('source') === STUB.name;
+  });
+  await page.mouse.click(x, y);
+  expect((await frame).status()).toBe(200);
+  await expect(body(page)).toHaveAttribute('data-state', 'ready');
+  await expect(body(page)).toHaveAttribute('data-source', STUB.name);
+  await expect(body(page)).toHaveAttribute('data-choices-at', '');
+  await expectCounts(page, STUB.counts);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(STUB.name);
+  await expect(page).toHaveURL(new RegExp(`#source=${STUB.name}$`));
+  // 開き直すと、覚えたデータソースで開く（選ぶ画面は出さない）。
+  await page.goto('about:blank');
+  await openReady(page, `${WITH_SOURCES}/`);
+  await expect(body(page)).toHaveAttribute('data-source', STUB.name);
   expect(problems).toEqual([]);
 });
 
 test('データソースが 2 つなら左の盤に切り替えを出し、押すとそのデータソースの frame で読み直し、欄と点の数が替わる', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${WITH_SOURCES}/`);
+  await openReady(page, `${WITH_SOURCES}/#source=${RECORDS}`);
   await expect(body(page)).toHaveAttribute('data-sources', `${RECORDS},e2e`);
   await expect(body(page)).toHaveAttribute('data-source', RECORDS);
   await expectCounts(page, SAMPLE.month);
@@ -84,7 +118,7 @@ test('データソースが 2 つなら左の盤に切り替えを出し、押�
 
 test('前に選んだデータソースで開き、#source はそれより先、開いただけでは覚えたデータソースを替えない', async ({ page }) => {
   const problems = collectProblems(page);
-  // server の既定（records）より、このブラウザに覚えたデータソース（e2e）が先。
+  // このブラウザに覚えたデータソース（e2e）で開く。
   await page.goto(`${WITH_SOURCES}/`);
   await page.evaluate((name) => localStorage.setItem('heptascope-source', name), STUB.name);
   const remembered = page.waitForResponse((r) => {
@@ -104,11 +138,12 @@ test('前に選んだデータソースで開き、#source はそれより先、
   await expectCounts(page, SAMPLE.month);
   expect(await page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe(STUB.name);
 
-  // 覚えた名が一覧に無い: 消さずに server の既定で開く（帯の字は、画面の試験 screen.rs が見る）。
+  // 覚えた名が一覧に無い: 消さずに次の段へ落とす（既定が無いので選ぶ画面。帯の字は、画面の試験 screen.rs が見る）。
   await page.evaluate(() => localStorage.setItem('heptascope-source', 'gone'));
   await page.goto('about:blank');
-  await openReady(page, `${WITH_SOURCES}/`);
-  await expect(body(page)).toHaveAttribute('data-source', RECORDS);
+  await page.goto(`${WITH_SOURCES}/`);
+  await expect(body(page)).toHaveAttribute('data-state', 'choosing');
+  await expect(body(page)).toHaveAttribute('data-source', '');
   expect(await page.evaluate(() => localStorage.getItem('heptascope-source'))).toBe('gone');
   expect(problems).toEqual([]);
 });
@@ -123,11 +158,11 @@ test('#source=e2e で開くと、そのデータソースで開く', async ({ pa
   expect(problems).toEqual([]);
 });
 
-test('#source= の名が無いデータソースなら、既定のデータソースで開く', async ({ page }) => {
+test('#source= の名が無いデータソースなら、既定が無いので選ぶ画面を出す', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${WITH_SOURCES}/#source=nope`);
-  await expect(body(page)).toHaveAttribute('data-source', RECORDS);
-  await expectCounts(page, SAMPLE.month);
+  await page.goto(`${WITH_SOURCES}/#source=nope`);
+  await expect(body(page)).toHaveAttribute('data-state', 'choosing');
+  await expect(body(page)).toHaveAttribute('data-source', '');
   expect(problems).toEqual([]);
 });
 
@@ -135,8 +170,8 @@ test('#source= が前の名なら、今の名で開き、URL も今の名に書�
   const problems = collectProblems(page);
   const listed = await (await request.get(`${WITH_SOURCES}/api/sources`)).json();
   expect(listed.aliases).toEqual({ 'e2e-old': 'e2e' });
-  // 既定のデータソースは、設定の並びの初め（一覧も、設定の順）。
-  expect(listed.default).toBe(RECORDS);
+  // 既定のデータソースは設定していないので無い（一覧は、設定の順）。
+  expect(listed.default).toBeUndefined();
   expect(listed.sources.map((s: { name: string }) => s.name)).toEqual([RECORDS, 'e2e']);
   await openReady(page, `${WITH_SOURCES}/#source=e2e-old`);
   await expect(body(page)).toHaveAttribute('data-source', STUB.name);

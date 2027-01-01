@@ -1,7 +1,7 @@
 // 条件を URL に書く（docs/src/ui.md の「URL の引数」）。画面で条件を替えると、落ち着いてから（0.3 秒。何かを引いている間と
 // 再生している間は待つ）URL の # を、履歴を増やさずに今の条件に書き替える。読み込み直すと、その # を読んで同じ条件で開く。
 // 開いただけでは書かない。
-import { STUB, WITH_SOURCES, body, collectProblems, expectSlots, openReady, test, expect } from './helpers';
+import { RECORDS, STUB, WITH_SOURCES, body, collectProblems, expectSlots, openReady, test, expect } from './helpers';
 
 /** 書き替えを待つ時間（0.3 秒）より十分長く待つ。 */
 const SETTLED = 1_000;
@@ -22,7 +22,7 @@ test('開いただけでは、URL の # を書き替えない（並びが書く�
 
 test('データソースを替えると URL の # を書き替え、履歴は増えず、読み込み直すと同じデータソースで開く', async ({ page }) => {
   const problems = collectProblems(page);
-  await openReady(page, `${WITH_SOURCES}/`);
+  await openReady(page, `${WITH_SOURCES}/#source=${RECORDS}`);
   const length = await page.evaluate(() => history.length);
   const at = (await body(page).getAttribute('data-sources-at'))!.split(';')[1].split(',').map(Number);
   await page.mouse.click(at[0], at[1]);

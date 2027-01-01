@@ -5587,6 +5587,24 @@ fn 入口の_points_はデータソースの一覧を待ち_データソース�
 }
 
 #[test]
+fn 入口の_points_の結びがどのデータソースにも無く_server_の既定も無ければ_選ぶ画面を出す() {
+    let mut app = App::starting("#points=nope");
+    app.sources_loaded(two());
+    // 一覧の順に、データソースの既定の表を読んで探す。
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&answer(sample()));
+    assert!(app.poll(NOW).is_some());
+    app.loaded(&stub_frame(runs()));
+    // 見つからない: データソースのままに戻るが、決め方の段で決まらないので、読まずに選ぶ画面。
+    assert_eq!(app.poll(NOW + 1000), None);
+    let status = app.status();
+    assert_eq!((status.state, status.kind), ("choosing", "source"));
+    assert_eq!(status.join_failure, "missing");
+    assert_eq!(status.source, "");
+    assert!(shown(&harness(app), "データソースを選んでください"));
+}
+
+#[test]
 fn 入口の_points_の結びがどのデータソースにも無ければ_データソースのままで出し帯に訳を出す() {
     let mut app = App::starting("#points=nope");
     app.listing_loaded(served(two()));

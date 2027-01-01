@@ -157,7 +157,7 @@ pnpm test
   - パス `/pages-slow`（名は `pages-slow`）: `/pages` と同じ形で 1000 ページ（2000 行）。`next` の在るページは 25 ms 待って返す（続きを読む途中で止める試験に使う）。
   - パス `/pages-broken`（名は `pages-broken`）: `/pages` と同じ形で 150 ページ。ページ 100 を聞かれると 502 を返す（`next` の在るページは 10 ms 待って返す。heptascope の 2 つ目の問いの途中。続きを読めなかった時の帯と「もう 1 度」を見る）。
   - パス `/source-cut`（名は `source-cut`）: データソースが自分で切った答え（`truncated`・`truncatedBy: "size"`。`next` も書く）の 1 ページ・2 行。
-- **heptascope の 6 つ**: どれも `HEPTASCOPE_SOURCES` の初め（既定のデータソース）が `records`。
+- **heptascope の 6 つ**: どれも `HEPTASCOPE_SOURCES` の初めが `records` で、既定のデータソース（`HEPTASCOPE_DEFAULT_SOURCE`）は書かない（データソースが 2 つ以上の物は、`#source` も覚えたデータソースも無ければ選ぶ画面で開く）。
   - `/records` に向けた物（データソースは 1 つ。多くの試験が開く）。
   - だれも待ち受けていない port（`127.0.0.1:1`）に向けた物（データソースに届かない時の画面を見る。`e2e/tests/unreachable.spec.ts`）。
   - `/records-configured` に向けた物（`e2e/tests/notes.spec.ts`・`e2e/tests/terms.spec.ts`・`e2e/tests/links.spec.ts`。用語集・解説のページ・link の行き先は起こさない。画面は link を出すだけ）。
