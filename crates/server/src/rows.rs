@@ -86,8 +86,8 @@ impl Queue {
 /// frame のパスが持つ物。
 #[derive(Debug)]
 pub(crate) struct Relay {
-    /// 既定のデータソース（`source` の無い問いが読む物）の名（設定 `HEPTASCOPE_DEFAULT_SOURCE`）。
-    default: String,
+    /// 既定のデータソース（`source` の無い問いが読む物）の名（設定 `HEPTASCOPE_DEFAULT_SOURCE`。書いた時だけ）。
+    default: Option<String>,
     /// データソース（設定 `HEPTASCOPE_SOURCES`）。問いを中継する。
     pub(crate) sources: Sources,
 }
@@ -101,7 +101,7 @@ impl Relay {
     }
 }
 
-/// 引数。`source` が無ければ既定のデータソース。`table`・`next` は、データソースにそのまま渡す。
+/// 引数。`source` が無ければ既定のデータソース（既定が無ければ 400 `errors.rows.source`）。`table`・`next` は、データソースにそのまま渡す。
 /// `from`・`to` は要るが、型は `Option` のまま（無い時に、決まった字の 400 `errors.rows.missing` で返すため）。
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::IntoParams))]
@@ -168,7 +168,13 @@ pub(crate) async fn frame(
     let Ok(Query(params)) = params else {
         return reply(&Text::new(&errors::ROWS_TIME));
     };
-    let name = params.source.as_deref().unwrap_or(&relay.default);
+    let Some(name) = params.source.as_deref().or(relay.default.as_deref()) else {
+        // 既定が無い: データソースに聞かずに断る。期間の誤りは、名を書いた問いと同じく先に返す。
+        return match window(&params) {
+            Err(refused) => *refused,
+            Ok(_) => reply(&Text::new(&errors::ROWS_SOURCE)),
+        };
+    };
     relay.sources.relay(name, &params).await
 }
 

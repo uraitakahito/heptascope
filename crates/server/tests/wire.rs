@@ -51,6 +51,8 @@ async fn sources_の本文は_欄を字の順に並べ_無い欄は書かない(
         "HEPTASCOPE_SOURCES" => Some(sources.clone()),
         // 前の名は、書いた順でなく字の順に並ぶ。
         "HEPTASCOPE_SOURCE_ALIASES" => Some("old-z=ci-runs,old-a=b2".to_owned()),
+        // 既定のデータソースは、設定した時だけ書く欄（書かない時は、sources.rs の試験が見る）。
+        "HEPTASCOPE_DEFAULT_SOURCE" => Some("ci-runs".to_owned()),
         _ => None,
     })
     .unwrap();

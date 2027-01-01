@@ -71,6 +71,8 @@ reasons! {
         "from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）";
     ROWS_TOO_LONG: "errors.rows.tooLong", BAD_REQUEST, "ValidationException", Frame,
         "期間は {{n}} 日まで";
+    ROWS_SOURCE: "errors.rows.source", BAD_REQUEST, "ValidationException", Frame,
+        "source が要る（既定のデータソースを設定していない）";
     SOURCE_TABLE: "errors.source.table", BAD_REQUEST, "ValidationException", Frame,
         "table は 英小文字・数字・- だけで、英小文字か数字で始まる名";
     SOURCE_UNKNOWN: "errors.source.unknown", NOT_FOUND, "NotFound", Frame,

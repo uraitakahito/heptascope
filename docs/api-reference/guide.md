@@ -13,7 +13,7 @@ heptascope のサーバーが答えるパスの決まり。口ごとの引数・
 
 `/api/frame` は、設定 `HEPTASCOPE_SOURCES` に書いたデータソースを、聞かれるたびに読んで、その frame を中継する。
 
-- 引数 `source` が無ければ、既定のデータソースへ回す。既定は、設定 `HEPTASCOPE_DEFAULT_SOURCE` の名。設定が無ければ `HEPTASCOPE_SOURCES` に初めに書いた名。
+- 引数 `source` が無ければ、既定のデータソース（設定 `HEPTASCOPE_DEFAULT_SOURCE` の名）へ回す。設定が無ければ、400 `errors.rows.source` で断る（データソースには聞かない。期間の誤りは、その前に返す）。
 - 時刻の窓は `[from, to)`（始めは含み、終わりは含まない）。どの時刻の列で窓に入れるかは、データソースが決める。
 
 ## データソースへの問い
@@ -120,7 +120,7 @@ container の memory 200 MiB に余りを残す。
 `/api/sources` の欄の形は、口の節の答えにある。決まり:
 
 - **`kind`**: どれも `external`（0.31.x までの `builtin` は無い）。
-- **`default`**: `source` の無い `/api/frame` が回る先。いつも書く。
+- **`default`**: `source` の無い `/api/frame` が回る先（設定 `HEPTASCOPE_DEFAULT_SOURCE`）。設定した時だけ書く。画面は、URL のデータソースもブラウザに覚えたデータソースも無い人を、このデータソースで開く。
 - **`tables`**: 形は [受け渡し](../protocol.html) の「表と結び」。並びの初めが既定の表。設定に書かず、データソースが frame の手がかり `tables` で述べる。server がそのデータソースから最後に読めた（問いと合った）、表の一覧を述べた frame の物を書く。まだ読めていないデータソースと、表の一覧を述べないデータソースには書かない。
 - **`title`**: server がそのデータソースから最後に読めた（問いと合った）、題の在る frame の題（`source.title`。字の在る言語だけ）。まだ読めていないデータソースと、題の無い frame しか読めていないデータソースには書かない。画面は、切り替えの button に題を出す（[画面](../ui.html) の「データソース」）。
 - `title` も `tables` も memory に持つだけで、起こし直すと消える。

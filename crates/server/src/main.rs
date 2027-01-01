@@ -58,12 +58,17 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
         .collect();
+    // 既定のデータソースは、設定した時だけ書く。
+    let default = settings
+        .default_source
+        .as_ref()
+        .map(|name| format!(" default={name}"))
+        .unwrap_or_default();
     tracing::info!(
-        "heptascope {} listen={} sources={} default={}",
+        "heptascope {} listen={} sources={}{default}",
         env!("CARGO_PKG_VERSION"),
         listener.local_addr()?,
         sources.join(","),
-        settings.default_source,
     );
     axum::serve(listener, heptascope::app(&settings))
         .with_graceful_shutdown(async move {

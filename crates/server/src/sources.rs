@@ -71,8 +71,9 @@ pub(crate) struct SourceList {
     /// 設定が無ければ書かない。
     #[serde(skip_serializing_if = "Option::is_none")]
     aliases: Option<BTreeMap<String, String>>,
-    /// 既定のデータソースの名（`/api/frame` に `source` が無い時に読む物）。
-    default: String,
+    /// 既定のデータソースの名（`/api/frame` に `source` が無い時に読む物。設定 `HEPTASCOPE_DEFAULT_SOURCE`）。設定が無ければ書かない。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default: Option<String>,
     /// データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。
     sources: Vec<SourceItem>,
 }

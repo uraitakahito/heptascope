@@ -48,7 +48,7 @@ cargo test --locked --release -p heptascope --test rows_memory -- --ignored --no
 |---|---|---|
 | `HEPTASCOPE_LISTEN` | 待ち受ける所。port を `0` にすると、空いた port を OS が選び、起きた時の記録の行（`heptascope <版> listen=… sources=… default=…`）に出る | `0.0.0.0:8080` |
 | `HEPTASCOPE_SOURCES` | データソースの一覧。`名=http://<host>:<port>/<path>` を `,` で並べる（名は英小文字・数字・`-` で、英小文字か数字で始まり、重ならない。パスは無くてよく、英数字と `/`・`-`・`_`・`.`・`~` だけで、段に `.`・`..`・空（`//`）が無い。`https://`・`?`・`#`・利用者の名は受けない）。server だけが読み、画面にも CSP にも出さない | 無い（**要る**。1 つは書く） |
-| `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソースの名（`source` の無い問いが読み、画面が初めに開く物）。`HEPTASCOPE_SOURCES` に在る名だけ（前の名（別名）は書けない。空の値は無いのと同じ）。`/api/sources` の `default` で画面に渡す | `HEPTASCOPE_SOURCES` の初めの名 |
+| `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソースの名（`source` の無い問いが読み、URL のデータソースもブラウザに覚えたデータソースも無い人を画面が開く物）。`HEPTASCOPE_SOURCES` に在る名だけ（前の名（別名）は書けない。空の値は無いのと同じ）。`/api/sources` の `default` で画面に渡す。任意 | 無い（`source` の無い問いは 400。画面は、データソースが 2 つ以上なら選ぶ画面を出す） |
 | `HEPTASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEPTASCOPE_SOURCES` に在り、重ならない。host は英数字と `.`・`-`、port は無くてよく、書くなら 1〜65535） | 無い（聞く先の `<host>:<port>` のまま送る） |
 | `HEPTASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（名はどちらも英小文字・数字・`-` で、英小文字か数字で始まる。今の名は `HEPTASCOPE_SOURCES` に在り、前の名は `HEPTASCOPE_SOURCES` に無く、重ならない。空の値は無いのと同じ）。`/api/sources` の `aliases` で画面に渡し、画面が `#source=<前の名>` を今の名で開く。server は前の名で中継しない | 無い（別名は無い） |
 

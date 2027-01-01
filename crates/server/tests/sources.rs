@@ -1,6 +1,6 @@
 //! データソース（設定 `HEPTASCOPE_SOURCES`）: データソースの一覧のパス `GET /api/sources` と、`GET /api/frame?source=<名>` の中継。
 //! 偽のデータソース（frame をそのまま返す server）を process の中に立て、heptascope の Router を直に呼び、答えと、偽のデータソースが受けた要求
-//! （`fake.seen()`）の両方を見る。`source` の無い問い（既定のデータソース）と、問いの形の確かめは `frame.rs` で見る。
+//! （`fake.seen()`）の両方を見る。`source` の無い問い（既定のデータソースを書いた時と書かない時）もここで見る。問いの形の確かめは `frame.rs` で見る。
 mod common;
 
 use std::pin::Pin;
@@ -80,7 +80,7 @@ fn bad_gateway(
 }
 
 #[tokio::test]
-async fn データソースの一覧は_設定のデータソースを書いた順に_名と種類で返し_既定の名を添え_聞く先の_url_は出さない()
+async fn データソースの一覧は_設定のデータソースを書いた順に_名と種類で返し_既定は設定した時だけ添え_聞く先の_url_は出さない()
  {
     let listed = "ci-runs=http://127.0.0.1:18900/frames/ci,b2=http://source.box:8080";
     let (status, headers, body) = send(&app(listed, Config::default()), get("/api/sources")).await;
@@ -91,7 +91,7 @@ async fn データソースの一覧は_設定のデータソースを書いた�
     );
     assert_eq!(headers.get(header::CACHE_CONTROL).unwrap(), "no-store");
     let got: Value = serde_json::from_str(&body).unwrap();
-    // 書いた順。既定は、書かなければ初めの名。読む前は、題も表の一覧も無い。
+    // 書いた順。既定は、書かなければ無い（`default` の欄ごと書かない。初めの名を既定にしない）。読む前は、題も表の一覧も無い。
     assert_eq!(
         got,
         json!({
@@ -99,7 +99,6 @@ async fn データソースの一覧は_設定のデータソースを書いた�
                 {"name": "ci-runs", "kind": "external"},
                 {"name": "b2", "kind": "external"},
             ],
-            "default": "ci-runs",
         })
     );
     // 聞く先（host・port・path）は、画面に出さない。
@@ -165,7 +164,7 @@ async fn 一覧は_読めた_frame_の題を_データソースごとに覚え�
         json!({"sources": [
             {"name": NAME, "kind": "external"},
             {"name": "b2", "kind": "external"},
-        ], "default": NAME})
+        ]})
     );
     let (status, _, body) = send(&app, get(&frame(NAME))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -173,7 +172,7 @@ async fn 一覧は_読めた_frame_の題を_データソースごとに覚え�
     let titled = json!({"sources": [
         {"name": NAME, "kind": "external", "title": {"ja": "CI の回", "en": "CI runs"}},
         {"name": "b2", "kind": "external"},
-    ], "default": NAME});
+    ]});
     assert_eq!(list().await, titled);
     // 問いと合わない frame（期間が違う）では、覚えた題を替えない。
     let (status, _, _) = send(
@@ -216,7 +215,7 @@ async fn 一覧は_読めた_frame_が述べる表の一覧を_データソー�
         json!({"sources": [
             {"name": NAME, "kind": "external"},
             {"name": "b2", "kind": "external"},
-        ], "default": NAME})
+        ]})
     );
     let (status, _, body) = send(&app, get(&frame(NAME))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -232,7 +231,7 @@ async fn 一覧は_読めた_frame_が述べる表の一覧を_データソー�
             ],
         },
         {"name": "b2", "kind": "external"},
-    ], "default": NAME});
+    ]});
     assert_eq!(list().await, told);
     // 問いと合わない frame（期間が違う）では、覚えた表の一覧を替えない。
     let (status, _, _) = send(
@@ -279,7 +278,6 @@ async fn 一覧は_前の名の設定があれば_前の名から今の名への
         serde_json::from_str::<Value>(&body).unwrap(),
         json!({
             "sources": [{"name": "request-intervals", "kind": "external"}],
-            "default": "request-intervals",
             "aliases": {"castlist-cache": "request-intervals"},
         })
     );
@@ -600,32 +598,23 @@ fn deploys() -> Response {
 }
 
 #[tokio::test]
-async fn source_の無い問いは_既定のデータソースへ回る_既定は_書けばその名_書かなければ初めの名() {
+async fn source_の無い問いは_既定を書けばその名へ回り_書かなければ_400_でどこにも聞かない() {
     let first = source(minimal).await;
     let second = source(deploys).await;
     let listed = format!("{},deploys={}{PATH}", ci(&first), second.url());
     let plain = format!("/api/frame?from={}&to={}", DAY.0, DAY.1);
 
-    // 既定を書かなければ、初めに書いた名（ci-runs）へ回る。
+    // 既定を書かなければ、初めに書いた名へ回さず、source が要ると断る（データソースに聞かない）。
     let app = app(&listed, Config::default());
-    let (status, _, body) = send(&app, get(&plain)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    // 名を書いた問いと同じく、データソースの答えをそのまま返す。
-    assert_eq!(body, MINIMAL);
-    assert_eq!((first.seen().len(), second.seen().len()), (1, 0));
-    // データソースに渡すのは窓（と table・next）だけ。source は渡さない。
-    let query = first.seen()[0].query();
-    assert_eq!(query.len(), 2, "{query:?}");
-    assert_eq!(query.get("source"), None);
-    // 表の名も、既定のデータソースにそのまま渡す。
-    let _ = send(&app, get(&format!("{plain}&table=nightly"))).await;
+    let (status, headers, body) = send(&app, get(&plain)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(
-        first.seen()[1].query().get("table").map(String::as_str),
-        Some("nightly")
+        refused(&headers, &body, "ValidationException").1,
+        "errors.rows.source"
     );
-    assert_eq!((first.seen().len(), second.seen().len()), (2, 0));
+    assert_eq!((first.seen().len(), second.seen().len()), (0, 0));
 
-    // 既定を書けば、その名（deploys）へ回る。名を書いた問いは、今までどおりその名へ。
+    // 既定を書けば、その名（書いた順の初めでない deploys）へ回る。名を書いた問いは、今までどおりその名へ。
     let settings = read(&[
         ("HEPTASCOPE_SOURCES", &listed),
         ("HEPTASCOPE_DEFAULT_SOURCE", "deploys"),
@@ -633,12 +622,24 @@ async fn source_の無い問いは_既定のデータソースへ回る_既定�
     let app = heptascope::app(&settings);
     let (status, _, body) = send(&app, get(&plain)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    // 名を書いた問いと同じく、データソースの答えをそのまま返す。
     assert_eq!(body, MINIMAL.replace(NAME, "deploys"));
-    assert_eq!((first.seen().len(), second.seen().len()), (2, 1));
+    assert_eq!((first.seen().len(), second.seen().len()), (0, 1));
+    // データソースに渡すのは窓（と table・next）だけ。source は渡さない。
+    let query = second.seen()[0].query();
+    assert_eq!(query.len(), 2, "{query:?}");
+    assert_eq!(query.get("source"), None);
+    // 表の名も、既定のデータソースにそのまま渡す。
+    let _ = send(&app, get(&format!("{plain}&table=nightly"))).await;
+    assert_eq!(
+        second.seen()[1].query().get("table").map(String::as_str),
+        Some("nightly")
+    );
+    assert_eq!((first.seen().len(), second.seen().len()), (0, 2));
     let (status, _, body) = send(&app, get(&frame(NAME))).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body, MINIMAL);
-    assert_eq!((first.seen().len(), second.seen().len()), (3, 1));
+    assert_eq!((first.seen().len(), second.seen().len()), (1, 2));
 }
 
 #[tokio::test]

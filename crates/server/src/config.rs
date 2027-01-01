@@ -4,7 +4,7 @@
 //! |---|---|---|
 //! | `HEPTASCOPE_LISTEN` | 待ち受ける所 | `0.0.0.0:8080` |
 //! | `HEPTASCOPE_SOURCES` | データソース（frame をそのまま返す物）の一覧。`名=http://<host>:<port>/<path>` を `,` で並べる | 無い（要る。1 つは書く） |
-//! | `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソース（`source` の無い問いが読む物）の名（`HEPTASCOPE_SOURCES` に在る物） | `HEPTASCOPE_SOURCES` の初めの名 |
+//! | `HEPTASCOPE_DEFAULT_SOURCE` | 既定のデータソース（`source` の無い問いが読む物。画面は、URL のデータソースも覚えたデータソースも無い人を、このデータソースで開く）の名（`HEPTASCOPE_SOURCES` に在る物）。空の値は書かないのと同じ | 無い（`source` の無い問いは 400。画面は、データソースが 2 つ以上なら選ぶ画面で開く） |
 //! | `HEPTASCOPE_SOURCE_HOSTS` | データソースに送る `Host` の字。`名=<host>[:<port>]` を `,` で並べる（名は `HEPTASCOPE_SOURCES` に在る物） | 無い（どのデータソースにも、聞く先の `<host>:<port>` のまま送る） |
 //! | `HEPTASCOPE_SOURCE_ALIASES` | データソースの前の名（別名）。`前の名=今の名` を `,` で並べる（今の名は `HEPTASCOPE_SOURCES` に在る物）。画面は、URL の前の名を今の名と読む | 無い（別名は無い） |
 //!
@@ -61,9 +61,9 @@ pub struct Settings {
     pub listen: String,
     /// データソース（`HEPTASCOPE_SOURCES`。書いた順）。1 つは在る。
     pub sources: Vec<Source>,
-    /// 既定のデータソース（`source` の無い問いが読む物）の名（`HEPTASCOPE_DEFAULT_SOURCE`。無ければ [`Settings::sources`] の
-    /// 初めの名）。[`Settings::sources`] に在る名。
-    pub default_source: String,
+    /// 既定のデータソース（`source` の無い問いが読む物）の名（`HEPTASCOPE_DEFAULT_SOURCE`。書いた時だけ）。[`Settings::sources`] に
+    /// 在る名。無ければ、`source` の無い問いは断る（初めの名を既定にしない）。
+    pub default_source: Option<String>,
     /// データソースの前の名（`HEPTASCOPE_SOURCE_ALIASES`。書いた順の `(前の名, 今の名)`）。無ければ空。
     pub aliases: Vec<(String, String)>,
 }
@@ -102,19 +102,19 @@ impl Settings {
             .map(|value| parse_sources(&value))
             .transpose()?
             .unwrap_or_default();
-        let Some(first) = sources.first() else {
+        if sources.is_empty() {
             return Err(
                 "HEPTASCOPE_SOURCES が無い（データソースを 1 つは書く。例 HEPTASCOPE_SOURCES=sales=http://127.0.0.1:9000/frame）"
                     .to_owned(),
             );
-        };
+        }
         let name = "HEPTASCOPE_DEFAULT_SOURCE";
         let default_source = match get(name) {
-            Some(value) if sources.iter().any(|source| source.name == value) => value,
+            Some(value) if sources.iter().any(|source| source.name == value) => Some(value),
             Some(value) => {
                 return Err(format!("{name} の名 {value} は、HEPTASCOPE_SOURCES に無い"));
             }
-            None => first.name.clone(),
+            None => None,
         };
         if let Some(value) = get("HEPTASCOPE_SOURCE_HOSTS") {
             apply_source_hosts(&mut sources, &value)?;
@@ -306,7 +306,7 @@ mod tests {
         let settings = read(&[ONE]).unwrap();
         assert_eq!(settings.listen, "0.0.0.0:8080");
         assert_eq!(DEFAULT_LISTEN, "0.0.0.0:8080");
-        assert_eq!(settings.default_source, "one");
+        assert_eq!(settings.default_source, None);
         assert_eq!(settings.aliases, []);
     }
 
@@ -336,20 +336,20 @@ mod tests {
     }
 
     #[test]
-    fn 既定のデータソースは_書かなければ初めの名で_書けばその名() {
+    fn 既定のデータソースは_書かなければ無く_書けばその名() {
         const SOURCES: (&str, &str) = ("HEPTASCOPE_SOURCES", "b=http://h:2,a=http://h:1/x");
-        // 書いた順の初め（名の順ではない）。
-        assert_eq!(read(&[SOURCES]).unwrap().default_source, "b");
+        // 書かなければ無い（書いた順の初めの名を既定にしない）。
+        assert_eq!(read(&[SOURCES]).unwrap().default_source, None);
         // 空の値は、無いのと同じ。
         assert_eq!(
             read(&[SOURCES, ("HEPTASCOPE_DEFAULT_SOURCE", "")])
                 .unwrap()
                 .default_source,
-            "b"
+            None
         );
         for name in ["a", "b"] {
             let settings = read(&[SOURCES, ("HEPTASCOPE_DEFAULT_SOURCE", name)]).unwrap();
-            assert_eq!(settings.default_source, name);
+            assert_eq!(settings.default_source.as_deref(), Some(name));
             // 一覧の順は替えない。
             let names: Vec<&str> = settings.sources.iter().map(|s| s.name.as_str()).collect();
             assert_eq!(names, ["b", "a"]);
@@ -402,7 +402,7 @@ mod tests {
             "http://127.0.0.1:18900/frames/ci"
         );
         assert_eq!(settings.sources[1].url(), "http://Source.box:8080/");
-        assert_eq!(settings.default_source, "ci-runs");
+        assert_eq!(settings.default_source.as_deref(), Some("ci-runs"));
     }
 
     #[test]
