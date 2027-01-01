@@ -689,7 +689,8 @@ async fn 引数が無い_読めない_table_の字が違う問いは_400_で_デ
 }
 
 #[tokio::test]
-async fn データソースの答えが_frame_として読めない_バージョンが違う_2xx_でない時は_502_で_中身を出さない() {
+async fn データソースの答えが_frame_として読めない_バージョンが違う_2xx_でない時は_502_で_中身を出さない()
+ {
     type Reply = fn() -> Response;
     let unreadable: [(&str, Reply); 7] = [
         ("JSON でない", || {

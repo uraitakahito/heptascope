@@ -610,7 +610,10 @@ impl fmt::Display for FrameError {
             Self::Json(e) => write!(f, "JSON として読めない: {e}"),
             Self::NotObject => write!(f, "frame が JSON の object でない"),
             Self::Protocol(Some(seen)) => {
-                write!(f, "受けないバージョンの frame（{seen}。受けるのは {PROTOCOL}）")
+                write!(
+                    f,
+                    "受けないバージョンの frame（{seen}。受けるのは {PROTOCOL}）"
+                )
             }
             Self::Protocol(None) => write!(f, "frame にバージョン（protocol）が無い"),
             Self::Missing(at) => write!(f, "要る欄 {at} が無い"),

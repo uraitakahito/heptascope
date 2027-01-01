@@ -165,7 +165,10 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
     );
     assert!(server.line.ends_with(" sources=spare"), "{}", server.line);
     // 記録の頭（時刻と水準）の後は、決まった欄だけ（前のバージョンの castlist=・agent_docs= などは無い）。
-    let (_, told) = server.line.split_once("heptascope ").expect("バージョンの欄");
+    let (_, told) = server
+        .line
+        .split_once("heptascope ")
+        .expect("バージョンの欄");
     let names: Vec<&str> = told
         .split_whitespace()
         .skip(1)
