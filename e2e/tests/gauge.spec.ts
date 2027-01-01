@@ -4,17 +4,31 @@
 import type { Page } from '@playwright/test';
 import { body, collectProblems, openReady, test, expect } from './helpers';
 
-/** `data-fps` が書き替わるたびに、その値を控える（引いている間の値を、引き終えた後に読む）。 */
+type Watched = { fpsSeen: string[]; fpsLast: number };
+
+/**
+ * `data-fps` が書かれるたびに、その値と時刻を控える（引いている間の値を、引き終えた後に読む）。画面は、状態のどれかの欄が
+ * 替わると全ての `data-` の欄を書き直すので、ほかの欄が替わった時も、同じ値で書かれて控えに入る。
+ */
 async function watchFps(page: Page): Promise<() => Promise<string[]>> {
   await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as unknown as { fpsSeen: string[] }).fpsSeen = seen;
-    new MutationObserver(() => seen.push(document.body.dataset.fps ?? '')).observe(document.body, {
-      attributes: true,
-      attributeFilter: ['data-fps'],
-    });
+    const watched = window as unknown as Watched;
+    watched.fpsSeen = [];
+    watched.fpsLast = performance.now();
+    new MutationObserver(() => {
+      watched.fpsSeen.push(document.body.dataset.fps ?? '');
+      watched.fpsLast = performance.now();
+    }).observe(document.body, { attributes: true, attributeFilter: ['data-fps'] });
   });
-  return () => page.evaluate(() => (window as unknown as { fpsSeen: string[] }).fpsSeen);
+  return () => page.evaluate(() => (window as unknown as Watched).fpsSeen);
+}
+
+/** 重ねる枚を描き終え（`data-settled`）、`data-fps` が idle で、`ms` ミリ秒の間、書かれていないか（`watchFps` の後に読む）。 */
+function quietIdle(page: Page, ms: number): Promise<boolean> {
+  return page.evaluate((ms) => {
+    const data = document.body.dataset;
+    return data.settled === 'true' && data.fps === 'idle' && performance.now() - (window as unknown as Watched).fpsLast >= ms;
+  }, ms);
 }
 
 /** 空間の真ん中から右へ、ゆっくり引いて回す（続けて描かせる）。 */
@@ -38,7 +52,16 @@ test('#fps=1 で開くと、回す間は fps の数を書き、止まると idle
   await expect(body(page)).toHaveAttribute('data-fps', 'idle', { timeout: 60_000 });
   const seen = await watchFps(page);
   await rotate(page);
-  await expect(body(page)).toHaveAttribute('data-fps', 'idle', { timeout: 60_000 });
+  // 離した後、重ねる枚を描き終え、idle のまま 1 秒、data-fps が書かれなくなるまで待つ。遅い環境（CI の runner の、GPU を
+  // 持たない描き）では、続けて描いている間にも 1 枚に 0.25 秒より長くかかることがあり、その枚で板は idle を書く（前の枚から
+  // 0.25 秒より長く空いたので、決まりどおり止まっているとみなす）。その後 0.25 秒の内に次の枚が来ると（どこが頼んだ
+  // 枚でも）、続けて描いた枚に数えて数を書き、もう 1 度 0.3 秒後の 1 枚を頼んで、その枚で idle に戻る。初めの idle で
+  // 2 秒を見始めると、その数で落ちた（2027-01-01 の main の CI。idle・13.6・idle。HEPTASCOPE-21）。
+  // 見つけるのは、0.25 秒の内の間で描き続ける物（数を書き続けるので、ここで待ちが切れて落ちる）。0.25 秒より長い間で描き
+  // 続ける物（どの枚も idle のままで、data-fps が書き替わらない）と、離した後にいくらか描いてから止まる物は見つけない。
+  await expect
+    .poll(() => quietIdle(page, 1_000), { message: '離した後、重ねる枚を描き終え、idle のまま 1 秒書かれない', timeout: 10_000 })
+    .toBe(true);
   const values = await seen();
   expect(values.some((v) => /^\d+\.\d$/.test(v)), `回す間の data-fps: ${values.join(' ')}`).toBe(true);
   // 止まった後は、板のために描き続けない: 2 秒の間、data-fps は idle のまま（描けば数が出る）。
