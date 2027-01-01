@@ -1,8 +1,8 @@
 //! `GET /api/frame?from=<RFC 3339>&to=<RFC 3339>[&source=<名>][&table=<表>]`: データソース（設定 `HEPTASCOPE_SOURCES`）が返す
 //! 受け渡しの frame（`heptascope/1`）を、画面に中継するパスの入口。
 //!
-//! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEPTASCOPE_DEFAULT_SOURCE`。無ければ `HEPTASCOPE_SOURCES` の
-//!   初めの名）の中継（`sources.rs`）に渡す。知らない名は 404。`table`・`next` は、そのままデータソースに渡す。
+//! - 引数 `source` が在ればその名、無ければ既定のデータソース（設定 `HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ。無ければ 400
+//!   `errors.rows.source`）の中継（`sources.rs`）に渡す。知らない名は 404。`table`・`next` は、そのままデータソースに渡す。
 //! - ここに在るのは、引数の形（[`Params`]）・期間の確かめ（[`window`]）・読む順の並び（[`Queue`]）・JSON の答えの形（[`json`]）。
 //!   データソースに聞く所・ページを辿る所・上限は `sources.rs`。
 //! - 何も覚えない（控えも cache も持たない）。
@@ -113,7 +113,7 @@ pub(crate) struct Params {
     /// 期間の終わり（含まない。RFC 3339 の時刻）。`to - from` は 366 日まで。
     #[cfg_attr(feature = "openapi", param(required = true, value_type = String, format = DateTime, example = "2026-12-08T00:00:00Z"))]
     to: Option<String>,
-    /// データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース。
+    /// データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース（設定した時だけ。既定も無ければ 400 `errors.rows.source`）。
     source: Option<String>,
     /// 表の名（英小文字・数字・`-` だけで、英小文字か数字で始まる）。データソースにそのまま渡す。無ければデータソースの既定の表。
     #[cfg_attr(feature = "openapi", param(pattern = "^[a-z0-9][a-z0-9-]*$"))]

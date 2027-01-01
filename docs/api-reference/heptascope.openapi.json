@@ -737,7 +737,7 @@
             }
           },
           {
-            "description": "データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース。",
+            "description": "データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース（設定した時だけ。既定も無ければ 400 `errors.rows.source`）。",
             "in": "query",
             "name": "source",
             "required": false,
