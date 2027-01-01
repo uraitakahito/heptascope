@@ -66,13 +66,21 @@ pub const SOURCE_MAX_PAGES: usize = 64;
 /// 48 MiB は、使用量の 22 列の行（1 行 266 byte ほど）が、ここより先に行の上限（[`SOURCE_MAX_ROWS`]）に届く大きさ
 /// （8 ページ・109,600 行・27.9 MiB）に、行の長いデータソースの余りを足した数。2026-12-12 に測った山は、
 /// 上限いっぱい（12 ページ・47.6 MiB）まで継いだ時で 64.0 MiB、使用量の行で 42.3 MiB（試験の線は 150 MiB）。
-/// 測ったのは server の memory だけで、画面の側（[`SOURCE_DRAIN`] の内に読み終えるか・WebAssembly の読みの重さ）は測っていない。
+/// 測ったのは server の memory だけで、画面の側（[`SOURCE_DRAIN`]・[`SOURCE_DRAIN_TOTAL`] の内に読み終えるか・WebAssembly の読みの重さ）は測っていない。
 pub const SOURCE_MAX_JOINED: usize = 48 * 1024 * 1024;
 
-/// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ（継ぎ終えた時から数える）。過ぎれば、本文を誤りで終え（持っていたページを捨てる）、
-/// 読む順を次の問いへ回す。頭だけ読んで止まった送り先が、外のデータソースへの問いをみな止め続けないため。並んで待つ問いの期限
-/// （[`SOURCE_BUDGET`]）より短くする（前の問いが切られるのを待って、まだ読める）。
+/// 継いだ答えの本文を流す間の、進みの無い長さの限り（送り先が本文の切れ端を 1 つ受けるたびに数え直す。初めは継ぎ終えた時から数える）。
+/// 過ぎれば、本文を誤りで終え（持っていたページを捨てる）、読む順を次の問いへ回す。頭だけ読んで止まった送り先が、外のデータソースへの
+/// 問いを全て止め続けないため。並んで待つ問いの期限（[`SOURCE_BUDGET`]）より短くする（止まった送り先が切られるのを待って、まだ読める）。
+/// 遅くても読み進む送り先は、全体の限り（[`SOURCE_DRAIN_TOTAL`]）まで切らない。
 pub const SOURCE_DRAIN: Duration = Duration::from_secs(5);
+
+/// 継いだ答えの本文を流す全体の限り（継ぎ終えた時から数える）。読み進んでいても、過ぎれば [`SOURCE_DRAIN`] と同じに本文を誤りで終える
+/// （少しずつしか読まない送り先が、読む順を握り続けないため）。並んで待つ問いの期限（[`SOURCE_BUDGET`]）より長いので、遅い送り先が
+/// 読む間に並んだ問いは、期限を過ぎて 503 になりうる（ほかの tab の読み・読み直し）。30 秒は、CPU で描くブラウザが描きの重い間に
+/// 続きの本文（縮めて 2 MB ほど）を読み終える長さに合わせた。進みは切れ端ごとに数えるので、64 KiB を 5 秒より少し短い間ごとに読む
+/// 送り先は、30 秒まで順を握れる（わざと遅く読む送り先にも渡す）。要るなら、進みを最低の速さ（毎秒 64 KiB など）で数える。
+pub const SOURCE_DRAIN_TOTAL: Duration = Duration::from_secs(30);
 
 /// 外のデータソースを読む順を、並んで待てる問いの数。これを超えた問いは、並ばせずに 503 で断る。
 pub const SOURCE_MAX_WAITING: usize = 8;
@@ -96,8 +104,10 @@ pub struct Config {
     pub source_max_pages: usize,
     /// 外のデータソースのページを継いだ本文の大きさの上限（既定は [`SOURCE_MAX_JOINED`]）。
     pub source_max_joined: usize,
-    /// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ（既定は [`SOURCE_DRAIN`]）。
+    /// 継いだ答えの本文を流す間の、進みの無い長さの限り（既定は [`SOURCE_DRAIN`]）。
     pub source_drain: Duration,
+    /// 継いだ答えの本文を流す全体の限り（既定は [`SOURCE_DRAIN_TOTAL`]）。
+    pub source_drain_total: Duration,
 }
 
 impl Default for Config {
@@ -112,6 +122,7 @@ impl Default for Config {
             source_max_pages: SOURCE_MAX_PAGES,
             source_max_joined: SOURCE_MAX_JOINED,
             source_drain: SOURCE_DRAIN,
+            source_drain_total: SOURCE_DRAIN_TOTAL,
         }
     }
 }

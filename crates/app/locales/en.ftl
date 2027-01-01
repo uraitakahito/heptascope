@@ -78,6 +78,8 @@ notice-follow-failed = Partial: could not read the rest ({ $rows ->
     }).
 notice-joined-failure = { $title }: { $text }
 notice-points-missing = No table describes the #points join "{ $join }", so the data source's own rows are shown.
+# 散布図で描く点（図の枠の内で、絞りに合う点）が上限を越えたので、点を描かなかった（$points は描く点の数）。
+notice-scatter-over = The scatter plot draws up to 1.5 million points (now { $points }). Filter, zoom in, or view them in Space to draw them.
 joined-failure-title = Cannot draw the join "{ $join }"
 joined-failure-read = Cannot read table { $table } ({ $why })
 joined-failure-entity = Table { $table } has no { $on } key column

@@ -675,6 +675,124 @@ async fn 流し終えない送り先の継いだ答えは_限りの長さで切�
     assert!(rest.is_err(), "限りの長さを過ぎた本文が、終わりまで読めた");
 }
 
+/// 1 行が 1 KB ほどの大きなページ（`rows` 行。`rest` は足す欄）。
+fn wide(rows: usize, rest: &str) -> String {
+    let time = r#""2026-12-01T09:00:00.000Z""#;
+    let repo = format!(r#""{}""#, "r".repeat(1000));
+    page(
+        [
+            &vec![time; rows].join(","),
+            &vec![repo.as_str(); rows].join(","),
+            &vec!["1.5"; rows].join(","),
+        ],
+        rest,
+    )
+}
+
+/// 口 `addr` の heptascope に、socket で `path` を聞く（縮めない。送り先の読み方を試験が決める）。
+async fn connect(addr: std::net::SocketAddr, path: &str) -> tokio::net::TcpStream {
+    use tokio::io::AsyncWriteExt;
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:8804\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    stream
+}
+
+/// 答えの頭（状態の行と header）を読み、その字と、頭の後に読めた本文の頭を返す。
+async fn read_head(stream: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
+    use tokio::io::AsyncReadExt;
+    let mut read = Vec::new();
+    let mut buffer = [0; 16 * 1024];
+    loop {
+        let n = stream.read(&mut buffer).await.unwrap();
+        assert!(n > 0, "頭の途中で閉じた");
+        read.extend_from_slice(&buffer[..n]);
+        if let Some(at) = read.windows(4).position(|w| w == b"\r\n\r\n") {
+            let body = read.split_off(at + 4);
+            return (String::from_utf8(read).unwrap(), body);
+        }
+    }
+}
+
+/// 頭の `content-length`。
+fn content_length(head: &str) -> usize {
+    head.lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse().unwrap())
+        })
+        .expect("content-length が無い")
+}
+
+/// 本文の残りを、閉じる（か切られる）まで読む。
+async fn read_rest(stream: &mut tokio::net::TcpStream, mut body: Vec<u8>) -> Vec<u8> {
+    use tokio::io::AsyncReadExt;
+    let mut buffer = [0; 64 * 1024];
+    while let Ok(n @ 1..) = stream.read(&mut buffer).await {
+        body.extend_from_slice(&buffer[..n]);
+    }
+    body
+}
+
+#[tokio::test]
+async fn 読むのを止めた送り先の大きな継いだ答えは_進みの無い長さで切り_次の問いへ順を回す() {
+    // 既定: 進みの無い長さの限りは 5 秒、全体の限りは 30 秒。
+    assert_eq!(heptascope::SOURCE_DRAIN_TOTAL, Duration::from_secs(30));
+    assert_eq!(
+        Config::default().source_drain_total,
+        heptascope::SOURCE_DRAIN_TOTAL
+    );
+    // 3.5 MB ほどのページ 8 枚（継いで 29 MB ほど。socket の buffer より十分大きい）。
+    const PAGES: u32 = 8;
+    const ROWS: usize = 3_500;
+    const MARKS: [&str; 7] = ["p2", "p3", "p4", "p5", "p6", "p7", "p8"];
+    let list = (1..=PAGES)
+        .map(|n| {
+            let index = n as usize;
+            let rest = MARKS
+                .get(index - 1)
+                .map_or(String::new(), |mark| format!(r#""next": "{mark}","#));
+            (
+                index.checked_sub(2).map(|at| MARKS[at]),
+                ok(wide(ROWS, &rest)),
+            )
+        })
+        .collect();
+    let fake = pages(list).await;
+    let server = Fake::start(app(
+        &fake,
+        Config {
+            source_drain: Duration::from_millis(300),
+            ..Config::default()
+        },
+    ))
+    .await;
+
+    // 1 つ目: 頭と本文の頭だけを読み、読むのを止める（描きで塞がって読まなくなったブラウザの形）。
+    let mut first = connect(server.addr, &ask()).await;
+    let (head, start) = read_head(&mut first).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let length = content_length(&head);
+    assert!(length > 25_000_000, "{length}");
+
+    // 2 つ目は、1 つ目が止まってから進みの無い長さの後に順が回り、終わりまで読める（並んで待つ期限の内）。
+    let mut second = connect(server.addr, &ask()).await;
+    let (head, body) = read_head(&mut second).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let body = read_rest(&mut second, body).await;
+    assert_eq!(body.len(), content_length(&head));
+    assert_eq!(
+        repos(std::str::from_utf8(&body).unwrap()).len(),
+        PAGES as usize * ROWS
+    );
+
+    // 1 つ目の本文は、終わりまで届かずに切れている。
+    let rest = read_rest(&mut first, start).await;
+    assert!(rest.len() < length, "{} / {length}", rest.len());
+}
+
 #[tokio::test]
 async fn 続きのページだけが_heptascope_の知らない型の列を足したら_値をずらして継がず_502() {
     // 2 ページ目だけ、頭に知らない型の列がある（列の記述も値の並びも 4 つ）。heptascope は知らない型の列を捨てて読むので、

@@ -61,6 +61,9 @@ libc = "0.2"
 # memory の測りが、見本の行の時刻を組む。
 time = { version = "0.3", features = ["macros"] }
 tower = { version = "0.5", features = ["util"] }
+# 継いだ本文の限りの長さの試験（src/sources.rs）が、時を止めて進める（tokio::time::pause）。socket を通す試験
+# （tests/source_pages.rs）が、送り先の読み方を決めて読む（io-util）。
+tokio = { version = "1.54", features = ["io-util", "test-util"] }
 
 [lints.clippy]
 await_holding_lock = "deny"

@@ -294,3 +294,4 @@ CDP=http://127.0.0.1:9222 node ci/measure-space.mjs speed http://127.0.0.1:18814
 - 試験の道具のうち同期で書く物（`crates/server/tests/server.rs`・`rows_memory.rs`）は、その file の頭で `disallowed_methods` の断りを外している。`crates/server/src/` では外さない。
 - データソースを待つ長さは、自分の時間切れより短くする: 読む全体（並んで待つ間も数える）は `SOURCE_BUDGET`（15 秒）で、`/api/frame` の時間切れ `ROWS_TIMEOUT`（20 秒）より短い。時間切れはパスごとに決める（`guard::Timeouts`。`/api/frame` のほかは `REQUEST_TIMEOUT` の 5 秒）。
 - データソースを読むのは、データソースみなで 1 度に 1 つ（`crates/server/src/rows.rs` の `Queue`。待てるのは `SOURCE_MAX_WAITING` の 8 つまで）。大きな答えを同時にいくつも持たない（memory を抑える）。
+- 継いだ答え（ページを辿って継いだ本文）は、送り終えるまで読む順を握る。送り先が本文の切れ端（64 KiB まで）を受けない長さが `SOURCE_DRAIN`（5 秒。進みの無い長さで、切れ端を 1 つ渡すたびに数え直す）を過ぎるか、送る全体が `SOURCE_DRAIN_TOTAL`（30 秒。継ぎ終えた時から）を過ぎれば、本文を誤りで終えて順を返す（`crates/server/src/sources.rs` の `Chunks`）。進みの無い長さは、並んで待つ期限 `SOURCE_BUDGET` より短くする（止まった送り先が切られるのを待って、並んだ問いがまだ読める）。全体の長さは `SOURCE_BUDGET` より長いので、遅い送り先が読む間に並んだ問いは 503 になりうる。
