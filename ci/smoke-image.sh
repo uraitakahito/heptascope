@@ -130,25 +130,28 @@ done
 test "$(code "$url/api/config")" = 404 || ng "/api/config が 404 でない"
 grep -qF 'href="licenses/heptascope-web.third-party.txt"' "$tmp/index.html" || ng "入口が許しの文の一覧を指していない"
 
-# データソースの一覧（/api/sources）: 設定に書いた名が 1 つで、それが既定。
+# データソースの一覧（/api/sources）: 設定に書いた名が 1 つ。既定は設定していないので、default の欄が無い。
 curl -fsS -o "$tmp/sources.json" "$url/api/sources"
-jq -e --arg name "$source_name" '.default == $name and ([.sources[].name] == [$name])' "$tmp/sources.json" >/dev/null ||
-  ng "/api/sources が、設定の名 1 つと既定の名の形でない: $(cat "$tmp/sources.json")"
+jq -e --arg name "$source_name" '(has("default") | not) and ([.sources[].name] == [$name])' "$tmp/sources.json" >/dev/null ||
+  ng "/api/sources が、設定の名 1 つで既定の無い形でない: $(cat "$tmp/sources.json")"
 
-# データソースを読むパス（/api/frame）: source を書かない問いは、既定のデータソースへ中継する。container の外のデータソースに届く。
+# データソースを読むパス（/api/frame）: 名を書いた問いを、そのデータソースへ中継する。container の外のデータソースに届く。
 # 直近 1 日の窓。時刻の作り方は、GNU の date と BSD の date の両方で通る形にする。
 to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 from=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)
-frame="$url/api/frame?from=$from&to=$to"
+frame="$url/api/frame?source=$source_name&from=$from&to=$to"
 status=$(curl -s -D "$tmp/frame-head.txt" -o "$tmp/frame.json" -w '%{http_code}' "$frame")
 test "$status" = 200 || ng "/api/frame が $status を返した（データソースに届いていない）: $(cat "$tmp/frame.json")"
 tr -d '\r' <"$tmp/frame-head.txt" | grep -qix 'content-type: application/json'
 tr -d '\r' <"$tmp/frame-head.txt" | grep -qix 'cache-control: no-store'
 jq -e '.protocol == "heptascope/1" and .truncated == false and (.asOf | length > 0) and (.values | type == "array") and (.fields | length > 0)' "$tmp/frame.json" >/dev/null
-# 名を書いた問いも、同じデータソースへ届く。一覧に無い名は 404（データソースには聞かない）。
-test "$(code "$frame&source=$source_name")" = 200
-test "$(code "$frame&source=nope")" = 404
-# 引数の誤りは 400（データソースには聞かない）。
+# 一覧に無い名は 404（データソースには聞かない）。
+test "$(code "$url/api/frame?source=nope&from=$from&to=$to")" = 404
+# source を書かない問いは、既定を設定していないので 400（errors.rows.source。データソースには聞かない）。引数の誤りも 400。
+status=$(curl -s -o "$tmp/no-source.json" -w '%{http_code}' "$url/api/frame?from=$from&to=$to")
+test "$status" = 400 || ng "source の無い /api/frame が $status を返した: $(cat "$tmp/no-source.json")"
+jq -e '.code == "errors.rows.source"' "$tmp/no-source.json" >/dev/null ||
+  ng "source の無い /api/frame の誤りの code が errors.rows.source でない: $(cat "$tmp/no-source.json")"
 test "$(code "$url/api/frame")" = 400
 
 # 止める合図（SIGTERM）で、自分から終わるか（PID 1 は受け口が無いと合図を無視し、docker が 10 秒後に SIGKILL で落とす:
@@ -158,10 +161,11 @@ test "$(docker inspect -f '{{.State.ExitCode}}' "$name")" = 0
 docker start "$name"
 up | tee "$tmp/healthz.json"
 jq -e '.status == "ok" and .web == "built"' "$tmp/healthz.json" >/dev/null
-# 起きた時の行に、版・待ち受ける所・データソースの名・既定の名が出る（grep -q に pipe でつながない: grep が先に終わると、書く側が SIGPIPE で落ちる）。
+# 起きた時の行に、版・待ち受ける所・データソースの名が出る。既定は設定していないので default= は無い（grep -q に pipe でつながない: grep が先に
+# 終わると、書く側が SIGPIPE で落ちる）。
 logs=$(mktemp)
 docker logs "$name" >"$logs" 2>&1
-grep -q "heptascope .* listen=0.0.0.0:8080 sources=$source_name default=$source_name" "$logs"
+grep -q "heptascope .* listen=0.0.0.0:8080 sources=$source_name\$" "$logs" || ng "起きた時の行が、既定の無い形でない: $(grep 'heptascope .* listen=' "$logs")"
 grep -q 'signal SIGTERM' "$logs"
 rm -f "$logs"
 

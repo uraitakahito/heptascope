@@ -631,8 +631,11 @@
             ]
           },
           "default": {
-            "description": "既定のデータソースの名（`/api/frame` に `source` が無い時に読む物）。",
-            "type": "string"
+            "description": "既定のデータソースの名（`/api/frame` に `source` が無い時に読む物。設定 `HEPTASCOPE_DEFAULT_SOURCE`）。設定が無ければ書かない。",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sources": {
             "description": "データソース（設定 `HEPTASCOPE_SOURCES` に書いた順）。",
@@ -643,7 +646,6 @@
           }
         },
         "required": [
-          "default",
           "sources"
         ],
         "type": "object"
@@ -735,7 +737,7 @@
             }
           },
           {
-            "description": "データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース。",
+            "description": "データソースの名（`/api/sources` の `name`）。無ければ既定のデータソース（設定した時だけ。既定も無ければ 400 `errors.rows.source`）。",
             "in": "query",
             "name": "source",
             "required": false,
@@ -800,6 +802,14 @@
                       "values": {}
                     }
                   },
+                  "errors.rows.source": {
+                    "summary": "errors.rows.source",
+                    "value": {
+                      "code": "errors.rows.source",
+                      "message": "source が要る（既定のデータソースを設定していない）",
+                      "values": {}
+                    }
+                  },
                   "errors.rows.time": {
                     "summary": "errors.rows.time",
                     "value": {
@@ -840,7 +850,7 @@
                 }
               }
             },
-            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない\n- `errors.rows.missing`（`ValidationException`）: from と to がどちらも要る（RFC 3339 の時刻）\n- `errors.rows.time`（`ValidationException`）: from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）\n- `errors.rows.tooLong` + `values.n`（`ValidationException`）: 期間は {{n}} 日まで\n- `errors.source.table`（`ValidationException`）: table は 英小文字・数字・- だけで、英小文字か数字で始まる名",
+            "description": "誤り。\n\n- `errors.unreadableBody`（`SerializationException`）: 本文を読めない\n- `errors.rows.missing`（`ValidationException`）: from と to がどちらも要る（RFC 3339 の時刻）\n- `errors.rows.time`（`ValidationException`）: from と to は RFC 3339 の時刻（2026-11-28T00:00:00Z の形）\n- `errors.rows.tooLong` + `values.n`（`ValidationException`）: 期間は {{n}} 日まで\n- `errors.rows.source`（`ValidationException`）: source が要る（既定のデータソースを設定していない）\n- `errors.source.table`（`ValidationException`）: table は 英小文字・数字・- だけで、英小文字か数字で始まる名",
             "headers": {
               "X-Amzn-Errortype": {
                 "description": "型の名",

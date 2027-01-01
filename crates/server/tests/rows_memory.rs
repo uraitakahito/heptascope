@@ -513,9 +513,12 @@ async fn endless(page: String) -> (Fake, Arc<AtomicUsize>) {
     (Fake::start(routes).await, asked)
 }
 
-/// 中継の問い（`source` は書かない。既定のデータソースへ回る）。
+/// 中継の問い（データソースの名を書く。既定のデータソースは設定しない）。
 fn path() -> String {
-    format!("/api/frame?from={}&to={}", WINDOW.0, WINDOW.1)
+    format!(
+        "/api/frame?source={SOURCE}&from={}&to={}",
+        WINDOW.0, WINDOW.1
+    )
 }
 
 /// ページで返すデータソースの 3 つの形: 小さな行（行の上限 10 万に先に届く）・大きな行（継いだ大きさの上限に先に届く）・

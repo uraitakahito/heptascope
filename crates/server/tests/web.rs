@@ -320,7 +320,7 @@ async fn accept_encoding_gzip_の問いには_配る_file_を_gzip_で返し_無
 async fn api_frame_も_gzip_で返す() {
     let fake = echo(Duration::ZERO).await;
     let app = heptascope::app(&settings(&listed(&fake)));
-    let path = "/api/frame?from=2026-11-22T00:00:00Z&to=2026-11-23T00:00:00Z";
+    let path = "/api/frame?source=ci-runs&from=2026-11-22T00:00:00Z&to=2026-11-23T00:00:00Z";
     let (status, plain_headers, plain) = get(&app, path).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(text(&plain_headers, &header::CONTENT_ENCODING), None);

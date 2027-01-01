@@ -1,22 +1,23 @@
-//! `GET /api/frame?from=…&to=…`: 問いの形の確かめ（400）・答えの header・時間切れ。`source` を書かない問い（既定のデータソース）で見る。
+//! `GET /api/frame?source=…&from=…&to=…`: 問いの形の確かめ（400）・答えの header・時間切れ。既定のデータソースを設定しない server に、
+//! 名を書いた問いで見る（`source` を書かない問いは、期間を確かめた後に 400 `errors.rows.source`）。
 //! 偽のデータソース（`common::echo`。問いの期間を書き込んだ frame を返す）に向けて Router を直に呼び、答えと、偽のデータソースが
-//! 受けた要求（`fake.seen()`）の両方を見る。中継の中身（名を書いた問い・既定の選び・502 の形）は `sources.rs` で見る。
+//! 受けた要求（`fake.seen()`）の両方を見る。中継の中身（既定のデータソースを設定した時の選び・502 の形）は `sources.rs` で見る。
 mod common;
 
 use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::http::{Request, StatusCode, header};
-use common::{Fake, MINIMAL, Stalled, echo, get, listed, refused, send, settings, with_host};
+use common::{Fake, MINIMAL, NAME, Stalled, echo, get, listed, refused, send, settings, with_host};
 use heptascope::Config;
 use heptascope_core::frame::Frame;
 use serde_json::{Value, json};
 
 const DAY: (&str, &str) = ("2026-11-22T00:00:00Z", "2026-11-23T00:00:00Z");
 
-/// `/api/frame` に聞く path（`source` は書かない）。
+/// `/api/frame` に、偽のデータソースの名を付けて聞く path。
 fn frame(from: &str, to: &str) -> String {
-    format!("/api/frame?from={from}&to={to}")
+    format!("/api/frame?source={NAME}&from={from}&to={to}")
 }
 
 /// この偽のデータソースだけを書いた Router。
@@ -114,6 +115,34 @@ async fn 引数が無い_読めない_期間が_366_日を超える問いは_400
     assert_eq!(seen.len(), 3, "{seen:#?}");
     assert_eq!(seen[2].query()["from"], "2026-11-22T01:30:00Z");
     assert_eq!(seen[2].query()["to"], "2026-11-22T02:30:00Z");
+}
+
+#[tokio::test]
+async fn 既定のデータソースを設定しなければ_source_の無い問いは期間を確かめた後に_400_で_データソースに聞かない()
+ {
+    let fake = echo(Duration::ZERO).await;
+    let app = app(&fake, Config::default());
+    // 期間の誤りが先（名を書いた問いと同じ字）。
+    let (status, headers, body) = send(&app, get(&format!("/api/frame?to={}", DAY.1))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(
+        refused(&headers, &body, "ValidationException").1,
+        "errors.rows.missing"
+    );
+    // 期間が読めれば、source が要ると断る（初めの名へ回さない）。
+    let (status, headers, body) = send(
+        &app,
+        get(&format!("/api/frame?from={}&to={}", DAY.0, DAY.1)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (message, code) = refused(&headers, &body, "ValidationException");
+    assert_eq!(code, "errors.rows.source");
+    assert_eq!(
+        message,
+        "source が要る（既定のデータソースを設定していない）"
+    );
+    assert_eq!(fake.seen().len(), 0, "{:#?}", fake.seen());
 }
 
 #[tokio::test]

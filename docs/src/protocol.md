@@ -180,10 +180,10 @@ heptascope は、`bucket` の枠と `key` の列がみな同じ行を、1 つの
   {"sources": [
     {"name": "shops", "kind": "external", "tables": [{"name": "sales", "label": {"ja": "売り上げ", "en": "Sales"}}, {"name": "returns", "label": {"ja": "返品", "en": "Returns"}}]},
     {"name": "tracker", "kind": "external", "tables": [{"name": "issues", "label": {"ja": "課題", "en": "Issues"}}, {"name": "events", "label": {"ja": "出来事", "en": "Events"}}]}
-  ], "default": "shops"}
+  ]}
   ```
 
-  `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、heptascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」）。
+  `tables` の各項は、`name`（表の名。frame の `table` と同じ字）と `label`（見せる名。`ja`・`en`。任意）。並びの初めが既定の表。frame でも一覧でも `tables` の無いデータソースは、heptascope が表の一覧を知らないデータソースで、既定の表と、結びが名指す表を、そのまま聞く。画面は、一覧の `tables` が在ればそれを、無ければ前に届いた frame から覚えた物を使う。答えには、ほかに既定のデータソースの名 `default`（答えの頭。server の設定 `HEPTASCOPE_DEFAULT_SOURCE` を書いた時だけ）と、任意の欄の `title`（server が最後に読めた frame の題）と `aliases`（答えの頭。データソースの前の名）が在る（[サーバーの API](api-reference/index.md) の「[`/api/sources`](api-reference/index.md#operation/sources)」）。
 - 版は `heptascope/1` のまま（データソースの答えの頭の形は替わらない。1 つの答えに frame をいくつも入れる形は `heptascope/2`。下の「版」）。
 
 ### 結び

@@ -155,7 +155,7 @@ impl Server {
 #[test]
 fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分から終わる() {
     let server = Server::start();
-    // 起きた時の行に、版と、待ち受けた所と、データソースの名と、既定のデータソースの名が、この順で出る。
+    // 起きた時の行に、版と、待ち受けた所と、データソースの名が、この順で出る（既定のデータソースの名は、設定した時だけ。下の試験）。
     assert!(
         server
             .line
@@ -163,11 +163,7 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
         "{}",
         server.line
     );
-    assert!(
-        server.line.ends_with(" sources=spare default=spare"),
-        "{}",
-        server.line
-    );
+    assert!(server.line.ends_with(" sources=spare"), "{}", server.line);
     // 記録の頭（時刻と水準）の後は、決まった欄だけ（前の版の castlist=・agent_docs= などは無い）。
     let (_, told) = server.line.split_once("heptascope ").expect("版の欄");
     let names: Vec<&str> = told
@@ -175,7 +171,7 @@ fn 起きて_healthz_に答え_外の_host_を断り_止める合図で自分か
         .skip(1)
         .map(|word| word.split_once('=').map_or(word, |(name, _)| name))
         .collect();
-    assert_eq!(names, ["listen", "sources", "default"], "{}", server.line);
+    assert_eq!(names, ["listen", "sources"], "{}", server.line);
 
     let (status, answer) = server.get("/healthz", "127.0.0.1");
     assert_eq!(status, 200, "{answer}");
@@ -383,13 +379,13 @@ fn 前の名の設定が_1_つでも残っていれば_今の名を出して起�
 }
 
 #[test]
-fn データソースを書けば_起きた時の行に_書いた順の名と既定の名が出て_聞く先は出さない() {
+fn データソースを書けば_起きた時の行に_書いた順の名と_設定した既定の名が出て_聞く先は出さない() {
     let server = Server::start_with(&[(
         "HEPTASCOPE_SOURCES",
         "ci-runs=http://127.0.0.1:9/frames/ci,b2=http://localhost:9",
     )]);
     assert!(
-        server.line.ends_with(" sources=ci-runs,b2 default=ci-runs"),
+        server.line.ends_with(" sources=ci-runs,b2"),
         "{}",
         server.line
     );
@@ -422,7 +418,6 @@ fn データソースを書けば_起きた時の行に_書いた順の名と既
                 {"name": "ci-runs", "kind": "external"},
                 {"name": "b2", "kind": "external"},
             ],
-            "default": "ci-runs",
         })
     );
 }

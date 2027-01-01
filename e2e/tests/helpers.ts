@@ -22,7 +22,7 @@ export const test = base.extend({
 });
 export { expect };
 
-/** 既定のデータソース（どの heptascope でも、HEPTASCOPE_SOURCES の初め）の名。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
+/** どの heptascope でも HEPTASCOPE_SOURCES の初めに書くデータソースの名（既定のデータソースは書かない）。使用量の見本（e2e/frame-stub.mjs のパス /records）。 */
 export const RECORDS = 'records';
 
 /** 見本の行を読める heptascope（baseURL と同じ。データソースは records の 1 つ）。 */

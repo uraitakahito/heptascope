@@ -5,7 +5,8 @@
 //   HEPTASCOPE_E2E_CHANNEL   この環境に入っているブラウザを使う時の名（chrome など）。無ければ Playwright の Chromium
 // 見本の行は、frame-stub.mjs が、試験の「今」（下の NOW）から作る（パス /records と /records-configured。データソースの名は records。
 // 数は tests/helpers.ts の SAMPLE）。
-// heptascope は 6 つ起こす。どれも HEPTASCOPE_SOURCES の初め（既定のデータソース）が records:
+// heptascope は 6 つ起こす。どれも HEPTASCOPE_SOURCES の初めが records で、既定のデータソース（HEPTASCOPE_DEFAULT_SOURCE）は書かない
+// （データソースが 2 つ以上の物は、#source も覚えたデータソースも無ければ選ぶ画面で開く）:
 //   - 見本の /records に向けた物（baseURL。データソースは 1 つ。用語の項も値からの link も値の解説も無い）
 //   - だれも待ち受けていない port（127.0.0.1:1）に向けた物（データソースに届かない時の画面を見る。tests/unreachable.spec.ts）
 //   - 見本の /records-configured（列の用語の項・値からの link・値の解説を frame が持つ。行き先は起こさない）に向けた物
@@ -38,7 +39,7 @@ const build = server ? `exec "${server}"` : 'cargo build --locked --bin heptasco
 
 // データソースの代わり（frame-stub.mjs）のパスの URL（port は、起こす時の shell が読む）。
 const stub = (path: string) => `http://127.0.0.1:$HEPTASCOPE_E2E_FRAME_STUB_PORT${path}`;
-// heptascope-server を起こす命令（HEPTASCOPE_SOURCES に、名=URL を並びの順に書く。初めが既定のデータソース）。先に起きた物の port
+// heptascope-server を起こす命令（HEPTASCOPE_SOURCES に、名=URL を並びの順に書く。既定のデータソースは書かない）。先に起きた物の port
 // （wait が置いた環境変数）は、起こす時の shell が読む。heptascope-server は、取った port を自分で起きた行に出す。
 const heptascope = (sources: string[], more: Record<string, string> = {}) =>
   [`export HEPTASCOPE_SOURCES="${sources.join(',')}"`, ...Object.entries(more).map(([name, value]) => `export ${name}="${value}"`), build].join(' && ');
