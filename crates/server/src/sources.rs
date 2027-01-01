@@ -27,8 +27,9 @@
 //! - 外のデータソースを読むのは、データソースみなで 1 度に 1 つ（並びを、データソースみなで 1 つ持つ。
 //!   [`crate::SOURCE_MAX_WAITING`] を超えた問いは、すぐ 503）。読む順は、ページをみな読み終えるまで握る。読む内に memory に持つ
 //!   外のデータソースのページと、読んだ frame を、1 つの問いの分に抑えるため。継いだ答えは、送り先が本文を読み終えるまで握るが、
-//!   限りの長さ（[`crate::SOURCE_DRAIN`]）を過ぎれば、本文を誤りで終えてページを捨て、順を次へ回す（読まない送り先が、外のデータソースへの
-//!   問いをみな止め続けない）。
+//!   送り先が切れ端を受けない長さが限り（[`crate::SOURCE_DRAIN`]）を過ぎるか、流す全体が限り（[`crate::SOURCE_DRAIN_TOTAL`]）を過ぎれば、
+//!   本文を誤りで終えてページを捨て、順を次へ回す（読まない送り先・少しずつしか読まない送り先が、外のデータソースへの問いを全て止め続けない）。
+//!   本文は 64 KiB までの切れ端に分けて流す（[`CHUNK_MAX`]。縮める層が読む間も、進みを細かく見る）。
 //! - ページ 1 つの本文は、読みながら数え、上限（[`crate::SOURCE_MAX_BYTES`]）を越えれば切って 502。
 //! - 200 でない答え（4xx は `errors.source.refused`、ほかは `errors.source.upstream`）・型が `application/json` でない答え・読めない frame・問いと合わない frame（データソースの名・`from`・`to`・問いに
 //!   書いた `table`）は 502。訳は記録（stdout）に 1 行残し、答えにはデータソースの字（誤りの字・聞く先）を出さない。
@@ -190,7 +191,10 @@ impl Sources {
                     max_rows: config.source_max_rows,
                     max_pages: config.source_max_pages,
                     max_joined: config.source_max_joined,
-                    drain: config.source_drain,
+                    drain: Drain {
+                        idle: config.source_drain,
+                        total: config.source_drain_total,
+                    },
                     title: Mutex::new(Title::default()),
                     tables: Mutex::new(Vec::new()),
                 })
@@ -222,8 +226,8 @@ struct Upstream {
     max_rows: usize,
     max_pages: usize,
     max_joined: usize,
-    /// 継いだ答えの本文を、送り先が読み終えるまで待つ長さ。
-    drain: Duration,
+    /// 継いだ答えの本文を流す間の限りの長さ。
+    drain: Drain,
     /// 最後に読めた frame の題（読めていなければ空）。
     title: Mutex<Title>,
     /// 最後に読めた、表の一覧を述べた frame の表の一覧（手がかりの `tables`。読めていない・述べていなければ空）。
@@ -273,7 +277,7 @@ impl Upstream {
             return reply(&Text::new(&errors::SOURCE_TABLE));
         }
         // 読む順は、ページをみな読み、確かめ終えるまで握る（読む内のページと frame を、同時に 2 つの問いの分は持たない）。
-        // 継いだ答えは、本文を流し終えるまで（長くても [`SOURCE_DRAIN`](crate::SOURCE_DRAIN)）握る（下）。
+        // 継いだ答えは、本文を流し終えるまで（長くても [`SOURCE_DRAIN_TOTAL`](crate::SOURCE_DRAIN_TOTAL)）握る（下）。
         let turn = match queue.enter(deadline).await {
             Ok(turn) => turn,
             Err(Refusal::Busy) => return self.unavailable(&errors::SOURCE_BUSY),
@@ -669,15 +673,38 @@ impl<'de: 'a, 'a> Deserialize<'de> for Members<'a> {
     }
 }
 
+/// 継いだ本文の切れ端 1 つの大きさの上限。ページの列の中身は MB になるので、分けて流す（字は写さない）。縮める層も切れ端ごとに読むので、
+/// 送り先が読み進む間は、進み（[`Drain::idle`]）が細かく数え直される。
+const CHUNK_MAX: usize = 64 * 1024;
+
+/// 継いだ本文を流す間の限りの長さ（[`crate::SOURCE_DRAIN`]・[`crate::SOURCE_DRAIN_TOTAL`]）。
+#[derive(Clone, Copy, Debug)]
+struct Drain {
+    /// 進みの無い長さの限り: 送り先が切れ端を 1 つ受けるたびに数え直す（初めは本文を作った時から）。
+    idle: Duration,
+    /// 全体の限り: 本文を作った時から数える。
+    total: Duration,
+}
+
+/// 字を、[`CHUNK_MAX`] までの切れ端に分けて足す（字は写さず、同じ本文を指す）。
+fn push_sliced(chunks: &mut VecDeque<Bytes>, bytes: &Bytes) {
+    let mut at = 0;
+    while at < bytes.len() {
+        let end = bytes.len().min(at + CHUNK_MAX);
+        chunks.push_back(bytes.slice(at..end));
+        at = end;
+    }
+}
+
 /// ページを継いだ frame の本文: 1 ページ目の欄（`values`・`next`・`truncated`・`truncatedBy` のほか）をそのまま書き、`values` は列ごとに
-/// ページの中身の字を順に流す（字を写さない）。`next` は止めた所のページの印、切れた印は止めた訳から書く。`turn`（読む順）は、本文が
-/// 持つ（`drain` まで）。
+/// ページの中身の字を順に流す（字を写さない。[`CHUNK_MAX`] までの切れ端に分ける）。`next` は止めた所のページの印、切れた印は止めた訳から
+/// 書く。`turn`（読む順）は、本文が持つ（`drain` の限りまで）。
 fn joined(
     pages: &[Bytes],
     next: Option<&str>,
     end: &End,
     turn: Turn,
-    drain: Duration,
+    drain: Drain,
 ) -> Option<Body> {
     const COMMA: Bytes = Bytes::from_static(b",");
     let first = std::str::from_utf8(pages.first()?).ok()?;
@@ -708,7 +735,7 @@ fn joined(
             if filled {
                 chunks.push_back(COMMA);
             }
-            chunks.push_back(inner.clone());
+            push_sliced(&mut chunks, inner);
             filled = true;
         }
         chunks.push_back(Bytes::from_static(b"]"));
@@ -735,39 +762,62 @@ fn joined(
     Some(Body::new(Chunks::new(chunks, turn, drain)))
 }
 
-/// 継いだ本文が持つ物: まだ流していない切れ端と、読む順。
+/// 継いだ本文が持つ物: まだ流していない切れ端と、最後に切れ端を渡した時（初めは作った時）と、読む順。
 struct Held {
     chunks: VecDeque<Bytes>,
+    handed: Instant,
     _turn: Turn,
 }
 
 /// 切れ端を順に流す本文。読む順を持ち、流し終えて捨てられる（か、送り先が切って捨てられる）時に、次の問いへ回す。
-/// 限りの長さ（`drain`）の内に流し終えなければ、見張りが切れ端と読む順を捨て、本文は誤りで終わる（送り先が読まずに
-/// 止まっていても、memory と順が空く）。
+/// 切れ端を渡さない長さが限り（[`Drain::idle`]）を過ぎるか、作った時から全体の限り（[`Drain::total`]）を過ぎれば、見張りが切れ端と
+/// 読む順を捨て、本文は誤りで終わる（送り先が読まずに止まっていても、少しずつしか読まなくても、memory と順が空く）。
 struct Chunks {
     held: Arc<Mutex<Option<Held>>>,
-    /// みな流した。
+    /// 全て流した。
     done: bool,
     /// 限りの長さを見張る task。
     watch: tokio::task::JoinHandle<()>,
 }
 
+fn lock(held: &Mutex<Option<Held>>) -> std::sync::MutexGuard<'_, Option<Held>> {
+    held.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// 持っている物を取り上げる（もう無ければ `None`）。
 fn take(held: &Mutex<Option<Held>>) -> Option<Held> {
-    held.lock().unwrap_or_else(|e| e.into_inner()).take()
+    lock(held).take()
+}
+
+/// 限りを過ぎていれば、持っている物を捨てて `None`。過ぎていなければ、次に見る時刻（最後に渡した時から `idle` か、全体の終わり
+/// `end` の早い方）。もう持っていなければ `None`。
+fn expire(held: &Mutex<Option<Held>>, idle: Duration, end: Instant) -> Option<Instant> {
+    let mut guard = lock(held);
+    let at = (guard.as_ref()?.handed + idle).min(end);
+    if Instant::now() < at {
+        return Some(at);
+    }
+    let gone = guard.take();
+    drop(guard);
+    drop(gone);
+    None
 }
 
 impl Chunks {
-    fn new(chunks: VecDeque<Bytes>, turn: Turn, drain: Duration) -> Self {
+    fn new(chunks: VecDeque<Bytes>, turn: Turn, drain: Drain) -> Self {
+        let now = Instant::now();
         let held = Arc::new(Mutex::new(Some(Held {
             chunks,
+            handed: now,
             _turn: turn,
         })));
         let watch = tokio::spawn({
             let held = Arc::clone(&held);
+            let end = now + drain.total;
             async move {
-                tokio::time::sleep(drain).await;
-                drop(take(&held));
+                while let Some(at) = expire(&held, drain.idle, end) {
+                    tokio::time::sleep_until(at).await;
+                }
             }
         });
         Self {
@@ -796,8 +846,12 @@ impl http_body::Body for Chunks {
         if self.done {
             return Poll::Ready(None);
         }
-        let next = match self.held.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-            Some(held) => held.chunks.pop_front(),
+        let next = match lock(&self.held).as_mut() {
+            Some(held) => {
+                // 進みの無い長さは、切れ端を 1 つ渡すたびに数え直す。
+                held.handed = Instant::now();
+                held.chunks.pop_front()
+            }
             // 見張りが捨てた: 切れた答えを、終わりまで届いた物に見せない。
             None => {
                 return Poll::Ready(Some(Err(std::io::Error::new(
@@ -815,7 +869,7 @@ impl http_body::Body for Chunks {
     }
 
     fn size_hint(&self) -> http_body::SizeHint {
-        match self.held.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match lock(&self.held).as_ref() {
             Some(held) => http_body::SizeHint::with_exact(
                 held.chunks.iter().map(|chunk| chunk.len() as u64).sum(),
             ),
@@ -841,5 +895,133 @@ struct Abort(tokio::task::JoinHandle<Result<(), hyper::Error>>);
 impl Drop for Abort {
     fn drop(&mut self) {
         self.0.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use http_body_util::BodyExt;
+
+    use super::*;
+
+    /// 既定の限り（進みの無い長さ 5 秒・全体 30 秒）。
+    const DRAIN: Drain = Drain {
+        idle: Duration::from_secs(5),
+        total: Duration::from_secs(30),
+    };
+
+    /// 1 byte の切れ端 `n` 個を流す本文（読む順を `queue` から取って持つ）。
+    async fn held(queue: &Queue, n: usize) -> Chunks {
+        let turn = queue
+            .enter(Instant::now() + Duration::from_secs(1))
+            .await
+            .unwrap();
+        let chunks = (0..n).map(|_| Bytes::from_static(b"x")).collect();
+        Chunks::new(chunks, turn, DRAIN)
+    }
+
+    /// 本文の次の切れ端（誤りなら `Err`・流し終えたなら `None`）。
+    async fn next(body: &mut Chunks) -> Option<std::io::Result<Bytes>> {
+        let frame = body.frame().await?;
+        Some(frame.map(|frame| frame.into_data().unwrap()))
+    }
+
+    /// 読む順が空いているか（空いていれば、取ってすぐ返す）。
+    async fn free(queue: &Queue) -> bool {
+        queue
+            .enter(Instant::now() + Duration::from_millis(1))
+            .await
+            .is_ok()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn 切れ端を渡すたびに進みの無い長さを数え直し_合わせて限りより長くかかっても全て流す() {
+        let queue = Queue::new(1);
+        let mut body = held(&queue, 5).await;
+        // 4 秒ごとに 1 つずつ受ける（合わせて 20 秒。進みの無い長さの限り 5 秒より長い）。
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            assert!(next(&mut body).await.unwrap().is_ok());
+        }
+        assert!(next(&mut body).await.is_none());
+        // 流し終えても、本文を捨てるまでは順を持つ。
+        assert!(!free(&queue).await);
+        drop(body);
+        assert!(free(&queue).await);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn 切れ端を受けないまま進みの無い長さを過ぎれば_誤りで終わり_読む順を返す() {
+        let queue = Queue::new(1);
+        let mut body = held(&queue, 3).await;
+        assert!(next(&mut body).await.unwrap().is_ok());
+        // 最後に渡してから 4 秒: まだ持つ。
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(!free(&queue).await);
+        // 6 秒: 見張りが捨て、順が空く。本文は、終わりまで届いた物に見せず、誤りで終わる。
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(free(&queue).await);
+        assert!(next(&mut body).await.unwrap().is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn 読み進んでいても_全体の限りを過ぎれば_誤りで終わり_読む順を返す() {
+        let queue = Queue::new(1);
+        let mut body = held(&queue, 10).await;
+        // 4 秒ごとに受けて 28 秒。
+        for _ in 0..7 {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            assert!(next(&mut body).await.unwrap().is_ok());
+        }
+        // 32 秒: 最後に渡してから 4 秒だが、作った時から 30 秒を過ぎた。
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        assert!(free(&queue).await);
+        assert!(next(&mut body).await.unwrap().is_err());
+    }
+
+    /// 列が 2 つのページ（1 つ目の列は `rows` 行の 1000 字の字、2 つ目の列は行の番号）。
+    fn page(rows: usize, next: Option<&str>) -> Bytes {
+        let word = format!("\"{}\"", "a".repeat(1000));
+        let words = vec![word.as_str(); rows].join(",");
+        let numbers = (0..rows).map(|n| n.to_string()).collect::<Vec<_>>();
+        let next = next.map_or(String::new(), |next| format!(",\"next\":\"{next}\""));
+        Bytes::from(format!(
+            "{{\"protocol\":\"heptascope/1\",\"values\":[[{words}],[{}]]{next}}}",
+            numbers.join(",")
+        ))
+    }
+
+    #[tokio::test]
+    async fn 継いだ本文は_64_KiB_までの切れ端で流し_継いだ字は変わらない() {
+        let queue = Queue::new(1);
+        let turn = queue
+            .enter(Instant::now() + Duration::from_secs(1))
+            .await
+            .unwrap();
+        // 1 ページに 300 KB ほどの列。
+        let pages = [page(300, Some("p2")), page(300, None)];
+        let mut body = joined(&pages, None, &End::Whole, turn, DRAIN).unwrap();
+        let mut whole = Vec::new();
+        let mut count = 0;
+        while let Some(frame) = body.frame().await {
+            let chunk = frame.unwrap().into_data().unwrap();
+            assert!(chunk.len() <= CHUNK_MAX, "{}", chunk.len());
+            whole.extend_from_slice(&chunk);
+            count += 1;
+        }
+        assert!(count > 10, "{count}");
+        let frame: serde_json::Value = serde_json::from_slice(&whole).unwrap();
+        let values = frame["values"].as_array().unwrap();
+        assert_eq!(values[0].as_array().unwrap().len(), 600);
+        assert_eq!(values[0][599].as_str().unwrap().len(), 1000);
+        let numbers: Vec<u64> = values[1]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_u64().unwrap())
+            .collect();
+        assert_eq!(numbers.len(), 600);
+        assert_eq!((numbers[299], numbers[300]), (299, 0));
+        assert!(frame.get("next").is_none());
     }
 }
