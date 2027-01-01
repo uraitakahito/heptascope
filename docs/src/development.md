@@ -90,7 +90,7 @@ HEPTASCOPE_LISTEN=127.0.0.1:18814 HEPTASCOPE_SOURCES=castlist=http://127.0.0.1:8
   - 取る target は、動かす環境の OS・CPU で決まる: macOS arm64 は `aarch64-apple-darwin`、Linux x86_64 は `x86_64-unknown-linux-musl`、Linux arm64 は `aarch64-unknown-linux-gnu`（alpine など libc が musl なら `aarch64-unknown-linux-musl`）。
   - **image の build**（`Containerfile` の build の段。alpine で、libc は musl）が取るのは、CI と release の runner（arm64）では `aarch64-unknown-linux-musl`。x86_64 の環境で image を作る時は `x86_64-unknown-linux-musl`。どちらも表に在る。
   - 環境変数 `WASM_BINDGEN` に CLI の path を渡すと、取りに行かずにそれを使う（バージョンが違えば止まる）。
-- **依存のバージョンを上げて crate の `wasm-bindgen` だけが上がった PR は、表を足すまで、CI の job `web`・`e2e`・`image` が赤くなる**（`Cargo.lock の wasm-bindgen が <バージョン> に上がった。ci/build-web.sh の表に <バージョン> × <target> の checksum を足す` と出る）。足し方: そのバージョンの release（`https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/<バージョン>`）から、上の 4 つの target の `wasm-bindgen-<バージョン>-<target>.tar.gz` を取り、`shasum -a 256` で量って（release に並ぶ `.sha256sum` と同じことを見て）、`sha_for` の表に足す。量った日も書き替える。
+- **依存を上げて crate の `wasm-bindgen` のバージョンだけが上がった PR は、表を足すまで、CI の job `web`・`e2e`・`image` が赤くなる**（`Cargo.lock の wasm-bindgen が <バージョン> に上がった。ci/build-web.sh の表に <バージョン> × <target> の checksum を足す` と出る）。足し方: そのバージョンの release（`https://github.com/wasm-bindgen/wasm-bindgen/releases/tag/<バージョン>`）から、上の 4 つの target の `wasm-bindgen-<バージョン>-<target>.tar.gz` を取り、`shasum -a 256` で量って（release に並ぶ `.sha256sum` と同じことを見て）、`sha_for` の表に足す。量った日も書き替える。
 - 画面の中身（部品・項目・`data-` の欄）は [画面](ui.md)。
 
 ## 画面の字

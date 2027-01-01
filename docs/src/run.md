@@ -114,7 +114,7 @@ container start heptascope
 
 1. 今のバージョンを見る: `curl -s http://127.0.0.1:8804/healthz` の `version`。
 2. [CHANGELOG.md](https://github.com/uraitakahito/heptascope/blob/main/CHANGELOG.md) の、今のバージョンより後から上げるバージョンまでの節を読む。各節の「動かし方」の行に、そのバージョンに上げる時に替える物（image・設定（環境変数）・container の名・口）を書いてある（節の頭の 1 文にも、データソースにする castlist の要るバージョンと、前と同じ物を書いてある）。替える物があれば、6 の命令をそれに合わせる。
-3. castlist をデータソースにしていて、castlist が上げるバージョンの要るバージョンより古ければ、先に castlist を上げる（古い castlist に向けると、heptascope は起きるが `/api/frame` が 502 になる）。
+3. castlist をデータソースにしていて、castlist が、上げる先の heptascope に要るバージョンより古ければ、先に castlist を上げる（古い castlist に向けると、heptascope は起きるが `/api/frame` が 502 になる）。
 4. image を取り、release の digest と同じ物かを見る。
 
    Docker（出た `sha256:…` が、release の digest と同じか）:
